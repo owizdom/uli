@@ -19,6 +19,7 @@ private struct ArmResult {
     var pieceSeconds: [Double] = []
     var computeSeconds: [Double] = []
     var spanSeconds: [Double] = []
+    var reports: [MicroStepReport] = []
     var optimizerUpdates = 0
     var updatesPerMinute: Double = 0
 }
@@ -103,6 +104,7 @@ func runA2(ctx: RunContext) async throws -> Int32 {
         ctx.log.append("arm_end", values: ["arm": Double(index), "candidate": candidate ? 1 : 0])
         if candidate, let adapter {
             let steps = scheduler.microStepReports.filter { $0.endNanos > armStart && $0.startNanos < windowEnd }
+            result.reports = steps
             result.pieceSeconds = steps.map { Double($0.longestPieceNanos) / 1e9 }
             result.computeSeconds = steps.map { Double($0.computeNanos) / 1e9 }
             result.spanSeconds = steps.map { Double($0.durationNanos) / 1e9 }
@@ -154,6 +156,8 @@ func runA2(ctx: RunContext) async throws -> Int32 {
             "per request index, candidate-arm TTFT minus the TTFT of the same index in the paired baseline arm, which replays the same arrival schedule and prompts"),
         "arm_pairing": .string("arms 0,1 share one arrival schedule and prompts; arms 2,3 share another"),
         "failed_requests": .int(failed),
+        "longest_piece_kind_counts": pieceKindCounts(cand.flatMap(\.reports)),
+        "longest_piece_kind_codes": pieceKindCodesNote,
     ]
     // Spec 0001 section 7, A2, as amended 2026-10-27: a request waits behind one piece.
     // Full-length runs only: with fewer minutes the thresholds are still computed but the run

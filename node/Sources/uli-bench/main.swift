@@ -1,8 +1,9 @@
 // Measurement runs for spec 0001 tests A1, A2 and A3 on the real model.
-// Usage: uli-bench <a1-learning|a2-serving|a3-memory> --model DIR --data DIR --out DIR [--seed N]
+// Usage: uli-bench <a1-learning|a2-serving|a3-memory> --model DIR --data DIR --out DIR [--seed N] [--cache-limit-mb N]
 // Design: docs/design/0002-measurement-and-evidence.md.
 
 import Foundation
+import MLX
 import ULIMeasure
 
 func benchMain() async -> Int32 {
@@ -12,6 +13,8 @@ func benchMain() async -> Int32 {
         FileHandle.standardError.write(Data("\(error)\n".utf8))
         return 64
     }
+    // The MLX buffer cache limit is set before anything allocates, and recorded in summary.json.
+    if let bytes = args.cacheLimitBytes { Memory.cacheLimit = bytes }
     // The repository root is found from the working directory, then from the binary's location.
     let start = FileManager.default.currentDirectoryPath
     let binary = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent().path

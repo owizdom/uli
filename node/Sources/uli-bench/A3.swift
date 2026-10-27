@@ -88,6 +88,8 @@ func runA3(ctx: RunContext) async throws -> Int32 {
         "optimizer_updates": .int(trainer.optimizerUpdates),
         "micro_steps": .int(trainer.microSteps),
         "timed_out_waiting_for_update": .bool(timedOut),
+        "longest_piece_kind_counts": pieceKindCounts(reports),
+        "longest_piece_kind_codes": pieceKindCodesNote,
         "gb_definition": .string("1 GB = 1e9 bytes"),
     ]
     // Spec 0001 section 7, A3 (1.0 GB peak is tentative).

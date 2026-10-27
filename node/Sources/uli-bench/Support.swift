@@ -25,12 +25,14 @@ struct BenchArgs {
     var rate: Double = 0.2
     /// A1: passes over the 2,000 training rows.
     var epochs: Int = 1
+    /// MLX buffer cache limit in megabytes, set at startup; nil leaves MLX's default.
+    var cacheLimitMB: Int?
     var raw: [String]
 
     static let runs = ["a1-learning", "a2-serving", "a3-memory"]
     static let usage = """
         usage: uli-bench <a1-learning|a2-serving|a3-memory> --model DIR --data DIR --out DIR \
-        [--seed N] [--minutes M] [--epochs E] [--rate R]
+        [--seed N] [--minutes M] [--epochs E] [--rate R] [--cache-limit-mb N]
         """
 
     static func parse(_ argv: [String]) throws -> BenchArgs {
@@ -42,7 +44,7 @@ struct BenchArgs {
             flags[argv[i]] = argv[i + 1]
             i += 2
         }
-        let known: Set<String> = ["--model", "--data", "--out", "--seed", "--minutes", "--epochs", "--rate"]
+        let known: Set<String> = ["--model", "--data", "--out", "--seed", "--minutes", "--epochs", "--rate", "--cache-limit-mb"]
         guard Set(flags.keys).isSubset(of: known), let m = flags["--model"], let d = flags["--data"],
             let o = flags["--out"]
         else { throw BenchError(usage) }
@@ -52,8 +54,15 @@ struct BenchArgs {
         if let s = flags["--minutes"] { guard let v = Double(s), v > 0 else { throw BenchError(usage) }; a.minutes = v }
         if let s = flags["--rate"] { guard let v = Double(s), v > 0, v.isFinite else { throw BenchError(usage) }; a.rate = v }
         if let s = flags["--epochs"] { guard let v = Int(s), v > 0 else { throw BenchError(usage) }; a.epochs = v }
+        if let s = flags["--cache-limit-mb"] {
+            guard let v = Int(s), v >= 0, v <= Int.max / 1_048_576 else { throw BenchError(usage) }
+            a.cacheLimitMB = v
+        }
         return a
     }
+
+    /// The cache limit in bytes, or nil when the flag is absent.
+    var cacheLimitBytes: Int? { cacheLimitMB.map { $0 * 1_048_576 } }
 }
 
 // MARK: - Data
@@ -194,6 +203,7 @@ final class RunContext: @unchecked Sendable {
             source: pre.source, model: pre.model, machineStart: pre.machine, machineEnd: machineEnd)
         var res = results
         res["seed"] = .number(Double(args.seed))
+        res["mlx_cache_limit_bytes"] = args.cacheLimitBytes.map { JSONNode.int($0) } ?? JSONNode.null
         let summary = Summary(
             run: args.run, valid: validity.valid, invalidReasons: validity.reasons, validity: validity,
             verdicts: verdicts, results: res)
@@ -250,9 +260,27 @@ func recordMicroSteps(_ log: EventLog, _ reports: [MicroStepReport]) {
                 "optimizer_updated": r.optimizerUpdated ? 1 : 0, "duration_ns": Double(r.durationNanos),
                 "compute_ns": Double(r.computeNanos), "pieces": Double(r.pieces),
                 "longest_piece_ns": Double(r.longestPieceNanos),
+                "longest_piece_kind": Double(pieceKindCode(r.longestPieceKind)),
             ], at: r.endNanos)
     }
 }
+
+/// Event values are numbers, so the longest piece's kind is recorded as an index into
+/// `pieceKinds`; -1 when the report names no kind.
+let pieceKinds = ["embed", "forward", "head", "backward", "update"]
+
+func pieceKindCode(_ kind: String) -> Int { pieceKinds.firstIndex(of: kind) ?? -1 }
+
+/// Micro-steps per kind of longest piece, for the A2 and A3 summaries.
+func pieceKindCounts(_ reports: [MicroStepReport]) -> JSONNode {
+    var counts: [String: Int] = [:]
+    for k in pieceKinds { counts[k] = 0 }
+    for r in reports { counts[pieceKinds.contains(r.longestPieceKind) ? r.longestPieceKind : "unnamed", default: 0] += 1 }
+    return .object(counts.mapValues { .int($0) })
+}
+
+let pieceKindCodesNote = JSONNode.string(
+    "longest_piece_kind in micro_step_end events is an index: 0 embed, 1 forward, 2 head, 3 backward, 4 update, -1 unnamed")
 
 /// 200-token prompt token ids: the seeded-shuffled training queries joined and cut at `count` tokens.
 func fixedLengthPrompts(
