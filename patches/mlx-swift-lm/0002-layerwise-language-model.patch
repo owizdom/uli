@@ -1,0 +1,77 @@
+From 399dc8933c6bd0825ba549012f3e3768b2335c1e Mon Sep 17 00:00:00 2001
+From: owizdom <gokun4621@gmail.com>
+Date: Tue, 27 Oct 2026 16:39:32 +0200
+Subject: [PATCH] qwen35: add layerwise language model protocol
+
+---
+ Libraries/MLXLLM/Models/Qwen35.swift | 50 ++++++++++++++++++++++++++++
+ 1 file changed, 50 insertions(+)
+
+diff --git a/Libraries/MLXLLM/Models/Qwen35.swift b/Libraries/MLXLLM/Models/Qwen35.swift
+index 7a1c9240..dbabfc8b 100644
+--- a/Libraries/MLXLLM/Models/Qwen35.swift
++++ b/Libraries/MLXLLM/Models/Qwen35.swift
+@@ -2029,6 +2029,16 @@ public class Qwen35TextModelInner: Module {
+     }
+ }
+ 
++/// Runs a language model one decoder layer at a time over a full sequence
++/// with no KV cache. Composing the four calls equals `callAsFunction(_:cache:)`
++/// with `cache: nil`.
++public protocol LayerwiseLanguageModel {
++    var layerwiseCount: Int { get }
++    func layerwiseEmbed(_ inputs: MLXArray) -> MLXArray
++    func layerwiseLayer(_ index: Int, _ hidden: MLXArray) -> MLXArray
++    func layerwiseHead(_ hidden: MLXArray) -> MLXArray
++}
++
+ public class Qwen35TextModel: Module, LLMModel, KVCacheDimensionProvider {
+ 
+     // A recursive update reaches nested modules without their overrides.
+@@ -2800,3 +2810,43 @@ extension Qwen35Model: MTPCapable {
+         languageModel.makeMTPCache()
+     }
+ }
++
++extension Qwen35TextModel: LayerwiseLanguageModel {
++    public var layerwiseCount: Int { model.layers.count }
++
++    public func layerwiseEmbed(_ inputs: MLXArray) -> MLXArray {
++        model.embedTokens(inputs)
++    }
++
++    public func layerwiseLayer(_ index: Int, _ hidden: MLXArray) -> MLXArray {
++        let layer = model.layers[index]
++        if layer.isLinear {
++            return layer(
++                hidden, attentionMask: .none,
++                ssmMask: createSSMMask(h: hidden, cache: nil),
++                cache: nil, nConfirmed: 0, checkpointAfter: nil)
++        }
++        return layer(
++            hidden, attentionMask: createAttentionMask(h: hidden, cache: nil),
++            ssmMask: nil, cache: nil, nConfirmed: 0, checkpointAfter: nil)
++    }
++
++    public func layerwiseHead(_ hidden: MLXArray) -> MLXArray {
++        let normed = model.norm(hidden)
++        if let lmHead { return lmHead(normed) }
++        return model.embedTokens.asLinear(normed)
++    }
++}
++
++extension Qwen35Model: LayerwiseLanguageModel {
++    public var layerwiseCount: Int { languageModel.layerwiseCount }
++    public func layerwiseEmbed(_ inputs: MLXArray) -> MLXArray {
++        languageModel.layerwiseEmbed(inputs)
++    }
++    public func layerwiseLayer(_ index: Int, _ hidden: MLXArray) -> MLXArray {
++        languageModel.layerwiseLayer(index, hidden)
++    }
++    public func layerwiseHead(_ hidden: MLXArray) -> MLXArray {
++        languageModel.layerwiseHead(hidden)
++    }
++}
+-- 
+2.50.1 (Apple Git-155)
+
