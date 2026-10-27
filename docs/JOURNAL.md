@@ -11,7 +11,7 @@ milestone; log entries are never edited.
 |---|---|
 | Phase | Wave 4: R1 review done, A3 measured; M0 needs layer-granular stepping and an A2 decision |
 | Built | Bootstrap and patch 0001, node package with the M0 seam contract (stubs), Banking77 splits, 25 M0 tests, base model load, adapter layer and bank |
-| Next action | Approver decides the M0 A2 load; fix track F (review F2, F4) and layer-granular stepping; then re-run A3, run A1, run A2 |
+| Next action | Fix track F (review F2, F4, F3, A2 `--rate`); profile the micro-step; design layer-granular stepping; then re-run A3, run A1, run A2 |
 | Blockers | None |
 | Pins | d-inference `bab16fe8a`; `mlx-swift-lm` `aee6ebb6`; `mlx-swift` `4926d3d9`; `mlx` `31f550af` |
 
@@ -126,3 +126,5 @@ milestone; log entries are never edited.
   check; F3 `AdapterBank` evaluates on the caller's thread; F4 `detachJob`
   returns while a micro-step runs. Twelve out-of-scope follow-ups recorded in
   the review output; none start another round.
+- Approver decision: M0 runs A2 at 0.2 requests per second; 0.5 stays the
+  target for M1 with batched serving. Spec 0001 test A2 amended.
