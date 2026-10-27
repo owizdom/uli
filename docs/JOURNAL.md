@@ -9,7 +9,7 @@ milestone; log entries are never edited.
 
 | Field | Value |
 |---|---|
-| Phase | Wave 3: I2, I1, I3 merged; fast suite green; I4 (measurement) running |
+| Phase | Wave 3: core merged; fast and real-model tests green; I4 (measurement) running |
 | Built | Bootstrap and patch 0001, node package with the M0 seam contract (stubs), Banking77 splits, 25 M0 tests, base model load, adapter layer and bank |
 | Next action | Wave 3b: I3 (trainer), I1 (scheduler), I4 (`uli-bench`) in worktrees; then the M0 review |
 | Blockers | None |
@@ -92,3 +92,10 @@ milestone; log entries are never edited.
 - I3 choices outside the spec, for the M0 review: AdamW weight decay 0.01 (the
   pinned default) applies to the adapter arrays; the job's last micro-step
   flushes a partial accumulation.
+- First real-model run, `scripts/test-node.sh --filter ULIAcceptanceTests` at
+  `58e4b7b` on the M1 Pro 16 GB: 2 tests, 0 skipped, both pass in 196.5 s.
+  A3 (trainer past one optimizer update while serving stays within the 1.0 GB
+  peak and no-copy thresholds) passed in 35.3 s; A5 (20 prompts, first 64 tokens
+  identical with a trainer attached mid-job) passed in 161.2 s. The tests assert
+  thresholds only; the measured values come from the `a3-memory` bundle
+  (design 0002) once I4 lands.
