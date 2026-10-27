@@ -9,9 +9,9 @@ milestone; log entries are never edited.
 
 | Field | Value |
 |---|---|
-| Phase | Wave 1 done; wave 2 (M0 failing tests, track T1) next |
-| Built | Bootstrap and patch 0001, node package with the M0 seam contract (stubs), Banking77 splits |
-| Next action | Track T1: M0 failing tests against [design 0001](design/0001-node-m0-seams.md), including the patch 0001 training-path test |
+| Phase | Wave 2 done (M0 tests red); wave 3 (implementation) next |
+| Built | Bootstrap and patch 0001, node package with the M0 seam contract (stubs), Banking77 splits, 25 M0 tests |
+| Next action | Wave 3: implementers I1 to I4 turn the 24 red tests green against [design 0001](design/0001-node-m0-seams.md) |
 | Blockers | None |
 | Pins | d-inference `bab16fe8a`; `mlx-swift-lm` `aee6ebb6`; `mlx-swift` `4926d3d9`; `mlx` `31f550af` |
 
@@ -53,3 +53,12 @@ milestone; log entries are never edited.
   2,000 training rows (75 labels x 26, 2 x 25) and 500 held-out rows
   (38 x 7, 39 x 6), byte-identical across runs. Data stays in `~/.uli/data/`.
 - Qwen3.5-9B artifact downloaded; shard sizes match the Hugging Face listing.
+- Track T1 (test-writer, `claude-sonnet-5-5`) landed 25 tests in two targets
+  and `scripts/test-node.sh`. Orchestrator re-run: 25 run, 0 skipped, 1 pass
+  (patch 0001), 24 fail on `unimplemented` (22 at `AdapterBank.init`, 2 at
+  `BaseModel.load`).
+- Patch 0001 proven necessary: with it reversed, the backward pass crashed on
+  `[Primitive::vjp] Not implemented for CustomKernel`; restored, it passes.
+- Design 0001 amended from T1's contract gaps: adapter arrays live outside the
+  model's parameter tree, `alreadyInstalled`, thread-safe counters, stop-token
+  semantics, micro-step timestamps. Red run unchanged after the amendment.

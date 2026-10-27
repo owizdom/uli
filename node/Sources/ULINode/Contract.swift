@@ -17,6 +17,8 @@ public enum ULIError: Error, Equatable, Sendable {
     case unknownAdapter(AdapterID)
     /// The adapter layer has not been installed into the model.
     case notInstalled
+    /// An `AdapterBank` is already installed in this model.
+    case alreadyInstalled
     /// The trainer has consumed every example for every epoch.
     case jobFinished
 }
@@ -144,12 +146,20 @@ public struct MicroStepReport: Sendable, Equatable {
     public var tokens: Int
     public var optimizerUpdated: Bool
     public var durationNanos: UInt64
+    /// `DispatchTime` uptime nanoseconds at the start and end of the micro-step.
+    public var startNanos: UInt64
+    public var endNanos: UInt64
 
-    public init(loss: Float, tokens: Int, optimizerUpdated: Bool, durationNanos: UInt64) {
+    public init(
+        loss: Float, tokens: Int, optimizerUpdated: Bool, durationNanos: UInt64,
+        startNanos: UInt64 = 0, endNanos: UInt64 = 0
+    ) {
         self.loss = loss
         self.tokens = tokens
         self.optimizerUpdated = optimizerUpdated
         self.durationNanos = durationNanos
+        self.startNanos = startNanos
+        self.endNanos = endNanos
     }
 }
 

@@ -54,6 +54,27 @@ A5 and A6. Stub bodies throw `ULIError.unimplemented` until wave 3 replaces them
 7. `Scheduler` runs serving and training on one thread, one unit at a time. A
    waiting request always runs before the next micro-step.
 
+## Amendments
+
+### 2026-10-27, from track T1's contract gaps
+
+1. Adapter arrays belong to `AdapterBank`, not to the base model's module tree.
+   The key set of `model.parameters()` is the same before `AdapterBank.init`,
+   after it, and after any `create`. Training differentiates with respect to the
+   active adapter's arrays directly.
+2. `create` leaves `active` unchanged. Removing the active adapter sets `active`
+   to `nil`. A second `AdapterBank` on a model that already has one throws
+   `ULIError.alreadyInstalled`.
+3. `Scheduler.microStepReports`, `Trainer.isFinished`, `Trainer.microSteps`,
+   `Trainer.optimizerUpdates` and `AdapterBank.active` are safe to read from any
+   thread while the scheduler runs.
+4. Generation ends when it produces a token in `stopTokens`; that token is not
+   included in `Completion.tokens`.
+5. `MicroStepReport` gains `startNanos` and `endNanos` (`DispatchTime` uptime),
+   used for invariant 7 and for A2's added-wait measurement.
+6. The adapter file format is defined at M1 in a `reference/` page; M0 tests
+   only round-trip it through `save` and `load`.
+
 ## Related
 
 - [Spec 0001](../specs/0001-uli-v1.md)
