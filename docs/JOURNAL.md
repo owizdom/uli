@@ -9,10 +9,10 @@ milestone; log entries are never edited.
 
 | Field | Value |
 |---|---|
-| Phase | Spec 0001 proposed, awaiting approval |
-| Built | Nothing. Repo scaffold, docs tree, spec, report |
-| Next action | Approver reviews [spec 0001](specs/0001-uli-v1.md) and decisions D1 to D5. On approval: scouts answer section 10, then the test-writer lands M0's failing tests |
-| Blockers | None besides approval |
+| Phase | Spec 0001 approved; wave 0 (scouts) running |
+| Built | Nothing yet. Repo scaffold, docs tree, spec, report |
+| Next action | Scouts answer [spec 0001](specs/0001-uli-v1.md) section 10; then the test-writer lands M0's failing tests |
+| Blockers | None |
 | Pins | d-inference `bab16fe8a`; `mlx-swift-lm` `aee6ebb6`; `mlx-swift` `4926d3d9`; `mlx` `31f550af` |
 
 ## Log
@@ -30,3 +30,7 @@ milestone; log entries are never edited.
   floor. v1 targets Qwen3.5-9B (6.11 GB) on uli's own node.
 - The separate "measurement day" was dropped: M0's acceptance tests are the
   measurement, and its kill criteria decide go or no-go before the hub is built.
+
+- Spec 0001 approved by Wisdom Okechukwu with D1 to D5 as recommended.
+  Wave 0 started: four scouts on section 10, reference checkouts of the
+  three pinned MLX repositories, and the Qwen3.5-9B artifact download.
