@@ -13,7 +13,7 @@ One name per thing. Docs and code use these words with these meanings.
 | hub | uli's coordinating process: jobs, store, node registry, routing |
 | job | One request to train one adapter on one dataset for one base model |
 | gap | A period when a node has no inference request admitted or waiting |
-| micro-step | One forward and backward pass of training on one micro-batch, evaluated to completion |
+| micro-step | One forward and backward pass of training on one example, run as a sequence of pieces that may be suspended between `advance` calls |
 | optimizer update | One parameter update after gradients from one or more micro-steps accumulate |
 | added wait | Extra time a request waits because training ran; A2 measures it per request as candidate-arm TTFT minus the TTFT of the same request in the paired baseline arm |
 | co-resident training | Training that runs in the serving engine's own loop, on the same base weights the engine serves |
