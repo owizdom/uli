@@ -188,3 +188,16 @@ milestone; log entries are never edited.
   at most baseline p99 plus longest-piece p99 plus 100 ms. Spec 0001 amended.
 - A3 and A2 started from `8840628` (release, AC power, clean tree). Review R2
   of wave 5 started, read-only, with no builds or tests while A2 measures.
+- Review R2 (`reviewer`, `claude-opus-5-5`, read-only, no execution): the
+  piecewise backward is the whole-sequence gradient by trace (masks, cotangent
+  flow, per-layer keys, training mode, gated-delta state), and the A2 bench
+  matches the amended spec row. In scope: R2-1 detach or re-attach while a
+  micro-step is suspended (not in flight) leaves it suspended, breaking design
+  0003 amendment 5; R2-2 the piecewise-gradient test compares adapters after one
+  bias-corrected AdamW step, which sees only gradient signs; R2-3 the end-of-step
+  update in `finish` is neither a yield point nor counted in `longestPieceNanos`,
+  so A2's piece verdict can understate the worst wait; R2-4 `scheduler.md`
+  invariants 3 and 7, `trainer.md` item 8 (`computeNanos`), and design 0003's
+  status line. Seven out-of-scope follow-ups recorded in the review output.
+- Plan: let the running A2 finish (its piece sizes inform R2-3), start A1, fix
+  R2-1 to R2-4 with regression tests, then re-run A2 for the citable result.
