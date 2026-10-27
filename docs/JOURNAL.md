@@ -220,3 +220,7 @@ milestone; log entries are never edited.
   one read-only `git status` against its brief; nothing changed.
 - `docs/architecture/overview.md` added; its description of the update piece
   now matches the code.
+- Wave 6 chained: a separate release build (`--scratch-path .build-wave6`,
+  so A1's running binary is untouched) waits for A1 to exit, then runs A2 twice
+  in a row: without a cache cap, and with `--cache-limit-mb 1024` (A2's MLX
+  buffer cache peaked at 7.04 GB).

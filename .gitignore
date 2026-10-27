@@ -21,3 +21,6 @@ DerivedData/
 
 # Python
 __pycache__/
+
+# Separate release build used while another run holds .build
+.build-wave6/
