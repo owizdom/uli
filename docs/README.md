@@ -14,6 +14,7 @@ your question. Rules for writing docs are in [AGENTS.md](AGENTS.md).
 ## Understand
 
 - [Architecture](architecture/README.md): how built mechanisms work and why.
+- [Node overview](architecture/overview.md): the one-page map of the node.
 - [Design records](design/README.md): decisions, each with a status line.
 - [Reference](reference/README.md): exact formats, APIs and defaults.
 - [Glossary](glossary.md): one name per thing.
