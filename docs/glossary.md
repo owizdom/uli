@@ -1,0 +1,21 @@
+# Glossary
+
+> Last updated: 2026-10-27
+
+One name per thing. Docs and code use these words with these meanings.
+
+| Term | Meaning |
+|---|---|
+| base model | The frozen, quantized model a node holds in memory and serves, such as Qwen3.5-9B |
+| adapter | A trained LoRA: low-rank matrices added to some of the base model's linear layers. Also called an uli |
+| active adapter | The adapter the scheduler selects for the next forward pass; none for a base request |
+| node | uli's process on one Mac: holds the base model, serves requests, trains in gaps |
+| hub | uli's coordinating process: jobs, store, node registry, routing |
+| job | One request to train one adapter on one dataset for one base model |
+| gap | A period when a node has no inference request admitted or waiting |
+| micro-step | One forward and backward pass of training on one micro-batch, evaluated to completion |
+| optimizer update | One parameter update after gradients from one or more micro-steps accumulate |
+| added wait | Extra time a request waits because a micro-step was running when it arrived |
+| co-resident training | Training that runs in the serving engine's own loop, on the same base weights the engine serves |
+| layer-granular stepping | A micro-step split into per-layer forward and backward pieces, with the queue checked between them |
+| pin | An exact upstream commit uli builds against |
