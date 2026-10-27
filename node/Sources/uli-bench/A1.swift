@@ -1,0 +1,120 @@
+// A1: an adapter trained in the gaps learns the task (design 0002, run a1-learning).
+
+import Foundation
+import MLX
+import ULIMeasure
+import ULINode
+
+private struct Graded {
+    var correct = 0
+    var total = 0
+    var failed = 0
+    var accuracy: Double { total == 0 ? 0 : Double(correct) / Double(total) }
+}
+
+private func gradePass(
+    ctx: RunContext, scheduler: Scheduler, prompts: A1Prompts, rows: [Row], adapter: AdapterID?,
+    idBase: UInt64, promptTokens: (String) throws -> [Int]
+) async throws -> Graded {
+    var handles: [(Int, CompletionHandle)] = []
+    for (i, r) in rows.enumerated() {
+        let req = InferenceRequest(
+            id: idBase + UInt64(i), promptTokens: try promptTokens(r.text), maxTokens: prompts.maxNewTokens,
+            adapter: adapter, stopTokens: prompts.stopTokens)
+        handles.append((i, scheduler.submit(req)))
+    }
+    var g = Graded()
+    for (i, h) in handles {
+        let id = idBase + UInt64(i)
+        g.total += 1
+        do {
+            let c = try await h.value()
+            recordCompletion(ctx.log, id: id, adapter: adapter, tokens: c.tokens.count, c)
+            if prompts.answer(c.tokens) == rows[i].label { g.correct += 1 }
+        } catch {
+            recordFailure(ctx.log, id: id, adapter: adapter, error: error)
+            g.failed += 1
+        }
+    }
+    return g
+}
+
+func runA1(ctx: RunContext) async throws -> Int32 {
+    let data = try Banking77.load(ctx.args.data)
+    let base = try await BaseModel.load(directory: ctx.args.model)
+    let prompts = A1Prompts(tokenizer: base.tokenizer, labels: data.labels)
+    let bank = try AdapterBank(base: base)
+    let scheduler = Scheduler(base: base, bank: bank)
+    scheduler.start()
+    ctx.sampler.start()
+
+    // 1. Base accuracy with the full label list.
+    let baseGrade = try await gradePass(
+        ctx: ctx, scheduler: scheduler, prompts: prompts, rows: data.heldout, adapter: nil, idBase: 0,
+        promptTokens: prompts.baseTokens)
+    print("a1: base accuracy \(baseGrade.accuracy) (\(baseGrade.correct)/\(baseGrade.total))")
+
+    // 2. Train through the scheduler with no serving load.
+    let adapter = AdapterID("banking77")
+    try bank.create(adapter, config: AdapterConfig(), seed: ctx.args.seed)
+    let examples = try prompts.trainingExamples(data.train)
+    let trainer = try Trainer(
+        base: base, bank: bank, adapter: adapter, examples: examples,
+        config: TrainingConfig(seed: ctx.args.seed, epochs: ctx.args.epochs))
+    let trainStart = DispatchTime.now().uptimeNanoseconds
+    scheduler.attach(trainer)
+    var lastCount = 0
+    var lastProgress = DispatchTime.now().uptimeNanoseconds
+    while !trainer.isFinished {
+        await sleepSeconds(1)
+        let n = scheduler.microStepReports.count
+        let now = DispatchTime.now().uptimeNanoseconds
+        if n != lastCount {
+            lastCount = n
+            lastProgress = now
+        } else if now - lastProgress > 300_000_000_000 {
+            // The scheduler drops a trainer whose micro-step throws; no progress for 5 minutes.
+            scheduler.detachJob()
+            recordMicroSteps(ctx.log, scheduler.microStepReports)
+            await scheduler.stop()
+            return try ctx.finish(results: [:], verdicts: [], fatal: "training stalled after \(n) micro-steps")
+        }
+        if n % 50 == 0 && n > 0 { print("a1: \(n) micro-steps, \(trainer.optimizerUpdates) updates") }
+    }
+    let trainEnd = DispatchTime.now().uptimeNanoseconds
+    scheduler.detachJob()
+    let reports = scheduler.microStepReports
+    recordMicroSteps(ctx.log, reports)
+
+    // 3. Adapter accuracy with the query only.
+    let adapterGrade = try await gradePass(
+        ctx: ctx, scheduler: scheduler, prompts: prompts, rows: data.heldout, adapter: adapter, idBase: 1_000_000,
+        promptTokens: prompts.adapterTokens)
+    print("a1: adapter accuracy \(adapterGrade.accuracy) (\(adapterGrade.correct)/\(adapterGrade.total))")
+    await scheduler.stop()
+
+    let delta = (adapterGrade.accuracy - baseGrade.accuracy) * 100
+    let results: [String: JSONNode] = [
+        "base_accuracy": .number(baseGrade.accuracy),
+        "base_correct": .int(baseGrade.correct),
+        "adapter_accuracy": .number(adapterGrade.accuracy),
+        "adapter_correct": .int(adapterGrade.correct),
+        "heldout_rows": .int(baseGrade.total),
+        "delta_points": .number(delta),
+        "failed_requests": .int(baseGrade.failed + adapterGrade.failed),
+        "train_rows": .int(examples.count),
+        "epochs": .int(ctx.args.epochs),
+        "training_wall_seconds": .number(Double(trainEnd - trainStart) / 1e9),
+        "micro_steps": .int(trainer.microSteps),
+        "optimizer_updates": .int(trainer.optimizerUpdates),
+        "final_loss": .opt(reports.last.map { Double($0.loss) }),
+        "micro_step_seconds": .stats(Stats(values: reports.map { Double($0.durationNanos) / 1e9 })),
+        "prompt_format": prompts.formatSummary(),
+    ]
+    // Spec 0001 section 7, A1 (tentative): adapter accuracy at least base accuracy plus 15 points.
+    let verdicts = [
+        Verdict.atLeast("a1_delta_points", value: delta, threshold: 15),
+        Verdict.atMost("failed_requests", value: Double(baseGrade.failed + adapterGrade.failed), threshold: 0),
+    ]
+    return try ctx.finish(results: results, verdicts: verdicts)
+}

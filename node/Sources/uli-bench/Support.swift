@@ -1,0 +1,271 @@
+// Arguments, data loading, prompts and the shared run context for uli-bench.
+
+import Foundation
+import MLX
+import MLXLMCommon
+import ULIMeasure
+import ULINode
+
+struct BenchError: Error, CustomStringConvertible {
+    var description: String
+    init(_ d: String) { description = d }
+}
+
+// MARK: - Arguments
+
+struct BenchArgs {
+    var run: String
+    var model: URL
+    var data: URL
+    var out: URL
+    var seed: UInt64 = 0
+    /// A2: minutes per arm. The design's value is 10; smaller values are smoke runs.
+    var minutes: Double = 10
+    /// A1: passes over the 2,000 training rows.
+    var epochs: Int = 1
+    var raw: [String]
+
+    static let runs = ["a1-learning", "a2-serving", "a3-memory"]
+    static let usage = """
+        usage: uli-bench <a1-learning|a2-serving|a3-memory> --model DIR --data DIR --out DIR \
+        [--seed N] [--minutes M] [--epochs E]
+        """
+
+    static func parse(_ argv: [String]) throws -> BenchArgs {
+        guard let run = argv.first, runs.contains(run) else { throw BenchError(usage) }
+        var flags: [String: String] = [:]
+        var i = 1
+        while i < argv.count {
+            guard argv[i].hasPrefix("--"), i + 1 < argv.count else { throw BenchError(usage) }
+            flags[argv[i]] = argv[i + 1]
+            i += 2
+        }
+        let known: Set<String> = ["--model", "--data", "--out", "--seed", "--minutes", "--epochs"]
+        guard Set(flags.keys).isSubset(of: known), let m = flags["--model"], let d = flags["--data"],
+            let o = flags["--out"]
+        else { throw BenchError(usage) }
+        func expand(_ p: String) -> URL { URL(fileURLWithPath: (p as NSString).expandingTildeInPath) }
+        var a = BenchArgs(run: run, model: expand(m), data: expand(d), out: expand(o), raw: argv)
+        if let s = flags["--seed"] { guard let v = UInt64(s) else { throw BenchError(usage) }; a.seed = v }
+        if let s = flags["--minutes"] { guard let v = Double(s), v > 0 else { throw BenchError(usage) }; a.minutes = v }
+        if let s = flags["--epochs"] { guard let v = Int(s), v > 0 else { throw BenchError(usage) }; a.epochs = v }
+        return a
+    }
+}
+
+// MARK: - Data
+
+struct Row: Decodable {
+    var text: String
+    var label: String
+}
+
+struct Banking77 {
+    var train: [Row]
+    var heldout: [Row]
+    var labels: [String]
+
+    static func load(_ dir: URL) throws -> Banking77 {
+        func rows(_ name: String) throws -> [Row] {
+            let text = try String(contentsOf: dir.appendingPathComponent(name), encoding: .utf8)
+            let dec = JSONDecoder()
+            return try text.split(separator: "\n").map { try dec.decode(Row.self, from: Data($0.utf8)) }
+        }
+        let labels = try JSONDecoder().decode(
+            [String].self, from: Data(contentsOf: dir.appendingPathComponent("labels.json")))
+        let b = Banking77(train: try rows("train.jsonl"), heldout: try rows("heldout.jsonl"), labels: labels)
+        guard b.labels.count == 77, b.train.count == 2000, b.heldout.count == 500 else {
+            throw BenchError(
+                "banking77 in \(dir.path): expected 77 labels, 2000 train, 500 held-out; got "
+                    + "\(b.labels.count), \(b.train.count), \(b.heldout.count)")
+        }
+        return b
+    }
+}
+
+// MARK: - A1 prompt format
+
+/// A1 prompt format (recorded in summary.json under `prompt_format`).
+///
+/// The model's chat template (`chat_template.jinja`) renders the conversation. It has an
+/// `enable_thinking` switch: when it is defined and false, the generation prompt ends in
+/// `<think>\n\n</think>\n\n` (an empty thinking block) instead of an open `<think>\n`. Every
+/// prompt here is rendered with `enable_thinking: false`, so the model answers directly.
+///
+/// Base prompt: system message = the instruction plus all 77 labels, user message = the query.
+/// Adapter prompt: the same instruction without the label list, user message = the query.
+/// Training example: `prompt` = the adapter prompt rendered to text (decoded from the template's
+/// tokens, special tokens kept), `completion` = label + the end-of-turn token `<|im_end|>`.
+/// Grading: greedy decode, text up to the first end-of-turn or newline, trimmed, exact
+/// case-sensitive match against the label.
+struct A1Prompts {
+    static let instruction =
+        "You are an intent classifier for a banking assistant. Classify the customer's message "
+        + "into one intent. Reply with the intent name only, exactly as written, and nothing else."
+
+    let tokenizer: any MLXLMCommon.Tokenizer
+    let labels: [String]
+
+    var baseSystem: String {
+        A1Prompts.instruction + "\n\nIntents:\n" + labels.map { "- \($0)" }.joined(separator: "\n")
+    }
+    var adapterSystem: String { A1Prompts.instruction }
+
+    func tokens(system: String, query: String) throws -> [Int] {
+        try tokenizer.applyChatTemplate(
+            messages: [["role": "system", "content": system], ["role": "user", "content": query]],
+            tools: nil, additionalContext: ["enable_thinking": false])
+    }
+
+    func baseTokens(_ q: String) throws -> [Int] { try tokens(system: baseSystem, query: q) }
+    func adapterTokens(_ q: String) throws -> [Int] { try tokens(system: adapterSystem, query: q) }
+
+    var endOfTurn: String { "<|im_end|>" }
+
+    func trainingExamples(_ rows: [Row]) throws -> [TrainingExample] {
+        try rows.map { r in
+            TrainingExample(
+                prompt: tokenizer.decode(tokenIds: try adapterTokens(r.text), skipSpecialTokens: false),
+                completion: r.label + endOfTurn)
+        }
+    }
+
+    var stopTokens: Set<Int> {
+        var s: Set<Int> = []
+        if let id = tokenizer.convertTokenToId(endOfTurn) { s.insert(id) }
+        return s
+    }
+
+    /// Longest label in tokens plus a margin, so a correct label is never cut short.
+    var maxNewTokens: Int { (labels.map { tokenizer.encode(text: $0, addSpecialTokens: false).count }.max() ?? 16) + 4 }
+
+    func answer(_ tokens: [Int]) -> String {
+        let text = tokenizer.decode(tokenIds: tokens, skipSpecialTokens: true)
+        let head = text.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false).first ?? ""
+        return head.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    func formatSummary() -> JSONNode {
+        .object([
+            "chat_template": .string("model chat_template.jinja, enable_thinking=false"),
+            "base_system": .string("instruction + all 77 labels as '- label' lines"),
+            "adapter_system": .string("instruction only, no labels"),
+            "instruction": .string(A1Prompts.instruction),
+            "training_completion": .string("label + <|im_end|>"),
+            "grading": .string("greedy; text up to first end-of-turn or newline, trimmed, exact case-sensitive match"),
+            "max_new_tokens": .int(maxNewTokens),
+        ])
+    }
+}
+
+// MARK: - Run context
+
+final class RunContext: @unchecked Sendable {
+    let args: BenchArgs
+    let pre: Preflight
+    let log = EventLog()
+    let sampler: Sampler
+    let started = Date()
+
+    init(args: BenchArgs, pre: Preflight) {
+        self.args = args
+        self.pre = pre
+        sampler = Sampler(intervalSeconds: 0.5, source: Sampler.memorySource())
+    }
+
+    /// Writes the bundle. `fatal` marks the run invalid and exit code 2.
+    /// Returns the exit code: 0 all verdicts pass, 1 a verdict fails, 2 invalid run.
+    func finish(results: [String: JSONNode], verdicts: [Verdict], fatal: String? = nil) throws -> Int32 {
+        let sampled = sampler.stop()
+        let events = log.all
+        var validity = Validity.evaluate(samples: sampled.samples, gaps: sampled.gaps, events: events)
+        if let fatal {
+            validity.valid = false
+            validity.reasons.append("run aborted: \(fatal)")
+        }
+        let code: Int32 = !validity.valid ? 2 : (verdicts.allSatisfy(\.pass) ? 0 : 1)
+        let end = Date()
+        let machineEnd = try MachineProbe.probe()
+        let meta = RunMetadata(
+            run: args.run, arguments: args.raw, startedAt: started, endedAt: end, exitCode: Int(code),
+            source: pre.source, model: pre.model, machineStart: pre.machine, machineEnd: machineEnd)
+        var res = results
+        res["seed"] = .number(Double(args.seed))
+        let summary = Summary(
+            run: args.run, valid: validity.valid, invalidReasons: validity.reasons, validity: validity,
+            verdicts: verdicts, results: res)
+        let dir = try bundleDirectory()
+        try EvidenceBundle.write(to: dir, metadata: meta, events: events, samples: sampled.samples, summary: summary)
+        print("uli-bench: bundle at \(dir.path)")
+        print("uli-bench: valid=\(validity.valid) exit=\(code)")
+        for v in verdicts {
+            print("  \(v.pass ? "PASS" : "FAIL") \(v.name): \(v.value.map { String($0) } ?? "none") \(v.comparison) \(v.threshold)")
+        }
+        return code
+    }
+
+    private func bundleDirectory() throws -> URL {
+        let f = DateFormatter()
+        f.dateFormat = "yyyy-MM-dd"
+        f.locale = Locale(identifier: "en_US_POSIX")
+        let base = "\(f.string(from: started))-\(args.run)-\(pre.source.gitCommit.prefix(8))"
+        var dir = args.out.appendingPathComponent(base)
+        var n = 2
+        while FileManager.default.fileExists(atPath: dir.path) {
+            dir = args.out.appendingPathComponent("\(base)-\(n)")
+            n += 1
+        }
+        return dir
+    }
+}
+
+// MARK: - Serving helpers
+
+/// Records one request's three events from its completion, after the fact.
+func recordCompletion(_ log: EventLog, id: UInt64, adapter: AdapterID?, tokens: Int, _ c: Completion) {
+    log.append("request_submitted", id: id, adapter: adapter?.raw, at: c.enqueuedNanos)
+    log.append("first_token", id: id, adapter: adapter?.raw, at: c.firstTokenNanos)
+    log.append(
+        "request_finished", id: id, adapter: adapter?.raw, values: ["tokens": Double(tokens)], at: c.finishedNanos)
+}
+
+func recordFailure(_ log: EventLog, id: UInt64, adapter: AdapterID?, error: Error) {
+    let now = DispatchTime.now().uptimeNanoseconds
+    log.append("request_submitted", id: id, adapter: adapter?.raw, at: now)
+    log.append("request_failed", id: id, adapter: adapter?.raw, at: now)
+}
+
+/// Emits the micro-step events from the scheduler's reports.
+func recordMicroSteps(_ log: EventLog, _ reports: [MicroStepReport]) {
+    for (i, r) in reports.enumerated() {
+        let id = UInt64(i)
+        log.append("micro_step_start", id: id, at: r.startNanos)
+        log.append(
+            "micro_step_end", id: id,
+            values: [
+                "loss": Double(r.loss), "tokens": Double(r.tokens),
+                "optimizer_updated": r.optimizerUpdated ? 1 : 0, "duration_ns": Double(r.durationNanos),
+            ], at: r.endNanos)
+    }
+}
+
+/// 200-token prompt token ids: the seeded-shuffled training queries joined and cut at `count` tokens.
+func fixedLengthPrompts(
+    tokenizer: any MLXLMCommon.Tokenizer, rows: [Row], count: Int, tokens length: Int, seed: UInt64
+) throws -> [[Int]] {
+    var rng = SplitMix64(seed: seed &+ 0x5EED)
+    var out: [[Int]] = []
+    for _ in 0..<count {
+        var ids: [Int] = []
+        while ids.count < length {
+            let r = rows[Int(rng.next() % UInt64(rows.count))]
+            ids += tokenizer.encode(text: r.text + " ", addSpecialTokens: false)
+        }
+        out.append(Array(ids.prefix(length)))
+    }
+    return out
+}
+
+func sleepSeconds(_ s: Double) async {
+    try? await Task.sleep(nanoseconds: UInt64(max(0, s) * 1e9))
+}
