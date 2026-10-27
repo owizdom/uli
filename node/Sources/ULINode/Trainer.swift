@@ -59,6 +59,13 @@ public final class Trainer: @unchecked Sendable {
 
     /// Runs one micro-step and returns only after every array it produced is
     /// evaluated. Throws `ULIError.jobFinished` once the data is exhausted.
+    /// Runs pieces of the current micro-step (design 0003) until it ends, and
+    /// returns its report, or until `shouldYield()` is true between two pieces,
+    /// and returns nil. Stub until track I5 implements it.
+    public func advance(shouldYield: () -> Bool) throws -> MicroStepReport? {
+        throw ULIError.unimplemented("Trainer.advance")
+    }
+
     public func microStep() throws -> MicroStepReport {
         let start = DispatchTime.now().uptimeNanoseconds
         let index: Int = try lock.withLock {

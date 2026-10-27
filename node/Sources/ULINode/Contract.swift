@@ -94,10 +94,14 @@ public struct MicroStepReport: Sendable, Equatable {
     /// `DispatchTime` uptime nanoseconds at the start and end of the micro-step.
     public var startNanos: UInt64
     public var endNanos: UInt64
+    /// Pieces the micro-step ran in, and the longest one (design 0003).
+    public var pieces: Int
+    public var longestPieceNanos: UInt64
 
     public init(
         loss: Float, tokens: Int, optimizerUpdated: Bool, durationNanos: UInt64,
-        startNanos: UInt64 = 0, endNanos: UInt64 = 0
+        startNanos: UInt64 = 0, endNanos: UInt64 = 0,
+        pieces: Int = 1, longestPieceNanos: UInt64 = 0
     ) {
         self.loss = loss
         self.tokens = tokens
@@ -105,6 +109,8 @@ public struct MicroStepReport: Sendable, Equatable {
         self.durationNanos = durationNanos
         self.startNanos = startNanos
         self.endNanos = endNanos
+        self.pieces = pieces
+        self.longestPieceNanos = longestPieceNanos
     }
 }
 
