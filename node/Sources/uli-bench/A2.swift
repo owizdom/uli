@@ -68,7 +68,7 @@ func runA2(ctx: RunContext) async throws -> Int32 {
         let candidate = index % 2 == 1
         let pair = UInt64(index / 2)
         let arrivals = PoissonSchedule.arrivals(
-            ratePerSecond: 0.5, durationSeconds: armSeconds, seed: ctx.args.seed &+ pair)
+            ratePerSecond: ctx.args.rate, durationSeconds: armSeconds, seed: ctx.args.seed &+ pair)
         var trainer: Trainer?
         var adapter: AdapterID?
         if candidate {
@@ -115,7 +115,8 @@ func runA2(ctx: RunContext) async throws -> Int32 {
                 result.failed += 1
             }
         }
-        scheduler.detachJob()
+        // The next arm must not start while this arm's last micro-step is still running.
+        await scheduler.detachJobAndWait()
         ctx.log.append("arm_end", values: ["arm": Double(index), "candidate": candidate ? 1 : 0])
         if candidate, let adapter {
             let steps = scheduler.microStepReports.filter { $0.endNanos > armStart && $0.startNanos < windowEnd }
@@ -153,7 +154,7 @@ func runA2(ctx: RunContext) async throws -> Int32 {
     }
     let results: [String: JSONNode] = [
         "minutes_per_arm": .number(ctx.args.minutes),
-        "rate_per_second": .number(0.5), "prompt_tokens": .int(200), "output_tokens": .int(64),
+        "rate_per_second": .number(ctx.args.rate), "prompt_tokens": .int(200), "output_tokens": .int(64),
         "arms": .array(arms.map(armJSON)),
         "baseline_ttft_seconds": .stats(baseTTFT),
         "candidate_ttft_seconds": .stats(candTTFT),
