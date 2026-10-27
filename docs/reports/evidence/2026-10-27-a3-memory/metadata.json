@@ -1,0 +1,57 @@
+{
+  "arguments" : [
+    "a3-memory",
+    "--model",
+    "\/Users\/macbook\/.uli\/models\/Qwen3.5-9B-MLX-4bit-mtp",
+    "--data",
+    "\/Users\/macbook\/.uli\/data\/banking77",
+    "--out",
+    "..\/runs",
+    "--seed",
+    "0"
+  ],
+  "endedAt" : "2026-10-27T13:41:31Z",
+  "exitCode" : 1,
+  "machineEnd" : {
+    "chip" : "Apple M1 Pro",
+    "gpuCores" : 14,
+    "lowPowerMode" : false,
+    "macOSVersion" : "26.2",
+    "powerSource" : "Battery Power",
+    "ramBytes" : 17179869184,
+    "thermalState" : "nominal"
+  },
+  "machineStart" : {
+    "chip" : "Apple M1 Pro",
+    "gpuCores" : 14,
+    "lowPowerMode" : false,
+    "macOSVersion" : "26.2",
+    "powerSource" : "Battery Power",
+    "ramBytes" : 17179869184,
+    "thermalState" : "nominal"
+  },
+  "model" : {
+    "directory" : "\/Users\/macbook\/.uli\/models\/Qwen3.5-9B-MLX-4bit-mtp",
+    "revision" : "556dcba57d1ae8101be4c7a04199ec3bde7b5dfb",
+    "weightFiles" : {
+      "model-00001-of-00002.safetensors" : "a68b87558c6ef43f74c2bd63ce7e9092ceddc3101f3def0030774bae5f42aadd",
+      "model-00002-of-00002.safetensors" : "b0a770bf8469c7f3f18756a0e0283f1c1174344a83e059a4e483f6af4907352d",
+      "model.safetensors.index.json" : "f3753fc5d26bcc0b257c152289b4fd7a20d7c8b0e59292e34a01064fa43018ff",
+      "mtp-00001.safetensors" : "1f3269b9c9c4d201e01e0d7003a5cdf649dbfbf1be63859c1baf662313dfd8e2"
+    },
+    "weightHash" : "21f5ab2fa5255126e07bef12692b17b8fd25cd1dbf79ca9709210b6d471a6f03"
+  },
+  "run" : "a3-memory",
+  "source" : {
+    "gitCommit" : "1abf869eff74bb3aa7cc93db06b589e4d1baada1",
+    "gitDirty" : false,
+    "patchHashes" : {
+      "0001-qwen35-differentiate-gated-delta-in-training.patch" : "464db2ebba57d099be59bffbfa7d7adac79273e7c6a5fcc67535b1c0fa8a6c4c"
+    },
+    "vendorPins" : {
+      "MLX_SWIFT_LM_PIN" : "aee6ebb6835c62feda80000c83f81f2788cc9822",
+      "MLX_SWIFT_PIN" : "eedca444432296c52d02b2595564ada936131633"
+    }
+  },
+  "startedAt" : "2026-10-27T13:39:36Z"
+}

@@ -1,0 +1,69 @@
+{
+  "invalidReasons" : [
+
+  ],
+  "results" : {
+    "active_added_bytes" : 258491588,
+    "active_before_attach" : 5038436972,
+    "adapter_bytes" : 64487424,
+    "gb_definition" : "1 GB = 1e9 bytes",
+    "loaded" : {
+      "active" : 5038436968,
+      "cache" : 683016192,
+      "peak" : 6087614708
+    },
+    "micro_steps" : 5,
+    "optimizer_bytes_assumed" : 128974848,
+    "optimizer_bytes_assumption" : "Adam-style first and second moments, 2 x adapter bytes; the Trainer does not expose its optimizer",
+    "optimizer_updates" : 1,
+    "peak_added_bytes" : 1191863958,
+    "seed" : 0,
+    "serving_only" : {
+      "active" : 5038436972,
+      "cache" : 1367055420,
+      "peak" : 5697132876
+    },
+    "timed_out_waiting_for_update" : false,
+    "with_trainer" : {
+      "active" : 5296928560,
+      "cache" : 6777670040,
+      "peak" : 6888996834
+    }
+  },
+  "run" : "a3-memory",
+  "valid" : true,
+  "validity" : {
+    "maxGapSeconds" : 0,
+    "missingEvents" : [
+
+    ],
+    "reasons" : [
+
+    ],
+    "samplerGaps" : 0,
+    "valid" : true
+  },
+  "verdicts" : [
+    {
+      "comparison" : "<=",
+      "name" : "peak_added_gb",
+      "pass" : false,
+      "threshold" : 1,
+      "value" : 1.191863958
+    },
+    {
+      "comparison" : "<=",
+      "name" : "active_added_bytes",
+      "pass" : true,
+      "threshold" : 260571136,
+      "value" : 258491588
+    },
+    {
+      "comparison" : ">=",
+      "name" : "optimizer_updates",
+      "pass" : true,
+      "threshold" : 1,
+      "value" : 1
+    }
+  ]
+}

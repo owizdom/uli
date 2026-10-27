@@ -9,9 +9,9 @@ milestone; log entries are never edited.
 
 | Field | Value |
 |---|---|
-| Phase | Wave 3 done; wave 4: review R1 running, measurement runs starting |
+| Phase | Wave 4: R1 review done, A3 measured; M0 needs layer-granular stepping and an A2 decision |
 | Built | Bootstrap and patch 0001, node package with the M0 seam contract (stubs), Banking77 splits, 25 M0 tests, base model load, adapter layer and bank |
-| Next action | Release build of `uli-bench`; run `a3-memory`, then decide A2 feasibility from the measured decode rate; then `a1-learning` |
+| Next action | Approver decides the M0 A2 load; fix track F (review F2, F4) and layer-granular stepping; then re-run A3, run A1, run A2 |
 | Blockers | None |
 | Pins | d-inference `bab16fe8a`; `mlx-swift-lm` `aee6ebb6`; `mlx-swift` `4926d3d9`; `mlx` `31f550af` |
 
@@ -116,3 +116,13 @@ milestone; log entries are never edited.
   training text is therefore tokenized as intended.
 - `node/Package.swift`: `uli-bench` now declares `MLXLMCommon`, which it imports.
 - Every measurement uses a release build (`swift build -c release`).
+- First evidence bundle: [A3 memory run](reports/2026-10-27-a3-memory.md).
+  Peak added 1.19 GB fails the tentative 1.0 GB; active added 258 MB passes.
+  Micro-steps of one 64 to 73 token example take 2.5 to 7.8 s; decode is about
+  30.5 tokens per second. Ran on battery power.
+- Review R1 (`reviewer`, `claude-opus-5-5`): no crash, data loss or corruption
+  found. In scope: F1 one-request serving saturates A2's load (now confirmed by
+  the measured decode rate); F2 the scheduler never runs spec 4.2's memory
+  check; F3 `AdapterBank` evaluates on the caller's thread; F4 `detachJob`
+  returns while a micro-step runs. Twelve out-of-scope follow-ups recorded in
+  the review output; none start another round.
