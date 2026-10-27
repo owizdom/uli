@@ -35,7 +35,11 @@ let package = Package(
                 .product(name: "MLXOptimizers", package: "mlx-swift"),
                 .product(name: "Tokenizers", package: "swift-transformers"),
             ]),
-        .executableTarget(name: "uli-bench", dependencies: ["ULINode"]),
+        // Evidence bundles, sampler, statistics: design 0002. No model dependency.
+        .target(
+            name: "ULIMeasure",
+            dependencies: [.product(name: "MLX", package: "mlx-swift")]),
+        .executableTarget(name: "uli-bench", dependencies: ["ULINode", "ULIMeasure"]),
         // Fast tests on a tiny random Qwen3.5. Run through scripts/test-node.sh.
         .testTarget(
             name: "ULINodeTests",
@@ -55,5 +59,6 @@ let package = Package(
                 .product(name: "MLXLMCommon", package: "mlx-swift-lm"),
                 .product(name: "MLX", package: "mlx-swift"),
             ]),
+        .testTarget(name: "ULIMeasureTests", dependencies: ["ULIMeasure"]),
     ]
 )
