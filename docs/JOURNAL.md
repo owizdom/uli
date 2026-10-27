@@ -9,9 +9,9 @@ milestone; log entries are never edited.
 
 | Field | Value |
 |---|---|
-| Phase | Spec 0001 approved; wave 0 (scouts) running |
+| Phase | Wave 0 done; wave 1 (bootstrap and seam contract) next |
 | Built | Nothing yet. Repo scaffold, docs tree, spec, report |
-| Next action | Scouts answer [spec 0001](specs/0001-uli-v1.md) section 10; then the test-writer lands M0's failing tests |
+| Next action | Wave 1: `scripts/bootstrap.sh` (vendor checkout, patch 0001, `mlx.metallib`) and the M0 seam contract; then the test-writer lands M0's failing tests |
 | Blockers | None |
 | Pins | d-inference `bab16fe8a`; `mlx-swift-lm` `aee6ebb6`; `mlx-swift` `4926d3d9`; `mlx` `31f550af` |
 
@@ -34,3 +34,12 @@ milestone; log entries are never edited.
 - Spec 0001 approved by Wisdom Okechukwu with D1 to D5 as recommended.
   Wave 0 started: four scouts on section 10, reference checkouts of the
   three pinned MLX repositories, and the Qwen3.5-9B artifact download.
+- Wave 0 done. Answers in
+  [the wave 0 report](reports/2026-10-27-wave0-scout-answers.md). The
+  orchestrator re-checked each load-bearing claim against source.
+- Found: the pinned Qwen3.5 text forward cannot be trained (always the Metal
+  gated-delta kernel, which has no gradient). Fix is patch `0001`, one line.
+- Found: EngineV2 has no public step or idle hook; M1 needs patch `0002`.
+- Spec 0001 corrected without changing any goal: SwiftPM pins, the training
+  path, the adapter targets, the patch rule (D2 now uses a local `vendor/`
+  checkout), the 6.09 GB weight size, and A1's sampling rule.

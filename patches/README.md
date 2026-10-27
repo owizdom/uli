@@ -4,9 +4,14 @@ Changes uli makes to code it does not own live here as patch files, apart from u
 
 | Directory | Upstream | License | Base commit | How patches are made | Where they may run |
 |---|---|---|---|---|---|
-| `mlx-swift-lm/` | Layr-Labs/mlx-swift-lm | MIT | `aee6ebb6` | Commits on a private mirror branch from the base, exported with `git format-patch` | Anywhere, including the uli node |
+| `mlx-swift-lm/` | Layr-Labs/mlx-swift-lm | MIT | `aee6ebb6` | Patch files applied by `scripts/bootstrap.sh` to a fresh clone of the base in `vendor/` | Anywhere, including the uli node |
 | `d-inference/` | Layr-Labs/d-inference | Darkbloom License Agreement | `bab16fe8a` | Patch files against the base, with the Darkbloom `LICENSE` copied beside the first patch | Only a local checkout, for research, and as contributions offered upstream. Never in the uli product path |
 
 The Darkbloom License Agreement limits derivative works of d-inference to the Darkbloom platform (section 1), permits academic and security research and contributions (section 2), and bars competing hosted services (section 3). Spec 0001 section 4.7 records the rules uli follows; see [docs/specs/0001-uli-v1.md](../docs/specs/0001-uli-v1.md).
 
-No patches exist yet. The goal for M0 is zero `mlx-swift-lm` patches.
+| Patch | Upstream | Milestone | Change |
+|---|---|---|---|
+| `mlx-swift-lm/0001` | `mlx-swift-lm` | M0 | Qwen3.5 text forward passes `useKernel: !training` to `gatedDeltaUpdate`, so a model in training mode can be differentiated |
+| `mlx-swift-lm/0002` | `mlx-swift-lm` | M1 | An idle hook in the EngineV2 loop where uli runs a training micro-step |
+
+Neither patch file exists yet; each lands with the tests that need it. The evidence for both is in [the wave 0 report](../docs/reports/2026-10-27-wave0-scout-answers.md).

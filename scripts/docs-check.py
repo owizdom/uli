@@ -13,8 +13,8 @@ DOCS = ROOT / "docs"
 STAMP = re.compile(r"^> Last updated: \d{4}-\d{2}-\d{2}$")
 LINK = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
 CODE = re.compile(r"`([^`\s]+)`")
-# Directories whose pages may name planned or historical paths.
-PATH_EXEMPT = {"reports", "design", "specs"}
+# Pages (by directory or file name) that may name planned or historical paths.
+PATH_EXEMPT = {"reports", "design", "specs", "TASKS.md", "JOURNAL.md"}
 
 
 def top_level_dirs():

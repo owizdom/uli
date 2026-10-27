@@ -78,7 +78,8 @@ cites makes the page suspect until re-verified.
 2. a relative link to a missing file,
 3. an orphan page that no other doc links to,
 4. an inline-code repo path that does not exist, except in `reports/`,
-   `design/` and `specs/`, which may name planned or historical paths.
+   `design/`, `specs/`, `TASKS.md` and `JOURNAL.md`, which may name planned or
+   historical paths.
 
 ## 7. When code changes, these docs move in the same commit
 

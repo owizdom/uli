@@ -3,25 +3,24 @@
 > Last updated: 2026-10-27
 
 Tracks for the current wave, each with the files it alone may write.
-[Spec 0001](specs/0001-uli-v1.md) was approved on 2026-10-27; wave 0 is running.
+[Spec 0001](specs/0001-uli-v1.md) was approved on 2026-10-27. Wave 0 (scouts) is done;
+its answers are in [the wave 0 report](reports/2026-10-27-wave0-scout-answers.md).
 
-## Wave 0: scouts (read-only)
-
-| Track | Question | Writes |
-|---|---|---|
-| S1 | Spec section 10, questions 1 and 6: training-mode gated delta, per-call adapter switching | `docs/reports/` (scout report S1) |
-| S2 | Question 2: smallest EngineV2 driver from public API | `docs/reports/` (scout report S2) |
-| S3 | Questions 3 and 4: artifact load on 16 GB, one-step training control; how a standalone SwiftPM package builds against the pins | `docs/reports/` (scout report S3) |
-| S4 | Question 5: Banking77 license and splits | `docs/reports/` (scout report S4) |
-
-## Wave 1: M0 failing tests
+## Wave 1: bootstrap and seam contract
 
 | Track | Scope | Owned files |
 |---|---|---|
-| T1 | A1, A2, A3, A5, A6 as Swift Testing suites plus the tripwire | `node/Tests/**`, `node/Package.swift` |
-| T2 | Banking77 fetch and fixed splits | `demo/banking77/**` |
+| B1 | Vendor checkout of `mlx-swift-lm` at the pin, patch application, `mlx.metallib` build | `scripts/bootstrap.sh`, `patches/mlx-swift-lm/0001-*.patch`, `docs/developer/build.md` |
+| C1 | M0 seam contract: the node's public types and signatures the tests target | `docs/design/0001-node-m0-seams.md`, `node/Package.swift`, `node/Sources/ULINode/Contract.swift` |
 
-## Wave 2: M0 implementation
+## Wave 2: M0 failing tests
+
+| Track | Scope | Owned files |
+|---|---|---|
+| T1 | A1, A2, A3, A5, A6 as Swift Testing suites, the training-path test for patch 0001, and the tripwire | `node/Tests/**` |
+| T2 | Banking77 fetch at `57ec275d` and the fixed stratified splits | `demo/banking77/**` |
+
+## Wave 3: M0 implementation
 
 | Track | Scope | Owned files |
 |---|---|---|

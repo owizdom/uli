@@ -7,6 +7,9 @@ DerivedData/
 # Go
 /hub/bin/
 
+# Upstream checkouts rebuilt by scripts/bootstrap.sh
+/vendor/
+
 # Local data, weights and run output
 /data/
 /models/
