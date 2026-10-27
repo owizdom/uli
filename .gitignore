@@ -1,0 +1,17 @@
+# Swift
+.build/
+.swiftpm/
+*.xcodeproj
+DerivedData/
+
+# Go
+/hub/bin/
+
+# Local data, weights and run output
+/data/
+/models/
+*.safetensors
+*.gguf
+/runs/
+.env
+.DS_Store
