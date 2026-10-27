@@ -128,3 +128,12 @@ milestone; log entries are never edited.
   the review output; none start another round.
 - Approver decision: M0 runs A2 at 0.2 requests per second; 0.5 stays the
   target for M1 with batched serving. Spec 0001 test A2 amended.
+- Exploratory profile (throwaway `uli-bench` command, release build at
+  `2a373e1`, battery power; not an evidence bundle, so not citable in a report
+  or the paper). Forward in eval mode: 0.24, 0.67, 1.76 s at 16, 65, 256 tokens.
+  Forward in training mode (gated-delta ops path): 0.35, 1.2 to 1.7, 4.4 to 5.1 s.
+  Full micro-step: 0.89, 2.6 to 4.3, 32 to 49 s; peak 10.7 GB at 256 tokens.
+  Backward dominates and grows faster than linearly in sequence length.
+  Layer-granular stepping at about 100 ms per layer piece fits the 250 ms kill
+  line [INFERENCE]. A differentiable gated-delta Metal kernel is a candidate
+  speed-up.
