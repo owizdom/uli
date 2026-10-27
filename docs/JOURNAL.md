@@ -9,9 +9,9 @@ milestone; log entries are never edited.
 
 | Field | Value |
 |---|---|
-| Phase | Wave 5 done: layer-granular stepping merged; waiting on A1, then the A3 re-run and A2 |
+| Phase | M0 measurement: A3 passes; A2 misses the piece and update-rate lines; A1 running |
 | Built | Bootstrap and patch 0001, node package with the M0 seam contract (stubs), Banking77 splits, 25 M0 tests, base model load, adapter layer and bank |
-| Next action | A3 and A2 running from `8840628`; R2 review running read-only; then A1, then the M0 go or no-go report |
+| Next action | A1 running from `b015a3a`; fix R2-1 to R2-4; test an MLX cache cap and per-piece-kind timing against A2's slow pieces; re-run A2; then the M0 go or no-go report |
 | Blockers | None |
 | Pins | d-inference `bab16fe8a`; `mlx-swift-lm` `aee6ebb6` plus patches `0001`, `0002`; `mlx-swift` `eedca444` (resolved by the pin; d-inference uses `4926d3d9`) |
 
@@ -201,3 +201,11 @@ milestone; log entries are never edited.
   status line. Seven out-of-scope follow-ups recorded in the review output.
 - Plan: let the running A2 finish (its piece sizes inform R2-3), start A1, fix
   R2-1 to R2-4 with regression tests, then re-run A2 for the citable result.
+- A3 and A2 at `8840628e`, both valid: [report](reports/2026-10-27-layered-a3-a2.md).
+  A3 passes all verdicts (peak added 0.203 GB). A2: 0 failures, TTFT p50 and
+  p99 pass; longest piece p99 1.04 s fails 0.25 s; 0.8 updates per minute fails
+  1.0. Paired added wait p50 -0.03 s, p99 0.56 s. Pieces under load run 2 to 4
+  times their training-alone length; thermal nominal throughout; MLX buffer
+  cache 0.68 to 7.04 GB.
+- A1 started from `b015a3a` (binary built at `8840628`; later commits are
+  docs only).

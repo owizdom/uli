@@ -10,4 +10,4 @@ move here once approved.
 |---|---|
 | [0001: node M0 seams](0001-node-m0-seams.md) | In progress, 2026-10-27 |
 | [0002: measurement runs and evidence bundles](0002-measurement-and-evidence.md) | In progress, approved 2026-10-27 |
-| [0003: layer-granular stepping](0003-layer-granular-stepping.md) | Implemented, 2026-10-27; real-model effect not yet measured |
+| [0003: layer-granular stepping](0003-layer-granular-stepping.md) | Implemented, 2026-10-27; measured in the [A3 and A2 report](../reports/2026-10-27-layered-a3-a2.md) |

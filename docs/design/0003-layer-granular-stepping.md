@@ -2,7 +2,7 @@
 
 > Last updated: 2026-10-27
 
-Status: Implemented (`4357476`), 2026-10-27. Work started on the approver's "keep building" after the proposal; no separate written approval. Real-model effect not yet measured.
+Status: Implemented (`4357476`), 2026-10-27. Work started on the approver's "keep building" after the proposal; no separate written approval. Real-model effect: [A3 and A2 report](../reports/2026-10-27-layered-a3-a2.md).
 
 How a training micro-step is split into one piece per decoder layer, so a
 waiting request runs after at most one piece instead of a whole micro-step. This
