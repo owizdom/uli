@@ -11,7 +11,7 @@ milestone; log entries are never edited.
 |---|---|
 | Phase | M0 measurement: A3 passes; A2 misses the piece and update-rate lines; A1 running |
 | Built | Bootstrap and patch 0001, node package with the M0 seam contract (stubs), Banking77 splits, 25 M0 tests, base model load, adapter layer and bank |
-| Next action | A1 running from `b015a3a`; fix R2-1 to R2-4; test an MLX cache cap and per-piece-kind timing against A2's slow pieces; re-run A2; then the M0 go or no-go report |
+| Next action | A1 running from `b015a3a`; then re-run A2 with piece kinds, once without and once with `--cache-limit-mb`; then the M0 go or no-go report |
 | Blockers | None |
 | Pins | d-inference `bab16fe8a`; `mlx-swift-lm` `aee6ebb6` plus patches `0001`, `0002`; `mlx-swift` `eedca444` (resolved by the pin; d-inference uses `4926d3d9`) |
 
@@ -209,3 +209,14 @@ milestone; log entries are never edited.
   cache 0.68 to 7.04 GB.
 - A1 started from `b015a3a` (binary built at `8840628`; later commits are
   docs only).
+- Fix track F6 (implementer, `claude-sonnet-5-5`) merged in three commits:
+  R2-1 discard of a suspended micro-step on detach or attach, on the loop
+  thread; R2-2 a raw-gradient test against a whole-sequence reference, shown
+  sensitive (a doubled layer gradient fails it while the old test still passes;
+  measured difference 0 on the tiny model); R2-3 the update is its own last
+  piece, so a micro-step has 2L + 3 pieces; diagnostics `longestPieceKind` and
+  `uli-bench --cache-limit-mb`; R2-4 docs corrected. Each fix was red first.
+  Orchestrator re-run on `main`: 74 tests, 0 skipped, all pass. F6 disclosed
+  one read-only `git status` against its brief; nothing changed.
+- `docs/architecture/overview.md` added; its description of the update piece
+  now matches the code.
