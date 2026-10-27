@@ -37,8 +37,16 @@ evidence bundle into a report. The rules every run follows are in
 
    Replace `a3-memory` with `a1-learning` or `a2-serving`. Optional flags:
    `--seed N`, `--epochs E` (A1), `--minutes M` and `--rate R` (A2, default
-   0.2 requests per second). A2 runs under 10 minutes per arm are marked
+   0.2 requests per second), `--cache-limit-mb N`. A2 runs under 10 minutes per arm are marked
    `smoke` in the summary.
+
+   `--cache-limit-mb N` sets MLX's buffer cache limit to N megabytes before the
+   model loads (`Memory.cacheLimit`), which bounds the memory MLX keeps for
+   reuse between allocations. The summary records it as `mlx_cache_limit_bytes`
+   in `results`, or null when the flag is absent, so runs with different limits
+   are not compared by accident. Every `micro_step_end` event carries
+   `longest_piece_kind`, and the A2 and A3 summaries count micro-steps per kind
+   under `longest_piece_kind_counts`.
 
 3. Check the exit code and the printed bundle path:
 
