@@ -1,4 +1,4 @@
-// A2: training does not hurt serving beyond one micro-step (design 0002, run a2-serving).
+// A2: training does not hurt serving beyond one piece (design 0002 run a2-serving; design 0003).
 
 import Foundation
 import MLX
@@ -13,31 +13,14 @@ private struct ArmResult {
     var failed = 0
     var requests = 0
     var ttft: [Double] = []
-    var addedWait: [Double] = []
-    var microStepSeconds: [Double] = []
+    /// TTFT by request index within the arm's schedule, for pairing with the partner arm.
+    var ttftByIndex: [Int: Double] = [:]
+    /// Per micro-step: longest piece, compute time, and wall span including suspended time.
+    var pieceSeconds: [Double] = []
+    var computeSeconds: [Double] = []
+    var spanSeconds: [Double] = []
     var optimizerUpdates = 0
     var updatesPerMinute: Double = 0
-}
-
-/// Added wait of each request: the time between the moment it could have started and its first
-/// token during which a micro-step was running. The moment it could have started is the later of
-/// its enqueue time and the previous request's finish (the scheduler serves one request at a time).
-private func addedWaits(_ done: [Completion], _ steps: [MicroStepReport]) -> [Double] {
-    let ordered = done.sorted { $0.enqueuedNanos < $1.enqueuedNanos }
-    var prevFinish: UInt64 = 0
-    var out: [Double] = []
-    for c in ordered {
-        let couldStart = max(c.enqueuedNanos, prevFinish)
-        var overlap: UInt64 = 0
-        for s in steps {
-            let lo = max(s.startNanos, couldStart)
-            let hi = min(s.endNanos, c.firstTokenNanos)
-            if hi > lo { overlap += hi - lo }
-        }
-        out.append(Double(overlap) / 1e9)
-        prevFinish = max(prevFinish, c.finishedNanos)
-    }
-    return out
 }
 
 func runA2(ctx: RunContext) async throws -> Int32 {
@@ -85,14 +68,14 @@ func runA2(ctx: RunContext) async throws -> Int32 {
         if let trainer { scheduler.attach(trainer) }
 
         let t0 = ContinuousClock.now
-        var handles: [(UInt64, CompletionHandle)] = []
+        var handles: [(Int, UInt64, CompletionHandle)] = []
         for (i, offset) in arrivals.enumerated() {
             let due = t0 + .nanoseconds(Int64(offset * 1e9))
             try? await Task.sleep(until: due, clock: .continuous)
             let id = UInt64(index) * 100_000 + UInt64(i)
             let req = InferenceRequest(
                 id: id, promptTokens: loadPrompts[(i + Int(pair) * 7) % promptCount], maxTokens: 64)
-            handles.append((id, scheduler.submit(req)))
+            handles.append((i, id, scheduler.submit(req)))
         }
         // Wait out the rest of the arm, then drain the queue.
         let remaining = armSeconds - Double((ContinuousClock.now - t0).components.seconds)
@@ -100,16 +83,16 @@ func runA2(ctx: RunContext) async throws -> Int32 {
         let windowEnd = DispatchTime.now().uptimeNanoseconds
 
         var result = ArmResult(index: index, candidate: candidate, startNanos: armStart, endNanos: windowEnd)
-        var completions: [Completion] = []
-        for (id, h) in handles {
+        for (i, id, h) in handles {
             result.requests += 1
             do {
                 let c = try await h.value()
                 recordCompletion(ctx.log, id: id, adapter: nil, tokens: c.tokens.count, c)
                 // A request that did not produce all 64 tokens counts as failed.
                 if c.tokens.count != 64 { result.failed += 1 }
-                completions.append(c)
-                result.ttft.append(Double(c.firstTokenNanos - c.enqueuedNanos) / 1e9)
+                let ttft = Double(c.firstTokenNanos - c.enqueuedNanos) / 1e9
+                result.ttft.append(ttft)
+                result.ttftByIndex[i] = ttft
             } catch {
                 recordFailure(ctx.log, id: id, adapter: nil, error: error)
                 result.failed += 1
@@ -120,10 +103,11 @@ func runA2(ctx: RunContext) async throws -> Int32 {
         ctx.log.append("arm_end", values: ["arm": Double(index), "candidate": candidate ? 1 : 0])
         if candidate, let adapter {
             let steps = scheduler.microStepReports.filter { $0.endNanos > armStart && $0.startNanos < windowEnd }
-            result.microStepSeconds = steps.map { Double($0.durationNanos) / 1e9 }
+            result.pieceSeconds = steps.map { Double($0.longestPieceNanos) / 1e9 }
+            result.computeSeconds = steps.map { Double($0.computeNanos) / 1e9 }
+            result.spanSeconds = steps.map { Double($0.durationNanos) / 1e9 }
             result.optimizerUpdates = steps.filter { $0.optimizerUpdated && $0.endNanos <= windowEnd }.count
             result.updatesPerMinute = Double(result.optimizerUpdates) / ctx.args.minutes
-            result.addedWait = addedWaits(completions, steps)
             try bank.setActive(nil)
             try bank.remove(adapter)
         }
@@ -137,7 +121,11 @@ func runA2(ctx: RunContext) async throws -> Int32 {
     let cand = arms.filter { $0.candidate }
     let baseTTFT = Stats(values: baseline.flatMap(\.ttft))
     let candTTFT = Stats(values: cand.flatMap(\.ttft))
-    let stepStats = Stats(values: cand.flatMap(\.microStepSeconds))
+    let pieceStats = Stats(values: cand.flatMap(\.pieceSeconds))
+    // Arms 0 and 1, and arms 2 and 3, replay one schedule: pair their requests by index.
+    let addedWait = stride(from: 0, to: arms.count - 1, by: 2).flatMap {
+        pairedDifferences(baseline: arms[$0].ttftByIndex, candidate: arms[$0 + 1].ttftByIndex)
+    }
     let failed = arms.reduce(0) { $0 + $1.failed }
     let minUpdates = cand.map(\.updatesPerMinute).min()
 
@@ -146,8 +134,9 @@ func runA2(ctx: RunContext) async throws -> Int32 {
             "arm": .int(a.index), "candidate": .bool(a.candidate), "requests": .int(a.requests),
             "failed_requests": .int(a.failed),
             "ttft_seconds": .stats(Stats(values: a.ttft)),
-            "added_wait_seconds": .stats(Stats(values: a.addedWait)),
-            "micro_step_seconds": .stats(Stats(values: a.microStepSeconds)),
+            "longest_piece_seconds": .stats(Stats(values: a.pieceSeconds)),
+            "micro_step_compute_seconds": .stats(Stats(values: a.computeSeconds)),
+            "micro_step_span_seconds": .stats(Stats(values: a.spanSeconds)),
             "optimizer_updates": .int(a.optimizerUpdates),
             "optimizer_updates_per_minute": .number(a.updatesPerMinute),
         ])
@@ -158,14 +147,15 @@ func runA2(ctx: RunContext) async throws -> Int32 {
         "arms": .array(arms.map(armJSON)),
         "baseline_ttft_seconds": .stats(baseTTFT),
         "candidate_ttft_seconds": .stats(candTTFT),
-        "candidate_micro_step_seconds": .stats(stepStats),
-        "candidate_added_wait_seconds": .stats(Stats(values: cand.flatMap(\.addedWait))),
+        "candidate_longest_piece_seconds": .stats(pieceStats),
+        "candidate_micro_step_compute_seconds": .stats(Stats(values: cand.flatMap(\.computeSeconds))),
+        "added_wait_seconds": .stats(Stats(values: addedWait)),
         "added_wait_definition": .string(
-            "per request, seconds between the moment it could have started (later of its enqueue time and the previous request's finish) and its first token during which a micro-step was running"),
+            "per request index, candidate-arm TTFT minus the TTFT of the same index in the paired baseline arm, which replays the same arrival schedule and prompts"),
         "arm_pairing": .string("arms 0,1 share one arrival schedule and prompts; arms 2,3 share another"),
         "failed_requests": .int(failed),
     ]
-    // Spec 0001 section 7, A2. The micro-step p99 threshold (1.0 s) is tentative.
+    // Spec 0001 section 7, A2, as amended 2026-10-27: a request waits behind one piece.
     // Full-length runs only: with fewer minutes the thresholds are still computed but the run
     // is not the one the spec defines, so it carries `smoke: true`.
     let p50 = candTTFT.p50, bp50 = baseTTFT.p50
@@ -174,8 +164,8 @@ func runA2(ctx: RunContext) async throws -> Int32 {
         Verdict.atMost("ttft_p50_seconds", value: p50, threshold: (bp50 ?? .nan) * 1.10),
         Verdict.atMost(
             "ttft_p99_seconds", value: candTTFT.p99,
-            threshold: (baseTTFT.p99 ?? .nan) + (stepStats.p99 ?? .nan) + 0.100),
-        Verdict.atMost("micro_step_p99_seconds", value: stepStats.p99, threshold: 1.0),
+            threshold: (baseTTFT.p99 ?? .nan) + (pieceStats.p99 ?? .nan) + 0.100),
+        Verdict.atMost("longest_piece_p99_seconds", value: pieceStats.p99, threshold: 0.25),
         Verdict.atLeast("optimizer_updates_per_minute_min_arm", value: minUpdates, threshold: 1.0),
     ]
     var out = results

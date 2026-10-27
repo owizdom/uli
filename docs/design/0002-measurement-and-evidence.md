@@ -55,6 +55,23 @@ copy lands in `docs/reports/evidence/<date>-<run>/` and holds:
 | The three runs and the command line | `node/Sources/uli-bench/` | `uli-bench <run> --model <dir> --data <dir> --out runs/ [--seed N]` |
 | Report pages | `docs/reports/<date>-<run>.md` | Written from `summary.json`; cite the evidence directory |
 
+## Amendments
+
+### 2026-10-27, after design 0003
+
+1. With layer-granular stepping, a request waits behind one piece, not a whole
+   micro-step, and a micro-step's wall span includes serving that ran while it
+   was suspended. `a2-serving` therefore reports, per micro-step, the longest
+   piece, the compute time (`MicroStepReport.computeNanos`) and the wall span,
+   and judges waits by the longest piece (spec 0001, A2, as amended).
+2. Added wait is measured by pairing: each pair of arms replays one arrival
+   schedule and one prompt order, so a request's added wait is its
+   candidate-arm TTFT minus the TTFT of the same request index in the baseline
+   arm (`pairedDifferences` in `ULIMeasure`). This replaces the earlier overlap
+   definition, which counted suspended time.
+3. Every `micro_step_end` event records `pieces`, `longest_piece_ns` and
+   `compute_ns`.
+
 ## Related
 
 - [Spec 0001, section 7](../specs/0001-uli-v1.md)

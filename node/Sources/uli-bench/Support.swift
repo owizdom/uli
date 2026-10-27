@@ -248,6 +248,8 @@ func recordMicroSteps(_ log: EventLog, _ reports: [MicroStepReport]) {
             values: [
                 "loss": Double(r.loss), "tokens": Double(r.tokens),
                 "optimizer_updated": r.optimizerUpdated ? 1 : 0, "duration_ns": Double(r.durationNanos),
+                "compute_ns": Double(r.computeNanos), "pieces": Double(r.pieces),
+                "longest_piece_ns": Double(r.longestPieceNanos),
             ], at: r.endNanos)
     }
 }
