@@ -28,6 +28,13 @@ Ordered by dependency: 3a (done), then I3 and I1 in parallel in worktrees under
 | Step | Track | Scope | Owned files |
 |---|---|---|---|
 | 3a, done | I2 | `BaseModel`, `AdapterBank`, the adapter layer, the internal seam | `node/Sources/ULINode/BaseModel.swift`, `AdapterBank.swift`, `AdapterLayer.swift` |
-| 3b | I3 | `Trainer`: micro-step, gradient accumulation, data | `node/Sources/ULINode/Trainer.swift` |
-| 3b | I1 | `Scheduler`, `CompletionHandle`, greedy generation | `node/Sources/ULINode/Scheduler.swift` |
+| 3b, done | I3 | `Trainer`: micro-step, gradient accumulation, data | `node/Sources/ULINode/Trainer.swift` |
+| 3b, done | I1 | `Scheduler`, `CompletionHandle`, greedy generation | `node/Sources/ULINode/Scheduler.swift` |
 | 3c | I4 | Measurement per [design 0002](design/0002-measurement-and-evidence.md): evidence bundles and the A1, A2, A3 runs | `node/Sources/ULIMeasure/**`, `node/Sources/uli-bench/**`, `node/Tests/ULIMeasureTests/**` |
+
+## Wave 4: M0 review and measurement
+
+| Track | Scope | Writes |
+|---|---|---|
+| R1 | Independent review of `node/Sources/ULINode/` against spec 0001 and design 0001, in scope per the review gate | Findings to the orchestrator; fixes go to a new implementer track |
+| M1 | `uli-bench` runs `a3-memory`, `a1-learning`, `a2-serving` on the development Mac | Evidence bundles under `docs/reports/evidence/`, one report each |

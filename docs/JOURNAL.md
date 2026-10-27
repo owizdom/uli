@@ -11,7 +11,7 @@ milestone; log entries are never edited.
 |---|---|
 | Phase | Wave 3: core merged; fast and real-model tests green; I4 (measurement) running |
 | Built | Bootstrap and patch 0001, node package with the M0 seam contract (stubs), Banking77 splits, 25 M0 tests, base model load, adapter layer and bank |
-| Next action | Wave 3b: I3 (trainer), I1 (scheduler), I4 (`uli-bench`) in worktrees; then the M0 review |
+| Next action | Finish I4; R1 review running; then the measurement runs A3, A1, A2 |
 | Blockers | None |
 | Pins | d-inference `bab16fe8a`; `mlx-swift-lm` `aee6ebb6`; `mlx-swift` `4926d3d9`; `mlx` `31f550af` |
 
@@ -99,3 +99,5 @@ milestone; log entries are never edited.
   identical with a trainer attached mid-job) passed in 161.2 s. The tests assert
   thresholds only; the measured values come from the `a3-memory` bundle
   (design 0002) once I4 lands.
+- Track R1 started: independent review of the M0 core by the `reviewer` agent,
+  briefed with the spec, design and code only.
