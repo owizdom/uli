@@ -69,6 +69,7 @@ public final class Trainer: @unchecked Sendable {
         /// Pieces done so far, and the index of the next one.
         var next = 0
         var longest: UInt64 = 0
+        var longestKind = ""
         /// Time spent running pieces, excluding suspended time.
         var compute: UInt64 = 0
         /// `hidden[i]` is the input of layer i, `hidden[layers]` the output of the last layer.
@@ -77,6 +78,7 @@ public final class Trainer: @unchecked Sendable {
         var grads: [String: MLXArray] = [:]
         var loss: Float = 0
         var total: Int
+        var updated = false
 
         init(sequence: Sequence, arrays: [String: MLXArray], layers: Int, start: UInt64) {
             self.sequence = sequence
@@ -84,12 +86,18 @@ public final class Trainer: @unchecked Sendable {
             self.layers = layers
             self.start = start
             self.hidden = Array(repeating: nil, count: layers + 1)
-            // A sequence under 2 tokens has no loss: one empty piece.
-            self.total = sequence.tokens.count >= 2 ? 2 * layers + 2 : 1
+            // The last piece is the update. A sequence under 2 tokens has no loss: the update alone.
+            self.total = sequence.tokens.count >= 2 ? 2 * layers + 3 : 1
         }
     }
 
     private var current: Step?
+    private var lastGradients: [String: MLXArray] = [:]
+
+    /// The raw adapter gradients of the last micro-step that ended: the sum over its backward
+    /// pieces, before accumulation averaging and AdamW. Empty before the first micro-step and
+    /// after one with no loss. Test-visible only (design 0003 tests, review R2-2).
+    internal var lastStepGradients: [String: MLXArray] { lock.withLock { lastGradients } }
 
     /// Runs pieces of the current micro-step (design 0003) until it ends, and
     /// returns its report, or until `shouldYield()` is true between two pieces,
@@ -108,13 +116,16 @@ public final class Trainer: @unchecked Sendable {
                 let began = DispatchTime.now().uptimeNanoseconds
                 try runPiece(step, lm)
                 let ended = DispatchTime.now().uptimeNanoseconds
-                step.longest = max(step.longest, max(ended - began, 1))
+                if max(ended - began, 1) > step.longest {
+                    step.longest = max(ended - began, 1)
+                    step.longestKind = Self.kind(of: step.next, layers: step.layers, total: step.total)
+                }
                 step.compute += max(ended - began, 1)
                 step.next += 1
                 if step.next >= step.total { break }
                 if shouldYield() { return nil }
             }
-            let report = try finish(step)
+            let report = makeReport(step)
             lock.withLock { current = nil }
             return report
         } catch {
@@ -164,11 +175,23 @@ public final class Trainer: @unchecked Sendable {
         return step
     }
 
-    /// One piece: embed, a forward layer, the head, or a backward layer. Everything
-    /// the piece produces is evaluated before it returns, and eval mode is restored.
+    /// The kind of piece `index` of a micro-step with `total` pieces and `layers` layers.
+    static func kind(of index: Int, layers: Int, total: Int) -> String {
+        if index == total - 1 { return "update" }
+        if index == 0 { return "embed" }
+        if index <= layers { return "forward" }
+        if index == layers + 1 { return "head" }
+        return "backward"
+    }
+
+    /// One piece: embed, a forward layer, the head, a backward layer, or the update.
+    /// Everything the piece produces is evaluated before it returns, and eval mode is restored.
     private func runPiece(_ step: Step, _ lm: LayerwiseLanguageModel) throws {
+        if step.next == step.total - 1 {
+            try update(step)
+            return
+        }
         let tokens = step.sequence.tokens
-        guard tokens.count >= 2 else { return }
         let layers = step.layers
         let model = base.model as Module
         let piece = step.next
@@ -232,15 +255,15 @@ public final class Trainer: @unchecked Sendable {
         }
     }
 
-    /// Ends the micro-step: accumulation, AdamW, `bank.replace`, report.
-    private func finish(_ step: Step) throws -> MicroStepReport {
-        let finishStart = DispatchTime.now().uptimeNanoseconds
+    /// The last piece: accumulation, AdamW, `bank.replace`, counters.
+    private func update(_ step: Step) throws {
         let arrays = step.arrays
         let names = keys
         let grads = step.grads
         var produced: [MLXArray] = []
         var updated = false
         try lock.withLock {
+            lastGradients = grads
             if !grads.isEmpty {
                 for (key, g) in grads {
                     accumulated[key] = accumulated[key].map { $0 + g } ?? g
@@ -277,12 +300,17 @@ public final class Trainer: @unchecked Sendable {
                 eval(produced)
             }
         }
+        step.updated = updated
+    }
+
+    private func makeReport(_ step: Step) -> MicroStepReport {
         let end = DispatchTime.now().uptimeNanoseconds
+        let span = max(end - step.start, 1)
         return MicroStepReport(
-            loss: step.loss, tokens: step.sequence.tokens.count, optimizerUpdated: updated,
-            durationNanos: max(end - step.start, 1), startNanos: step.start, endNanos: end,
-            pieces: step.total, longestPieceNanos: min(step.longest, max(end - step.start, 1)),
-            computeNanos: min(step.compute + (end - finishStart), max(end - step.start, 1)))
+            loss: step.loss, tokens: step.sequence.tokens.count, optimizerUpdated: step.updated,
+            durationNanos: span, startNanos: step.start, endNanos: end,
+            pieces: step.total, longestPieceNanos: min(step.longest, span),
+            computeNanos: min(step.compute, span), longestPieceKind: step.longestKind)
     }
 
     // MARK: Deterministic shuffle

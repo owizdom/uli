@@ -23,10 +23,12 @@ flowchart TB
   Fwd --> Head[piece L+1: loss and cotangent of h L]
   Head --> Bwd[pieces L+2 to 2L+1: backward layer i, L-1 down to 0]
   Bwd -->|vjp over h i and layer i adapter arrays| Add[add layer gradients to the step]
-  Add --> End[last piece: accumulate, AdamW, bank.replace, report]
+  Add --> End[piece 2L+2, the update: accumulate, AdamW, bank.replace]
+  End --> Rep[report]
   Fwd -.->|shouldYield true| Susp[suspended, returns nil]
   Head -.-> Susp
   Bwd -.-> Susp
+  Add -.->|yield point before the update| Susp
   Susp -.->|next advance call| Fwd
 ```
 
@@ -35,7 +37,7 @@ flowchart TB
 2. The order of examples is a Fisher-Yates shuffle driven by a SplitMix64
    generator seeded from `seed` and the epoch number. It never touches MLX's
    global random state.
-3. `Trainer.advance` runs a micro-step as a state machine of 2L + 2 pieces for
+3. `Trainer.advance` runs a micro-step as a state machine of 2L + 3 pieces for
    L decoder layers (design 0003). The base model must conform to
    `LayerwiseLanguageModel` (patch `0002`), or `advance` throws.
    The piece at index 0 embeds the tokens. Pieces 1 to L run one layer each and
@@ -45,7 +47,9 @@ flowchart TB
    from its stored input inside an MLX `vjp` with respect to that input and
    layer i's adapter arrays (keys with the prefix `layers.<i>.`), given the
    cotangent of its output. The adapter gradients join the step's gradients and
-   the stored input is released.
+   the stored input is released. The last piece, index 2L + 2, is the update
+   described in item 7. A sequence under 2 tokens has no loss and runs the
+   update alone, one piece.
 4. Inside a piece, `withBound` binds the adapter arrays, and the piece sets
    training mode, which routes the Qwen3.5 gated-delta layers to their
    differentiable path (patch `0001`). A `defer` restores eval mode at the end
@@ -53,21 +57,29 @@ flowchart TB
 5. The loss is float32 next-token cross entropy over completion tokens only,
    averaged over those tokens.
 6. Yield points: `advance` runs at least one piece per call, then asks
-   `shouldYield` after each piece except the last of the micro-step. A true
+   `shouldYield` after each piece except the last of the micro-step, so the
+   update piece has a yield point before it. A true
    answer returns nil and leaves the micro-step suspended in the trainer
    (`Trainer.Step`: stored hidden states, cotangent, piece index, gradients so
    far). The next call resumes at the next piece. `Trainer.microStep` is
    `advance { false }`.
-7. Only the last piece changes anything visible. The step's gradients add to
+7. Only the last piece, the update (`Trainer.update`), changes anything
+   visible. The step's gradients add to
    the accumulator, and every `accumulation` micro-steps the mean gradient goes
    through AdamW, one array at a time with `applySingle` and a per-array state,
    and the results go to `AdapterBank.replace`. The job's last micro-step
    flushes a partial accumulation instead of dropping it. The counters move
-   there too.
-8. Every piece evaluates what it produced before it ends, and the end of the
-   micro-step evaluates the accumulators, optimizer state and new arrays. The
-   report counts the pieces across all calls, the longest single piece, and
-   start and end times spanning the whole micro-step, suspended time included.
+   there too, and the step's raw gradients are kept in `lastStepGradients`,
+   which only tests read.
+8. Every piece evaluates what it produced before it ends, and the update piece
+   evaluates the accumulators, optimizer state and new arrays. The report
+   (`MicroStepReport`) counts the pieces across all calls and carries
+   `longestPieceNanos` and `longestPieceKind` (`embed`, `forward`, `head`,
+   `backward` or `update`) for the longest single piece, the update included.
+   `computeNanos` is the time spent inside pieces, so it excludes time suspended
+   between `advance` calls. `startNanos` and `endNanos` span the whole
+   micro-step, suspended time included, so `durationNanos - computeNanos` is the
+   time spent suspended.
 9. `Trainer.discardSuspended` drops a suspended micro-step: no update, no
    counter change, no report. The next `advance` starts that example again.
 
@@ -76,7 +88,9 @@ flowchart TB
 1. Only the adapter's arrays receive gradients; the base model's arrays are
    never written (`advance` differentiates the adapter arrays only).
 2. Gradients equal those of one whole-sequence `valueAndGrad`, within float
-   tolerance, because each backward piece recomputes exactly its layer.
+   tolerance, because each backward piece recomputes exactly its layer. A test
+   compares the raw gradients in `lastStepGradients` with the whole-sequence
+   ones; on the tiny model they agree exactly.
 3. Each piece returns only after everything it produced is evaluated, so no
    lazy work spills into a serving step.
 4. The model is in eval mode whenever no piece is running, including while a
@@ -89,6 +103,8 @@ flowchart TB
    steps between pieces, because the trainer keeps all its state itself.
 8. `isFinished`, `microSteps`, `optimizerUpdates` and `isSuspended` are
    lock-protected.
+9. The update is one piece with a yield point before it, so `longestPieceNanos`
+   covers every unit a request can wait behind.
 
 ## Failure modes
 
@@ -99,7 +115,7 @@ flowchart TB
 | The base model has no per-layer entry points | `advance` throws `ULIError.unimplemented` |
 | A piece throws | The suspended micro-step is dropped and the error propagates |
 | A completion fully truncated away | Loss 0 and zero gradient for that micro-step |
-| A sequence under 2 tokens | One empty piece, loss 0 and zero gradient |
+| A sequence under 2 tokens | One piece, the update, with loss 0 and zero gradient |
 
 ## Defaults
 
@@ -117,6 +133,9 @@ flowchart TB
 | Tokenization and data order | `Trainer.init` |
 | One step, resumable | `Trainer.advance`, `Trainer.Step` |
 | Fixed-length wrapper | `Trainer.microStep` |
+| The update piece | `Trainer.update`, `Trainer.kind(of:layers:total:)` |
+| Report fields | `MicroStepReport.computeNanos`, `MicroStepReport.longestPieceKind`, `Trainer.makeReport` |
+| Raw gradients for tests | `Trainer.lastStepGradients` |
 | Dropping a suspended step | `Trainer.discardSuspended` |
 | Progress counters | `Trainer.isFinished`, `Trainer.microSteps`, `Trainer.optimizerUpdates` |
 

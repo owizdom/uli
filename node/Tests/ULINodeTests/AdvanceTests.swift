@@ -1,7 +1,7 @@
 // Design 0003: layer-granular stepping through Trainer.advance(shouldYield:).
 //
-// A tiny model has 4 decoder layers, so one micro-step is 2 * 4 + 2 = 10
-// pieces: embed, 4 forward pieces, head, 4 backward pieces.
+// A tiny model has 4 decoder layers, so one micro-step is 2 * 4 + 3 = 11
+// pieces: embed, 4 forward pieces, head, 4 backward pieces, update.
 
 import Foundation
 import MLX
@@ -17,7 +17,7 @@ extension NodeSuite {
     struct AdvanceTests {
         static let rank4 = AdapterConfig(rank: 4)
         static let layers = 4
-        static let piecesPerMicroStep = 2 * layers + 2
+        static let piecesPerMicroStep = 2 * layers + 3
 
         // MARK: Helpers
 
@@ -112,6 +112,146 @@ extension NodeSuite {
             }
         }
 
+        // MARK: Invariant 2, raw gradients (review R2-2)
+
+        @Test("invariant2_piecewiseRawGradientsEqualWholeSequenceReferenceGradients")
+        func piecewiseRawGradientsEqualReference() throws {
+            let example = TrainingExample(prompt: "the quick brown fox", completion: " jumps over")
+            let base = try Tiny.makeBase()
+            let bank = try AdapterBank(base: base)
+            let id = AdapterID("a")
+            try Self.makeAdapter(bank, id, seed: 21)
+            let initial = Tiny.snapshot(try bank.arrays(of: id))
+
+            let prompt = base.tokenizer.encode(text: example.prompt)
+            let tokens = prompt + base.tokenizer.encode(text: example.completion)
+            let targets = MLXArray(Array(tokens.dropFirst()))
+            let mask = MLXArray((1 ..< tokens.count).map { $0 >= prompt.count ? Float(1) : 0 })
+            let count = max(mask.sum().item(Float.self), 1)
+            let input = MLXArray(Array(tokens.dropLast()))[.newAxis]
+            let names = initial.keys.sorted()
+            let model = base.model
+            Tiny.module(base).train(true)
+            let (values, gradients) = valueAndGrad(
+                { (params: [MLXArray]) -> [MLXArray] in
+                    let bound = Dictionary(uniqueKeysWithValues: zip(names, params))
+                    let logits = bank.withBound(id, arrays: bound) { model(input, cache: nil) }
+                    let ce = crossEntropy(
+                        logits: logits[0].asType(.float32), targets: targets, reduction: .none)
+                    return [(ce * mask).sum() / count]
+                },
+                argumentNumbers: Array(0 ..< names.count))(names.map { initial[$0]! })
+            Tiny.module(base).train(false)
+            eval(values + gradients)
+
+            let trainer = try Trainer(
+                base: base, bank: bank, adapter: id, examples: [example],
+                config: TrainingConfig(
+                    maxTokens: 64, accumulation: 1, learningRate: 1e-3, seed: 0, epochs: 1))
+            #expect(trainer.lastStepGradients.isEmpty, "gradients exist before any micro-step")
+            _ = try #require(try trainer.advance(shouldYield: { false }))
+            let got = trainer.lastStepGradients
+            #expect(Set(got.keys) == Set(names))
+
+            // Tolerance: both sides are float32 and differ at most by reordering of the same
+            // products (a recomputed layer against the full forward). Measured on this tiny
+            // model the 38 arrays agree exactly (difference 0), so 1e-3 of each array's largest
+            // gradient is slack for other GPUs, and still far below a wrong layer: doubling one
+            // layer's gradient moves its arrays by 100% of their scale and fails (checked by a
+            // scratch edit, 8 arrays failed). The 1e-8 floor only matters for all-zero arrays.
+            var nonzero = 0
+            for (name, want) in zip(names, gradients) {
+                let g = try #require(got[name], "no gradient for \(name)")
+                #expect(g.shape == want.shape && g.dtype == want.dtype)
+                let scale = abs(want.asType(.float32)).max().item(Float.self)
+                if scale > 0 { nonzero += 1 }
+                let diff = Tiny.maxAbsDiff(g, want)
+                #expect(
+                    allClose(g.asType(.float32), want.asType(.float32), rtol: 1e-3, atol: Double(1e-3 * scale + 1e-8))
+                        .item(Bool.self),
+                    "\(name): max difference \(diff), scale \(scale)")
+            }
+            #expect(nonzero == names.count, "only \(nonzero) of \(names.count) reference gradients are non-zero")
+        }
+
+        // MARK: The update is the last piece (design 0003, amendment 8)
+
+        @Test("amendment8_updateIsALastPieceWithAYieldPointBeforeIt")
+        func updatePieceHasAYieldPointBeforeIt() throws {
+            let base = try Tiny.makeBase()
+            let bank = try AdapterBank(base: base)
+            let id = AdapterID("a")
+            try Self.makeAdapter(bank, id, seed: 13)
+            let before = Tiny.snapshot(try bank.arrays(of: id))
+            let trainer = try Trainer(
+                base: base, bank: bank, adapter: id, examples: Tiny.examples(3),
+                config: TrainingConfig(
+                    maxTokens: 32, accumulation: 1, learningRate: 0.02, seed: 5, epochs: 1))
+
+            // Yield at the boundary before the update piece: the ask that follows the 10th piece.
+            var asks = 0
+            let first = try trainer.advance(shouldYield: {
+                asks += 1
+                return asks == Self.piecesPerMicroStep - 1
+            })
+            #expect(first == nil, "no yield point before the update piece")
+            #expect(asks == Self.piecesPerMicroStep - 1)
+            #expect(trainer.isSuspended)
+            #expect(trainer.microSteps == 0 && trainer.optimizerUpdates == 0, "the update ran before the yield point")
+            let now = try bank.arrays(of: id)
+            for (key, was) in before {
+                #expect(Tiny.same(was, now[key]!), "\(key) changed before the update piece")
+            }
+
+            // The update is exactly one piece: the next call runs it without asking again.
+            var askedAfter = 0
+            let report = try #require(try trainer.advance(shouldYield: { askedAfter += 1; return true }))
+            #expect(askedAfter == 0, "the update piece was split or followed by a yield point")
+            #expect(report.pieces == Self.piecesPerMicroStep)
+            #expect(report.optimizerUpdated)
+            #expect(trainer.microSteps == 1 && !trainer.isSuspended)
+        }
+
+        // MARK: Diagnostics (design 0003, amendment 9)
+
+        @Test("amendment9_longestPieceKindIsOneOfFiveAndUpdateOccurs")
+        func longestPieceKindValues() throws {
+            let base = try Tiny.makeBase()
+            let bank = try AdapterBank(base: base)
+            let id = AdapterID("a")
+            try Self.makeAdapter(bank, id, seed: 13)
+            // Accumulation 1 makes every micro-step end with an AdamW update.
+            let trainer = try Trainer(
+                base: base, bank: bank, adapter: id, examples: Tiny.examples(40),
+                config: TrainingConfig(
+                    maxTokens: 32, accumulation: 1, learningRate: 0.02, seed: 5, epochs: 1))
+            let allowed: Set<String> = ["embed", "forward", "head", "backward", "update"]
+            var seen: [String: Int] = [:]
+            for _ in 0 ..< 40 {
+                let r = try trainer.microStep()
+                #expect(allowed.contains(r.longestPieceKind), "kind '\(r.longestPieceKind)'")
+                seen[r.longestPieceKind, default: 0] += 1
+            }
+            #expect(seen["update", default: 0] > 0, "the update was never the longest piece in 40 micro-steps: \(seen)")
+        }
+
+        @Test("amendment9_defaultReportKindIsEmptyAndShortSequenceUpdateIsAnUpdatePiece")
+        func shortSequenceKind() throws {
+            #expect(MicroStepReport(loss: 0, tokens: 0, optimizerUpdated: false, durationNanos: 1).longestPieceKind == "")
+            let base = try Tiny.makeBase()
+            let bank = try AdapterBank(base: base)
+            let id = AdapterID("a")
+            try Self.makeAdapter(bank, id, seed: 13)
+            // One byte of prompt, nothing else: a sequence under 2 tokens is one update piece.
+            let trainer = try Trainer(
+                base: base, bank: bank, adapter: id,
+                examples: [TrainingExample(prompt: "a", completion: "")],
+                config: TrainingConfig(maxTokens: 64, accumulation: 1, epochs: 1))
+            let r = try trainer.microStep()
+            #expect(r.pieces == 1)
+            #expect(r.longestPieceKind == "update")
+        }
+
         // MARK: Invariant 1
 
         @Test("invariant1_requestStartsAfterAtMostOnePieceAndEveryReportHasAllPieces")
@@ -156,7 +296,7 @@ extension NodeSuite {
             }
 
             for (i, r) in reports.enumerated() {
-                #expect(r.pieces == 2 * count + 2, "report \(i): \(r.pieces) pieces")
+                #expect(r.pieces == 2 * count + 3, "report \(i): \(r.pieces) pieces")
                 #expect(r.longestPieceNanos > 0, "report \(i) has no longest piece")
                 #expect(r.longestPieceNanos <= r.durationNanos, "report \(i): piece longer than step")
             }
@@ -295,8 +435,9 @@ extension NodeSuite {
 
             // Yield after every third piece. shouldYield is asked once per piece boundary, so
             // the number of asks in a call that returned nil is the number of pieces it ran.
-            // 10 pieces: three calls of 3 pieces return nil, the fourth runs the last piece
-            // and returns the report; the end of a micro-step is not a boundary to ask at.
+            // 11 pieces: three calls of 3 pieces return nil, the fourth runs two pieces
+            // (one boundary before the update piece) and returns the report; the end of a
+            // micro-step is not a boundary to ask at.
             var asked = 0
             var nilCalls = 0
             var report: MicroStepReport?
@@ -322,7 +463,7 @@ extension NodeSuite {
                 try #require(nilCalls <= Self.piecesPerMicroStep, "advance made no progress")
             }
             #expect(nilCalls == 3, "yielded \(nilCalls) times")
-            #expect(asked == 9, "asked \(asked) times across the calls")
+            #expect(asked == 10, "asked \(asked) times across the calls")
             let done = try #require(report)
             #expect(done.pieces == Self.piecesPerMicroStep, "pieces \(done.pieces)")
             #expect(done.optimizerUpdated)
