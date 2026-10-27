@@ -52,3 +52,11 @@ Constraint during any measurement run: no builds or test runs on the machine.
 | Track | Scope | Writes |
 |---|---|---|
 | R2 | Independent read-only review of wave 5 and the A2 measurement change against spec 0001 and designs 0001 to 0003 | Findings to the orchestrator |
+
+## Wave 6: M0 close
+
+| Step | Scope | Writes |
+|---|---|---|
+| 6a | A1 learning run | Evidence bundle and report |
+| 6b | A2 re-run without and with `--cache-limit-mb`, with piece kinds | Evidence bundles and one report |
+| 6c | M0 go or no-go report against spec 0001 sections 7 and 8 | `docs/reports/` |

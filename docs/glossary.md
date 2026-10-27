@@ -15,7 +15,12 @@ One name per thing. Docs and code use these words with these meanings.
 | gap | A period when a node has no inference request admitted or waiting |
 | micro-step | One forward and backward pass of training on one micro-batch, evaluated to completion |
 | optimizer update | One parameter update after gradients from one or more micro-steps accumulate |
-| added wait | Extra time a request waits because a micro-step was running when it arrived |
+| added wait | Extra time a request waits because training ran; A2 measures it per request as candidate-arm TTFT minus the TTFT of the same request in the paired baseline arm |
 | co-resident training | Training that runs in the serving engine's own loop, on the same base weights the engine serves |
 | layer-granular stepping | A micro-step split into per-layer forward and backward pieces, with the queue checked between them |
 | pin | An exact upstream commit uli builds against |
+| piece | One unit of a micro-step under layer-granular stepping: embed, one forward layer, head, one backward layer, or update. A micro-step has 2L + 3 pieces for L layers |
+| update piece | The last piece of a micro-step: gradient accumulation, the optimizer update every `accumulation` micro-steps, and `AdapterBank.replace` |
+| suspended | A micro-step between two `advance` calls; it holds its own state and changes nothing visible until its update piece |
+| longest piece | The longest single piece of a micro-step (`MicroStepReport.longestPieceNanos`); the most a request can wait behind training |
+| evidence bundle | The files one `uli-bench` run writes: metadata, events, samples, summary and a hash manifest (design 0002) |
