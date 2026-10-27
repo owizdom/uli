@@ -11,9 +11,9 @@ milestone; log entries are never edited.
 |---|---|
 | Phase | Wave 4: R1 review done, A3 measured; M0 needs layer-granular stepping and an A2 decision |
 | Built | Bootstrap and patch 0001, node package with the M0 seam contract (stubs), Banking77 splits, 25 M0 tests, base model load, adapter layer and bank |
-| Next action | A1 running; wave 5 (design 0003): track P (patch 0002) running, then T3 tests and I5; then re-run A3 and run A2 at 0.2 requests per second |
+| Next action | A1 running; wave 5: T3 failing tests for `Trainer.advance`, then I5; then re-run A3 and run A2 at 0.2 requests per second |
 | Blockers | None |
-| Pins | d-inference `bab16fe8a`; `mlx-swift-lm` `aee6ebb6`; `mlx-swift` `4926d3d9`; `mlx` `31f550af` |
+| Pins | d-inference `bab16fe8a`; `mlx-swift-lm` `aee6ebb6` plus patches `0001`, `0002`; `mlx-swift` `eedca444` (resolved by the pin; d-inference uses `4926d3d9`) |
 
 ## Log
 
@@ -150,3 +150,10 @@ milestone; log entries are never edited.
   `0002` interface fixed (`LayerwiseLanguageModel`); the M1 idle hook is now
   patch `0003`. Track P started in `~/Desktop/code/uli-wt/p0002-layerwise` with
   its own library clone, so `main`'s vendor checkout stays untouched during A1.
+- Track P (implementer, `claude-sonnet-5-5`) merged: patch `0002` adds
+  `LayerwiseLanguageModel` to Qwen3.5 (50 lines, one file); its test shows the
+  layer-by-layer composition bitwise equal to the full forward in eval mode at
+  lengths 7 to 40 and within 1e-3 in training mode. Red was a compile error.
+  The patch applies cleanly on a fresh pin plus `0001`. `main`'s vendor checkout
+  re-bootstrapped with both patches while A1 ran from its already-loaded binary.
+  Orchestrator re-run on `main`: 30 fast tests, 0 skipped, all pass.
