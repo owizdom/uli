@@ -1,0 +1,87 @@
+# Design 0003: layer-granular stepping
+
+> Last updated: 2026-10-27
+
+Status: Proposed, 2026-10-27.
+
+How a training micro-step is split into one piece per decoder layer, so a
+waiting request runs after at most one piece instead of a whole micro-step. This
+is the fix spec 0001 section 4.2 planned for an A2 failure, and the
+[A3 report](../reports/2026-10-27-a3-memory.md) triggered it: one 65-token
+example takes 2.5 to 7.8 s as a single micro-step.
+
+## Mechanism
+
+A micro-step becomes a resumable state machine with 2L + 2 pieces for L decoder
+layers (L = 32 for Qwen3.5-9B):
+
+1. Embed: `h0 = embed(tokens)`, evaluated and stored.
+2. Forward piece i, for i = 0 to L - 1: `h(i+1) = layer_i(h(i))` with the
+   adapter bound and the model in training mode, evaluated; only `h(i+1)` is
+   kept, not the layer's internal activations.
+3. Head: logits and masked loss from `h(L)`, and the cotangent of `h(L)` by a
+   vector-Jacobian product through the final norm and output head. The head
+   holds no adapter.
+4. Backward piece i, for i = L - 1 down to 0: recompute layer i from the stored
+   `h(i)` inside a vector-Jacobian product with respect to `h(i)` and that
+   layer's adapter arrays, given the cotangent of `h(i+1)`; evaluate; add the
+   adapter gradients to the accumulator; keep the cotangent of `h(i)`.
+5. After backward piece 0, the micro-step ends exactly as in design 0001
+   (accumulation, AdamW, report).
+
+Between any two pieces the scheduler may run serving steps. The trainer keeps
+its stored hidden states, cotangent and piece index across them; serving never
+reads or writes them.
+
+## Interface
+
+| Change | Where |
+|---|---|
+| `Trainer.advance(shouldYield: () -> Bool) throws -> MicroStepReport?` runs pieces until a micro-step ends (returns its report) or `shouldYield()` is true between pieces (returns `nil`). `microStep()` becomes `advance { false }` | `node/Sources/ULINode/Trainer.swift`, design 0001 contract |
+| The scheduler's training unit becomes one `advance` call whose `shouldYield` returns true when a request is waiting | `node/Sources/ULINode/Scheduler.swift` |
+| `MicroStepReport` gains `pieces` and `longestPieceNanos` | `node/Sources/ULINode/Contract.swift` |
+| Patch `0002`: public per-layer entry points on the Qwen3.5 text model: embed, layer count, run layer i on a full sequence with no cache (building that layer's attention or gated-delta mask as the full forward does), and final norm plus head | `patches/mlx-swift-lm/0002-*.patch` |
+
+The EngineV2 idle hook planned as patch `0002` for M1 becomes patch `0003`.
+
+## Invariants
+
+1. A request waiting when a piece ends runs before the next piece.
+2. Gradients equal those of the whole-sequence micro-step, within float
+   tolerance, because each backward piece recomputes exactly its layer.
+3. Only stored hidden states (L + 1 arrays of tokens by hidden size) and one
+   layer's activations are live at once, so the peak no longer grows with depth.
+4. Determinism (design 0001, invariant 6) holds: serving between pieces does
+   not touch trainer state.
+
+## Expected effect and limits
+
+| Quantity | Expectation |
+|---|---|
+| Worst-case added wait at 65 tokens | about 50 to 100 ms, one piece [INFERENCE: profile in `docs/JOURNAL.md`, a 2.6 to 4.3 s micro-step over 66 pieces] |
+| Peak memory added by training | lower than the 1.19 GB measured, since one layer's activations are live [INFERENCE] |
+| Total micro-step time | slightly higher, each layer is computed twice |
+| Long examples | a backward piece grows faster than linearly with tokens (32 to 49 s per 256-token micro-step); v1 keeps `maxTokens` at 256 and A2's examples short |
+
+## Tests
+
+| Test | Checks |
+|---|---|
+| Piecewise gradients equal whole-step gradients on the tiny model | invariant 2 |
+| A request submitted mid micro-step starts after at most one piece | invariant 1 |
+| Interleaved serving between pieces leaves the adapter bit-identical | invariant 4 |
+| Patch `0002` per-layer forward composes to the full forward | patch correctness |
+
+## Follow-on, not part of this design
+
+A gated-delta backward Metal kernel. The pinned kernel has no gradient, so
+training takes the step-by-step ops path, and the profile suggests the backward
+pass dominates. A fused backward kernel would cut micro-step time; it is a
+separate design if M0's numbers make it worth building.
+
+## Related
+
+- [Spec 0001, sections 4.2 and 8](../specs/0001-uli-v1.md)
+- [Design 0001: node M0 seams](0001-node-m0-seams.md)
+- [Trainer](../architecture/trainer.md)
+- [Scheduler](../architecture/scheduler.md)
