@@ -142,7 +142,7 @@ milestone; log entries are never edited.
   `memorySkips`), F4 `detachJobAndWait`, F3 documented. Each fix had a
   regression test shown red first. Orchestrator re-run: 26 fast tests, 0
   skipped, all pass. `uli-bench a2-serving --rate` defaults to 0.2.
-- A1 (`uli-bench a1-learning`) started at `c033d16` on a clean tree; the fix
+- A1 (`uli-bench a1-learning`) started at `6a85a9a` on a clean tree; the fix
   track's and the orchestrator's tiny-model test runs shared the GPU with it for
   a few minutes, which can only affect its wall-time figure.
 - Design 0003 (layer-granular stepping) proposed.
