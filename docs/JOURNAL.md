@@ -9,9 +9,9 @@ milestone; log entries are never edited.
 
 | Field | Value |
 |---|---|
-| Phase | Wave 3: core merged; fast and real-model tests green; I4 (measurement) running |
+| Phase | Wave 3 done; wave 4: review R1 running, measurement runs starting |
 | Built | Bootstrap and patch 0001, node package with the M0 seam contract (stubs), Banking77 splits, 25 M0 tests, base model load, adapter layer and bank |
-| Next action | Finish I4; R1 review running; then the measurement runs A3, A1, A2 |
+| Next action | Release build of `uli-bench`; run `a3-memory`, then decide A2 feasibility from the measured decode rate; then `a1-learning` |
 | Blockers | None |
 | Pins | d-inference `bab16fe8a`; `mlx-swift-lm` `aee6ebb6`; `mlx-swift` `4926d3d9`; `mlx` `31f550af` |
 
@@ -101,3 +101,18 @@ milestone; log entries are never edited.
   (design 0002) once I4 lands.
 - Track R1 started: independent review of the M0 core by the `reviewer` agent,
   briefed with the spec, design and code only.
+- Track I4 (implementer, `claude-sonnet-5-5`) merged: `ULIMeasure` (evidence
+  bundles, probes, 500 ms sampler, statistics, Poisson schedule, verdicts) and
+  `uli-bench` runs `a1-learning`, `a2-serving`, `a3-memory`. Orchestrator re-run:
+  28 tests, 0 skipped, all pass. I4's choices are recorded in each run's
+  `summary.json` (A1 prompt format, the added-wait definition, A3 assumes Adam
+  state is 2x adapter bytes).
+- Risk from I4: A2 at 0.5 requests per second with 64 output tokens saturates a
+  one-request-at-a-time scheduler if decode is under about 32 tokens per second.
+  Decided after `a3-memory` measures the decode rate.
+- Checked on the real tokenizer (throwaway test, deleted): `<|im_start|>` and
+  `<|im_end|>` in prompt text encode to the single ids 248045 and 248046, and
+  `encode` adds no extra tokens with or without `addSpecialTokens`. The A1
+  training text is therefore tokenized as intended.
+- `node/Package.swift`: `uli-bench` now declares `MLXLMCommon`, which it imports.
+- Every measurement uses a release build (`swift build -c release`).

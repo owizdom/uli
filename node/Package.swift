@@ -39,7 +39,12 @@ let package = Package(
         .target(
             name: "ULIMeasure",
             dependencies: [.product(name: "MLX", package: "mlx-swift")]),
-        .executableTarget(name: "uli-bench", dependencies: ["ULINode", "ULIMeasure"]),
+        .executableTarget(
+            name: "uli-bench",
+            dependencies: [
+                "ULINode", "ULIMeasure",
+                .product(name: "MLXLMCommon", package: "mlx-swift-lm"),
+            ]),
         // Fast tests on a tiny random Qwen3.5. Run through scripts/test-node.sh.
         .testTarget(
             name: "ULINodeTests",
