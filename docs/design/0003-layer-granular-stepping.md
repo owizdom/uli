@@ -2,7 +2,7 @@
 
 > Last updated: 2026-10-27
 
-Status: Proposed, 2026-10-27.
+Status: In progress, 2026-10-27. Work started on the approver's "keep building" after the proposal; no separate written approval.
 
 How a training micro-step is split into one piece per decoder layer, so a
 waiting request runs after at most one piece instead of a whole micro-step. This
@@ -43,6 +43,26 @@ reads or writes them.
 | Patch `0002`: public per-layer entry points on the Qwen3.5 text model: embed, layer count, run layer i on a full sequence with no cache (building that layer's attention or gated-delta mask as the full forward does), and final norm plus head | `patches/mlx-swift-lm/0002-*.patch` |
 
 The EngineV2 idle hook planned as patch `0002` for M1 becomes patch `0003`.
+
+Patch `0002` adds this protocol to `MLXLLM` and conforms `Qwen35TextModel` and
+`Qwen35Model` (the latter forwards to its language model):
+
+```swift
+/// Runs a language model one decoder layer at a time over a full sequence
+/// with no KV cache. Composing the four calls equals `callAsFunction(_:cache:)`
+/// with `cache: nil`.
+public protocol LayerwiseLanguageModel {
+    var layerwiseCount: Int { get }
+    func layerwiseEmbed(_ inputs: MLXArray) -> MLXArray
+    func layerwiseLayer(_ index: Int, _ hidden: MLXArray) -> MLXArray
+    func layerwiseHead(_ hidden: MLXArray) -> MLXArray
+}
+```
+
+`layerwiseLayer` builds the masks the full forward builds for that layer kind
+with a `nil` cache, and passes `nConfirmed: 0` and no checkpoint. `layerwiseHead`
+applies the final norm, then `lm_head`, or the tied embedding when there is no
+`lm_head`.
 
 ## Invariants
 

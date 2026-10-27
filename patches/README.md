@@ -12,6 +12,7 @@ The Darkbloom License Agreement limits derivative works of d-inference to the Da
 | Patch | Upstream | Milestone | Change |
 |---|---|---|---|
 | `mlx-swift-lm/0001` | `mlx-swift-lm` | M0 | Qwen3.5 text forward passes `useKernel: !training` to `gatedDeltaUpdate`, so a model in training mode can be differentiated |
-| `mlx-swift-lm/0002` | `mlx-swift-lm` | M1 | An idle hook in the EngineV2 loop where uli runs a training micro-step |
+| `mlx-swift-lm/0002` | `mlx-swift-lm` | M0 | A public `LayerwiseLanguageModel` protocol, conformed by Qwen3.5, to run one decoder layer at a time ([design 0003](../docs/design/0003-layer-granular-stepping.md)) |
+| `mlx-swift-lm/0003` | `mlx-swift-lm` | M1 | An idle hook in the EngineV2 loop where uli runs a training micro-step |
 
-Neither patch file exists yet; each lands with the tests that need it. The evidence for both is in [the wave 0 report](../docs/reports/2026-10-27-wave0-scout-answers.md).
+Patch `0001` exists; `0002` and `0003` land with the tests that need them. The evidence for both is in [the wave 0 report](../docs/reports/2026-10-27-wave0-scout-answers.md).
