@@ -50,7 +50,8 @@ stateDiagram-v2
    pieces of a micro-step (design 0003). Its `shouldYield` closure takes the
    lock and returns true when a request is active or queued, when a stop was
    requested, or when the job was detached. `advance` asks it after every piece
-   but the last, so a request waits for at most one piece. The lock is not held
+   but the last, and the last piece is the end-of-step update, so a request
+   waits for at most one piece, the update included. The lock is not held
    while `advance` runs. A nil result leaves the micro-step suspended in the
    trainer and the loop serves; the next training unit resumes it. A report is
    appended when a micro-step ends. `ULIError.jobFinished`, or any other error
@@ -61,7 +62,12 @@ stateDiagram-v2
    after the in-flight unit has returned, which the A2 bench uses between arms.
    Because detaching makes `shouldYield` true, that is at most one piece. The
    suspended micro-step of a detached job is discarded
-   (`Trainer.discardSuspended`): no update, no report, no counter change.
+   (`Trainer.discardSuspended`): no update, no report, no counter change. A
+   trainer that is detached, or replaced by `attach` of a different trainer,
+   goes on a pending-discard list under the lock. `nextUnit` drains that list
+   at the top of every pass and calls `discardSuspended` on the loop thread, so
+   a micro-step suspended when no piece is in flight is dropped before the next
+   unit, and a caller's thread never releases MLX arrays.
 6. `submit` returns a `CompletionHandle` whose `value()` resumes when the
    request finishes. `stop()` lets the current unit finish, ends the thread,
    and fails anything still pending.
@@ -72,14 +78,17 @@ stateDiagram-v2
 2. A waiting request always runs before the next micro-step, and requests
    submitted before `start()` run before any micro-step (`nextUnit`).
 3. The added wait for a request is at most one piece of a micro-step, the unit
-   in progress when it arrived (`trainingStep`).
+   in progress when it arrived. The end-of-step update is a piece, so it is
+   covered (`trainingStep`, `Trainer.advance`).
 4. Serving runs in eval mode: `run` sets it once, and the trainer restores it
    after every piece.
 5. Generation stops at `maxTokens` or at a stop token, which is not returned.
 6. No training unit starts unless active memory plus the headroom is under the
    memory limit (`nextUnit`). Serving never checks it.
-7. After `detachJobAndWait` returns, no piece is in flight, no micro-step is
-   suspended for the detached job, and none starts until the next `attach`.
+7. After `detachJobAndWait` returns, no piece is in flight and none starts
+   until the next `attach`. A micro-step suspended for the detached job, or for
+   a trainer replaced by `attach`, is discarded by the loop thread before its
+   next unit (`nextUnit`), not necessarily before the call returns.
 8. `submit`, `attach`, `detachJob`, `detachJobAndWait`, `microStepReports` and
    `memorySkips` take the lock and are safe from any thread.
 
@@ -93,7 +102,7 @@ stateDiagram-v2
 | Memory headroom is short while a job is attached | No micro-step runs, `memorySkips` grows, serving continues, training resumes when memory frees |
 | `detachJob` while a piece runs | That piece finishes, then the micro-step is dropped with no report; use `detachJobAndWait` to wait for it |
 | A request arrives mid micro-step | The micro-step is suspended after the current piece, the request is served, and training resumes at the next piece |
-| `attach` while a job is attached | The new trainer replaces the old one |
+| `attach` while a job is attached | The new trainer replaces the old one, and the old one's suspended micro-step is discarded on the loop thread; attaching the same trainer again keeps it |
 
 ## Code map
 
@@ -104,6 +113,7 @@ stateDiagram-v2
 | Prefill and decode | `Scheduler.servingStep`, `Scheduler.finish` |
 | Memory check and skip count | `Scheduler.nextUnit`, `Scheduler.memorySkips` |
 | Waiting for a detach | `Scheduler.detachJobAndWait` |
+| Discarding suspended micro-steps | `Scheduler.discards`, `Scheduler.nextUnit`, `Trainer.discardSuspended` |
 | Training unit and yield rule | `Scheduler.trainingStep` |
 | Waiting on a result | `CompletionHandle.value` |
 | Shutdown | `Scheduler.stop`, `Scheduler.failPending`, `Scheduler.failActive` |

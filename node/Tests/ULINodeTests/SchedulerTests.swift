@@ -198,6 +198,116 @@ extension NodeSuite {
             }
         }
 
+        // MARK: Discarding a suspended micro-step (design 0003, amendments 5 and 10)
+
+        /// A trainer with a micro-step suspended after one piece, made on this thread
+        /// before any scheduler exists.
+        static func suspendedJob(_ base: BaseModel, _ bank: AdapterBank, adapter: String) throws -> Trainer {
+            let trainer = try longJob(base, bank, adapter: adapter)
+            let out = try trainer.advance(shouldYield: { true })
+            try #require(out == nil && trainer.isSuspended, "the micro-step did not suspend")
+            return trainer
+        }
+
+        @Test("R2_1_detachJob_discardsSuspendedMicroStepOnTheLoop")
+        func detachJobDiscards() async throws {
+            let base = try Tiny.makeBase()
+            let bank = try AdapterBank(base: base)
+            let trainer = try Self.suspendedJob(base, bank, adapter: "job")
+            let s = Scheduler(base: base, bank: bank)
+            s.attach(trainer)
+            s.detachJob()
+            s.start()
+            let discarded = await Tiny.waitUntil(timeout: 10) { !trainer.isSuspended }
+            await s.stop()
+            #expect(discarded, "the suspended micro-step of a detached job was not discarded")
+            #expect(trainer.microSteps == 0 && trainer.optimizerUpdates == 0)
+            #expect(s.microStepReports.isEmpty)
+        }
+
+        @Test("R2_1_detachJobAndWait_discardsSuspendedMicroStepOnTheLoop")
+        func detachJobAndWaitDiscards() async throws {
+            let base = try Tiny.makeBase()
+            let bank = try AdapterBank(base: base)
+            let trainer = try Self.suspendedJob(base, bank, adapter: "job")
+            let s = Scheduler(base: base, bank: bank)
+            s.attach(trainer)
+            await s.detachJobAndWait()
+            s.start()
+            let discarded = await Tiny.waitUntil(timeout: 10) { !trainer.isSuspended }
+            await s.stop()
+            #expect(discarded, "the suspended micro-step of a detached job was not discarded")
+            #expect(s.microStepReports.isEmpty)
+        }
+
+        @Test("R2_1_attachingAnotherTrainer_discardsTheReplacedTrainersSuspendedMicroStep")
+        func attachOtherDiscards() async throws {
+            let base = try Tiny.makeBase()
+            let bank = try AdapterBank(base: base)
+            let old = try Self.suspendedJob(base, bank, adapter: "old")
+            let other = try Self.longJob(base, bank, adapter: "other")
+            let s = Scheduler(base: base, bank: bank)
+            s.attach(old)
+            s.attach(other)
+            s.start()
+            let discarded = await Tiny.waitUntil(timeout: 10) { !old.isSuspended }
+            s.detachJob()
+            await s.stop()
+            #expect(discarded, "the replaced trainer's suspended micro-step was not discarded")
+            #expect(old.microSteps == 0)
+        }
+
+        @Test("R2_1_reattachingTheSameTrainerKeepsItsSuspendedMicroStep")
+        func reattachSameKeeps() async throws {
+            let base = try Tiny.makeBase()
+            let bank = try AdapterBank(base: base)
+            let trainer = try Self.suspendedJob(base, bank, adapter: "job")
+            let s = Scheduler(base: base, bank: bank)
+            s.attach(trainer)
+            s.attach(trainer)
+            s.start()
+            let trained = await Tiny.waitUntil(timeout: 20) { s.microStepReports.count >= 1 }
+            s.detachJob()
+            await s.stop()
+            #expect(trained, "attaching the same trainer twice dropped its progress")
+        }
+
+        // MARK: A request while the update piece is next (design 0003, amendment 8)
+
+        @Test("amendment8_requestSubmittedBeforeTheUpdatePieceIsServedBeforeIt")
+        func requestBeforeUpdatePiece() async throws {
+            let base = try Tiny.makeBase()
+            let bank = try AdapterBank(base: base)
+            let id = AdapterID("job")
+            try bank.create(id, config: Self.rank4, seed: 3)
+            let trainer = try Trainer(
+                base: base, bank: bank, adapter: id, examples: Tiny.examples(24),
+                config: TrainingConfig(
+                    maxTokens: 16, accumulation: 1, learningRate: 0.01, seed: 9, epochs: 100))
+            // Run every piece but the update here; the next piece is the update.
+            var asks = 0
+            let first = try trainer.advance(shouldYield: {
+                asks += 1
+                return asks == 2 * 4 + 2
+            })
+            try #require(first == nil && trainer.isSuspended, "no yield point before the update piece")
+            let s = Scheduler(base: base, bank: bank)
+            s.attach(trainer)
+            let handle = s.submit(Self.request(1, maxTokens: 4))
+            s.start()
+            let done = try await handle.value()
+            let trained = await Tiny.waitUntil(timeout: 20) { s.microStepReports.count >= 1 }
+            s.detachJob()
+            await s.stop()
+            try #require(trained)
+            let report = s.microStepReports[0]
+            #expect(done.tokens.count == 4)
+            #expect(
+                done.finishedNanos <= report.endNanos,
+                "the update piece ran before the waiting request finished")
+            #expect(report.pieces == 2 * 4 + 3)
+        }
+
         @Test("A5tiny_baseOutputsIdenticalWithTrainerAttachedMidJob")
         func baseOutputsUnaffectedByTrainer() async throws {
             let base = try Tiny.makeBase()
