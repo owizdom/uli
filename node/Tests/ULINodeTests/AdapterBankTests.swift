@@ -30,7 +30,9 @@ extension NodeSuite {
                 let after = Tiny.targetModules(base)[path]
                 #expect(after != nil, "\(path) disappeared")
                 #expect(after.map { $0 !== before } ?? false, "\(path) was not replaced")
-                #expect(!(after is QuantizedLinear), "\(path) is still the bare base layer")
+                #expect(
+                    after.map { type(of: $0) != QuantizedLinear.self && type(of: $0) != Linear.self } ?? false,
+                    "\(path) is still the bare base layer")
             }
             for (path, before) in fused {
                 #expect(
