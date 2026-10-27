@@ -1,0 +1,36 @@
+// swift-tools-version: 6.2
+
+import PackageDescription
+
+// The uli node. Seams: docs/design/0001-node-m0-seams.md.
+// Run scripts/bootstrap.sh first: it builds ../vendor/mlx-swift-lm and
+// ../vendor/mlx.metallib from the pins plus patches/mlx-swift-lm.
+let package = Package(
+    name: "uli-node",
+    platforms: [.macOS(.v14)],
+    products: [
+        .library(name: "ULINode", targets: ["ULINode"]),
+        .executable(name: "uli-bench", targets: ["uli-bench"]),
+    ],
+    dependencies: [
+        .package(path: "../vendor/mlx-swift-lm"),
+        // The commit mlx-swift-lm resolves at its pin; declared here so the
+        // node can import MLX, MLXNN and MLXOptimizers directly.
+        .package(
+            url: "https://github.com/Layr-Labs/mlx-swift.git",
+            revision: "eedca444432296c52d02b2595564ada936131633"),
+    ],
+    targets: [
+        .target(
+            name: "ULINode",
+            dependencies: [
+                .product(name: "MLXLLM", package: "mlx-swift-lm"),
+                .product(name: "MLXLMCommon", package: "mlx-swift-lm"),
+                .product(name: "MLXHuggingFace", package: "mlx-swift-lm"),
+                .product(name: "MLX", package: "mlx-swift"),
+                .product(name: "MLXNN", package: "mlx-swift"),
+                .product(name: "MLXOptimizers", package: "mlx-swift"),
+            ]),
+        .executableTarget(name: "uli-bench", dependencies: ["ULINode"]),
+    ]
+)

@@ -9,9 +9,9 @@ milestone; log entries are never edited.
 
 | Field | Value |
 |---|---|
-| Phase | Wave 0 done; wave 1 (bootstrap and seam contract) next |
-| Built | Nothing yet. Repo scaffold, docs tree, spec, report |
-| Next action | Wave 1: `scripts/bootstrap.sh` (vendor checkout, patch 0001, `mlx.metallib`) and the M0 seam contract; then the test-writer lands M0's failing tests |
+| Phase | Wave 1 done; wave 2 (M0 failing tests, track T1) next |
+| Built | Bootstrap and patch 0001, node package with the M0 seam contract (stubs), Banking77 splits |
+| Next action | Track T1: M0 failing tests against [design 0001](design/0001-node-m0-seams.md), including the patch 0001 training-path test |
 | Blockers | None |
 | Pins | d-inference `bab16fe8a`; `mlx-swift-lm` `aee6ebb6`; `mlx-swift` `4926d3d9`; `mlx` `31f550af` |
 
@@ -43,3 +43,13 @@ milestone; log entries are never edited.
 - Spec 0001 corrected without changing any goal: SwiftPM pins, the training
   path, the adapter targets, the patch rule (D2 now uses a local `vendor/`
   checkout), the 6.09 GB weight size, and A1's sampling rule.
+- Wave 1 done. `scripts/bootstrap.sh` ran in 2 min 32 s: `mlx-swift-lm` at
+  `aee6ebb6` plus patch `0001` (one line in `Qwen35.swift`, the only change in
+  the vendor diff), `mlx-swift` at `eedca444`, and `mlx.metallib` built.
+- First `swift build` of `node/` against the seam contract: `Build complete!`
+  in 172 s, 0 errors.
+- Track T2 (test-writer, `claude-sonnet-5-5`) landed the Banking77 tool:
+  13 tests pass with 0 skipped on the orchestrator's re-run; the real run gives
+  2,000 training rows (75 labels x 26, 2 x 25) and 500 held-out rows
+  (38 x 7, 39 x 6), byte-identical across runs. Data stays in `~/.uli/data/`.
+- Qwen3.5-9B artifact downloaded; shard sizes match the Hugging Face listing.

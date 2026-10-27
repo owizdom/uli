@@ -17,7 +17,7 @@ its answers are in [the wave 0 report](reports/2026-10-27-wave0-scout-answers.md
 
 | Track | Scope | Owned files |
 |---|---|---|
-| T1 | A1, A2, A3, A5, A6 as Swift Testing suites, the training-path test for patch 0001, and the tripwire | `node/Tests/**` |
+| T1 | A1, A2, A3, A5, A6 as Swift Testing suites, the training-path test for patch 0001, and the tripwire | `node/Tests/**`; the test-target entries in `node/Package.swift` |
 | T2 | Banking77 fetch at `57ec275d` and the fixed stratified splits | `demo/banking77/**` |
 
 ## Wave 3: M0 implementation

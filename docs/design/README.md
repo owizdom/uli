@@ -5,3 +5,7 @@
 Decisions that outlive a single spec, each with a status line. The decisions
 for v1 (D1 to D5) are still inside [spec 0001](../specs/0001-uli-v1.md) and
 move here once approved.
+
+| Record | Status |
+|---|---|
+| [0001: node M0 seams](0001-node-m0-seams.md) | In progress, 2026-10-27 |

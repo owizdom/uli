@@ -63,8 +63,8 @@ cites makes the page suspect until re-verified.
 
 ## 5. Citing code
 
-1. Cite a path plus a symbol, such as `node/Sources/ULINode/Scheduler.swift`
-   (`Scheduler.step`). No line numbers outside `reports/`, where they refer to
+1. Cite a path plus a symbol, such as `node/Sources/ULINode/Contract.swift`
+   (`Scheduler.submit`). No line numbers outside `reports/`, where they refer to
    a named commit.
 2. Quote constants and defaults exactly as the code spells them.
 3. A claim that cannot be tied to code is a design intention (put it in
