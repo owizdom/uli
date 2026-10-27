@@ -75,6 +75,32 @@ A5 and A6. Stub bodies throw `ULIError.unimplemented` until wave 3 replaces them
 6. The adapter file format is defined at M1 in a `reference/` page; M0 tests
    only round-trip it through `save` and `load`.
 
+### 2026-10-27, files and the internal seam for wave 3
+
+Each reference type has its own file so implementation tracks never share one.
+
+| File | Track | Holds |
+|---|---|---|
+| `node/Sources/ULINode/Contract.swift` | contract owner | Shared value types and `ULIError` |
+| `node/Sources/ULINode/BaseModel.swift` | I2 | `BaseModel` |
+| `node/Sources/ULINode/AdapterBank.swift` | I2 | `AdapterBank` and the internal seam below |
+| `node/Sources/ULINode/AdapterLayer.swift` | I2 | uli's adapter layer |
+| `node/Sources/ULINode/Trainer.swift` | I3 | `Trainer` |
+| `node/Sources/ULINode/Scheduler.swift` | I1 | `Scheduler`, `CompletionHandle`, greedy generation |
+
+The adapter layer subclasses `QuantizedLinear` (and `Linear` for unquantized
+targets), sharing the base arrays as `QLoRALinear` does, so the base parameter
+keys keep their names (amendment 1). Its low-rank arrays are not module
+parameters; the bank owns them and binds the active pair per forward.
+
+Internal API that I2 provides and I3 and I1 use, all `internal`:
+
+| Member | Contract |
+|---|---|
+| `AdapterBank.arrays(of:) throws -> [String: MLXArray]` | The adapter's arrays keyed by layer path plus `.lora_a` or `.lora_b` |
+| `AdapterBank.withBound(_ id: AdapterID, arrays: [String: MLXArray], _ body: () throws -> T) rethrows -> T` | Runs `body` with `arrays` bound as the active adapter in every wrapped layer, then restores the previous binding. Used inside a gradient closure so the traced arrays flow through the forward pass |
+| `AdapterBank.replace(_ id: AdapterID, arrays: [String: MLXArray]) throws` | Stores updated arrays after an optimizer step; same keys and shapes only |
+
 ## Related
 
 - [Spec 0001](../specs/0001-uli-v1.md)

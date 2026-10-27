@@ -22,9 +22,11 @@ its answers are in [the wave 0 report](reports/2026-10-27-wave0-scout-answers.md
 
 ## Wave 3: M0 implementation
 
-| Track | Scope | Owned files |
-|---|---|---|
-| I1 | Scheduler loop and request queue | `node/Sources/ULINode/Scheduler*.swift` |
-| I2 | Adapter layer and active-adapter switch | `node/Sources/ULINode/Adapter*.swift` |
-| I3 | Trainer micro-step, gradient accumulation, data loader | `node/Sources/ULINode/Trainer*.swift`, `node/Sources/ULINode/Dataset*.swift` |
-| I4 | `uli-bench` harness and load generator | `node/Sources/uli-bench/**` |
+Ordered by dependency: 3a first, then the three 3b tracks in parallel.
+
+| Step | Track | Scope | Owned files |
+|---|---|---|---|
+| 3a | I2 | `BaseModel`, `AdapterBank`, the adapter layer, the internal seam | `node/Sources/ULINode/BaseModel.swift`, `AdapterBank.swift`, `AdapterLayer.swift` |
+| 3b | I3 | `Trainer`: micro-step, gradient accumulation, data | `node/Sources/ULINode/Trainer.swift` |
+| 3b | I1 | `Scheduler`, `CompletionHandle`, greedy generation | `node/Sources/ULINode/Scheduler.swift` |
+| 3b | I4 | `uli-bench`: A1 and A2 runs | `node/Sources/uli-bench/**` |
