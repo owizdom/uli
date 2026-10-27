@@ -75,6 +75,9 @@ public final class Scheduler: @unchecked Sendable {
     private var trainingInFlight = false
     private var skips = 0
     private var detachWaiters: [CheckedContinuation<Void, Never>] = []
+    /// Trainers detached or replaced since the loop last looked; the loop thread discards
+    /// their suspended micro-steps, so no MLX array is released from a caller's thread.
+    private var discards: [Trainer] = []
     private let done = DispatchGroup()
     private let headroom: Int
     private let memory: @Sendable () -> (active: Int, limit: Int)
@@ -160,6 +163,7 @@ public final class Scheduler: @unchecked Sendable {
     /// Trains `trainer` in the gaps until it finishes or `detachJob` is called.
     public func attach(_ trainer: Trainer) {
         cond.lock()
+        if let old = self.trainer, old !== trainer { discards.append(old) }
         self.trainer = trainer
         cond.broadcast()
         cond.unlock()
@@ -169,7 +173,9 @@ public final class Scheduler: @unchecked Sendable {
     /// returns; use `detachJobAndWait` to know it is done.
     public func detachJob() {
         cond.lock()
+        if let old = trainer { discards.append(old) }
         trainer = nil
+        cond.broadcast()
         cond.unlock()
     }
 
@@ -178,7 +184,9 @@ public final class Scheduler: @unchecked Sendable {
     public func detachJobAndWait() async {
         await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
             cond.lock()
+            if let old = trainer { discards.append(old) }
             trainer = nil
+            cond.broadcast()
             if trainingInFlight {
                 detachWaiters.append(c)
                 cond.unlock()
@@ -208,6 +216,14 @@ public final class Scheduler: @unchecked Sendable {
         defer { cond.unlock() }
         while true {
             if stopRequested { return .exit }
+            if !discards.isEmpty {
+                let dropped = discards
+                discards = []
+                cond.unlock()
+                for t in dropped { t.discardSuspended() }
+                cond.lock()
+                continue
+            }
             if active != nil || !queue.isEmpty { return .serve }
             if let trainer, !trainer.isFinished {
                 let m = memory()
