@@ -327,3 +327,16 @@ private func model() -> ModelInfo {
         #expect(info.vendorPins["MLX_SWIFT_PIN"]?.count == 40)
     }
 }
+
+@Suite("PairedDifferences") struct PairedDifferencesTests {
+    @Test func pairsByRequestIndexAndSkipsUnmatched() {
+        let baseline: [Int: Double] = [0: 0.10, 1: 0.20, 3: 0.40]
+        let candidate: [Int: Double] = [0: 0.15, 1: 0.20, 2: 9.0, 3: 0.50]
+        let d = pairedDifferences(baseline: baseline, candidate: candidate)
+        // Index 2 has no baseline partner; the rest are candidate minus baseline, by index order.
+        #expect(d.count == 3)
+        #expect(abs(d[0] - 0.05) < 1e-12)
+        #expect(d[1] == 0)
+        #expect(abs(d[2] - 0.10) < 1e-12)
+    }
+}

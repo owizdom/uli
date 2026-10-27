@@ -202,3 +202,10 @@ public enum Gzip {
         return c ^ 0xFFFF_FFFF
     }
 }
+
+/// Candidate minus baseline for each request index present in both, in index order.
+/// Paired arms replay the same arrival schedule and prompts, so the difference for one
+/// index is the wait the candidate arm added to that request.
+public func pairedDifferences(baseline: [Int: Double], candidate: [Int: Double]) -> [Double] {
+    candidate.keys.sorted().compactMap { i in baseline[i].map { candidate[i]! - $0 } }
+}
