@@ -100,11 +100,15 @@ public struct MicroStepReport: Sendable, Equatable {
     /// Time spent running pieces and the end-of-step update, excluding the
     /// time the micro-step spent suspended between `advance` calls.
     public var computeNanos: UInt64
+    /// Kind of the longest piece: `embed`, `forward`, `head`, `backward` or `update`
+    /// (design 0003, amendment 9). Empty when the producer does not name it.
+    public var longestPieceKind: String
 
     public init(
         loss: Float, tokens: Int, optimizerUpdated: Bool, durationNanos: UInt64,
         startNanos: UInt64 = 0, endNanos: UInt64 = 0,
-        pieces: Int = 1, longestPieceNanos: UInt64 = 0, computeNanos: UInt64 = 0
+        pieces: Int = 1, longestPieceNanos: UInt64 = 0, computeNanos: UInt64 = 0,
+        longestPieceKind: String = ""
     ) {
         self.loss = loss
         self.tokens = tokens
@@ -115,6 +119,7 @@ public struct MicroStepReport: Sendable, Equatable {
         self.pieces = pieces
         self.longestPieceNanos = longestPieceNanos
         self.computeNanos = computeNanos
+        self.longestPieceKind = longestPieceKind
     }
 }
 
