@@ -2,7 +2,7 @@
 
 > Last updated: 2026-10-27
 
-How to run the node's two test targets and read the result. Every run goes
+How to run the node's three test targets and read the result. Every run goes
 through `scripts/test-node.sh`, which also enforces the repository tripwire.
 
 ## Prerequisites
@@ -38,10 +38,11 @@ when N is above zero, no line reports a skip, and `swift test` exits 0.
 
 | Target | Model | Covers |
 |---|---|---|
-| `ULINodeTests` | A tiny random Qwen3.5: 4 layers (3 gated-delta, 1 attention), hidden 128, 4-bit group 64, fixed seed | Patch `0001`, design 0001 invariants 1 to 7, A5 and A6 at small scale |
+| `ULINodeTests` | A tiny random Qwen3.5: 4 layers (3 gated-delta, 1 attention), hidden 128, 4-bit group 64, fixed seed | Patches `0001` and `0002`, design 0001 invariants 1 to 7, design 0003, review fixes F2 and F4, A5 and A6 at small scale |
 | `ULIAcceptanceTests` | The real artifact | A3 (memory) and A5 (20 prompts, 64 tokens) |
+| `ULIMeasureTests` | None | Evidence bundles, probes, sampler, statistics, schedule and verdicts (design 0002) |
 
-A1 and A2 are benchmark runs in `uli-bench`, not tests.
+A1, A2 and A3's measured values come from `uli-bench` runs; see [Run a measurement](measure.md).
 
 ## Troubleshooting
 
