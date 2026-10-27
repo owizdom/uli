@@ -8,3 +8,4 @@ an older one instead of editing it.
 | Date | Report |
 |---|---|
 | 2026-10-27 | [Darkbloom gap and prior art for co-resident LoRA](2026-10-27-darkbloom-gap-and-prior-art.md) |
+| 2026-10-27 | [Wave 0 scout answers for spec 0001](2026-10-27-wave0-scout-answers.md) |
