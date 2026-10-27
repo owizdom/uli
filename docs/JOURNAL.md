@@ -11,7 +11,7 @@ milestone; log entries are never edited.
 |---|---|
 | Phase | Wave 4: R1 review done, A3 measured; M0 needs layer-granular stepping and an A2 decision |
 | Built | Bootstrap and patch 0001, node package with the M0 seam contract (stubs), Banking77 splits, 25 M0 tests, base model load, adapter layer and bank |
-| Next action | A1 running; design 0003 (layer-granular stepping) awaiting approval; then re-run A3 and run A2 at 0.2 requests per second |
+| Next action | A1 running; wave 5 (design 0003): track P (patch 0002) running, then T3 tests and I5; then re-run A3 and run A2 at 0.2 requests per second |
 | Blockers | None |
 | Pins | d-inference `bab16fe8a`; `mlx-swift-lm` `aee6ebb6`; `mlx-swift` `4926d3d9`; `mlx` `31f550af` |
 
@@ -146,3 +146,7 @@ milestone; log entries are never edited.
   track's and the orchestrator's tiny-model test runs shared the GPU with it for
   a few minutes, which can only affect its wall-time figure.
 - Design 0003 (layer-granular stepping) proposed.
+- Design 0003 moved to In progress on the approver's "keep building"; patch
+  `0002` interface fixed (`LayerwiseLanguageModel`); the M1 idle hook is now
+  patch `0003`. Track P started in `~/Desktop/code/uli-wt/p0002-layerwise` with
+  its own library clone, so `main`'s vendor checkout stays untouched during A1.
