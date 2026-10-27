@@ -11,7 +11,7 @@ milestone; log entries are never edited.
 |---|---|
 | Phase | Wave 4: R1 review done, A3 measured; M0 needs layer-granular stepping and an A2 decision |
 | Built | Bootstrap and patch 0001, node package with the M0 seam contract (stubs), Banking77 splits, 25 M0 tests, base model load, adapter layer and bank |
-| Next action | A1 running; wave 5: T3 failing tests for `Trainer.advance`, then I5; then re-run A3 and run A2 at 0.2 requests per second |
+| Next action | A1 running; wave 5: I5 implements `Trainer.advance` against T3's tests; then re-run A3 and run A2 at 0.2 requests per second |
 | Blockers | None |
 | Pins | d-inference `bab16fe8a`; `mlx-swift-lm` `aee6ebb6` plus patches `0001`, `0002`; `mlx-swift` `eedca444` (resolved by the pin; d-inference uses `4926d3d9`) |
 
@@ -157,3 +157,9 @@ milestone; log entries are never edited.
   The patch applies cleanly on a fresh pin plus `0001`. `main`'s vendor checkout
   re-bootstrapped with both patches while A1 ran from its already-loaded binary.
   Orchestrator re-run on `main`: 30 fast tests, 0 skipped, all pass.
+- Contract: `Trainer.advance(shouldYield:)` stub and `MicroStepReport.pieces`,
+  `longestPieceNanos` added (`2eb4acf`).
+- Track T3 (test-writer, `claude-sonnet-5-5`) landed 5 tests for design 0003.
+  Orchestrator re-run: 35 run, 0 skipped, 30 pass, the 5 new ones fail on the
+  stub or on the old one-piece reports. Design 0003 amended with T3's yield
+  semantics. The preemption test is timing-based and may be sensitive to load.

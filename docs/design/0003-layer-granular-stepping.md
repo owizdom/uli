@@ -92,6 +92,20 @@ applies the final norm, then `lm_head`, or the tied embedding when there is no
 | Interleaved serving between pieces leaves the adapter bit-identical | invariant 4 |
 | Patch `0002` per-layer forward composes to the full forward | patch correctness |
 
+## Amendments
+
+### 2026-10-27, from track T3
+
+1. `advance` runs at least one piece before it may yield, so a `shouldYield`
+   that always returns true still makes progress.
+2. `shouldYield` is asked after every piece except the last one of a
+   micro-step; the end of a micro-step is not a yield point.
+3. While a micro-step is suspended, the adapter arrays and the trainer's
+   counters are unchanged (the update happens only when the micro-step ends,
+   as in design 0001), and the model is in eval mode.
+4. The micro-step's report counts every piece across all `advance` calls, and
+   `longestPieceNanos` is the longest single piece.
+
 ## Follow-on, not part of this design
 
 A gated-delta backward Metal kernel. The pinned kernel has no gradient, so
