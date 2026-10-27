@@ -19,6 +19,9 @@ let package = Package(
         .package(
             url: "https://github.com/Layr-Labs/mlx-swift.git",
             revision: "eedca444432296c52d02b2595564ada936131633"),
+        // The tokenizer behind #huggingFaceTokenizerLoader, at the version
+        // mlx-swift-lm resolves at its pin.
+        .package(url: "https://github.com/huggingface/swift-transformers.git", exact: "1.3.3"),
     ],
     targets: [
         .target(
@@ -30,6 +33,7 @@ let package = Package(
                 .product(name: "MLX", package: "mlx-swift"),
                 .product(name: "MLXNN", package: "mlx-swift"),
                 .product(name: "MLXOptimizers", package: "mlx-swift"),
+                .product(name: "Tokenizers", package: "swift-transformers"),
             ]),
         .executableTarget(name: "uli-bench", dependencies: ["ULINode"]),
         // Fast tests on a tiny random Qwen3.5. Run through scripts/test-node.sh.

@@ -9,9 +9,9 @@ milestone; log entries are never edited.
 
 | Field | Value |
 |---|---|
-| Phase | Wave 2 done (M0 tests red); wave 3 (implementation) next |
-| Built | Bootstrap and patch 0001, node package with the M0 seam contract (stubs), Banking77 splits, 25 M0 tests |
-| Next action | Wave 3: implementers I1 to I4 turn the 24 red tests green against [design 0001](design/0001-node-m0-seams.md) |
+| Phase | Wave 3a done (I2); wave 3b (I1, I3, I4 in parallel) next |
+| Built | Bootstrap and patch 0001, node package with the M0 seam contract (stubs), Banking77 splits, 25 M0 tests, base model load, adapter layer and bank |
+| Next action | Wave 3b: I3 (trainer), I1 (scheduler), I4 (`uli-bench`) in worktrees; then the M0 review |
 | Blockers | None |
 | Pins | d-inference `bab16fe8a`; `mlx-swift-lm` `aee6ebb6`; `mlx-swift` `4926d3d9`; `mlx` `31f550af` |
 
@@ -62,3 +62,18 @@ milestone; log entries are never edited.
 - Design 0001 amended from T1's contract gaps: adapter arrays live outside the
   model's parameter tree, `alreadyInstalled`, thread-safe counters, stop-token
   semantics, micro-step timestamps. Red run unchanged after the amendment.
+- Track I2 (implementer, `claude-sonnet-5-5`): `BaseModel.load`, the adapter
+  layer and `AdapterBank`. Orchestrator re-run: 25 run, 0 skipped, 8 pass; the
+  17 issues are all `Trainer.init` or `CompletionHandle.value` stubs (I3, I1).
+  The acceptance tests now load the real model and reach the scheduler stub.
+- I2's throwaway measurement on the real model (debug build): load 6.55 s;
+  active memory 5,038 MB after load and unchanged after `AdapterBank` install;
+  one rank-8 adapter adds 304 arrays, 64.5 MB.
+- Orchestrator fixes outside I2's files: `node/Package.swift` adds the
+  `Tokenizers` product (swift-transformers 1.3.3, the version the pin resolves),
+  needed by `#huggingFaceTokenizerLoader`. One test check in
+  `AdapterBankTests.swift` asserted the new layer is not a `QuantizedLinear`,
+  which contradicts the design's subclass rule; it now compares exact types.
+- For the M0 review: `AdapterBank.replace` reports a key or shape mismatch as
+  `ULIError.unimplemented`, and `withBound` binds an unknown id with the
+  default scale.
