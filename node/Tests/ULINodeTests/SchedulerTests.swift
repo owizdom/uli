@@ -4,7 +4,7 @@ import Foundation
 import MLX
 import MLXLMCommon
 import Testing
-import ULINode
+@testable import ULINode
 
 extension NodeSuite {
     @Suite("Scheduler")
@@ -95,6 +95,107 @@ extension NodeSuite {
                 throw error
             }
             await s.stop()
+        }
+
+        /// Test double for the MLX memory reader: `free` toggles between plenty and none.
+        final class FakeMemory: @unchecked Sendable {
+            private let lock = NSLock()
+            private var enough = false
+            var isEnough: Bool {
+                get { lock.withLock { enough } }
+                set { lock.withLock { enough = newValue } }
+            }
+            var reader: @Sendable () -> (active: Int, limit: Int) {
+                { [self] in
+                    isEnough ? (active: 1_000, limit: 100_000_000_000) : (active: 99_999_000_000, limit: 100_000_000_000)
+                }
+            }
+        }
+
+        @Test("F2_memoryCheck_noMicroStepWhenMemoryShortServingContinuesTrainingResumes")
+        func memoryGatesTraining() async throws {
+            let base = try Tiny.makeBase()
+            let bank = try AdapterBank(base: base)
+            let trainer = try Self.longJob(base, bank)
+            let mem = FakeMemory()
+            let s = Scheduler(base: base, bank: bank, trainingHeadroomBytes: 1_500_000_000, memory: mem.reader)
+            s.start()
+            s.attach(trainer)
+            do {
+                let skipped = await Tiny.waitUntil { s.memorySkips >= 1 }
+                try #require(skipped, "no skip was recorded while memory was short")
+                #expect(s.microStepReports.isEmpty, "a micro-step ran without memory headroom")
+                for i in 0 ..< 2 {
+                    let done = try await Tiny.run(s, Self.request(i, maxTokens: 6))
+                    #expect(done.tokens.count == 6)
+                }
+                #expect(s.microStepReports.isEmpty, "a micro-step ran without memory headroom")
+                let skipsBefore = s.memorySkips
+                mem.isEnough = true
+                let resumed = await Tiny.waitUntil { s.microStepReports.count >= 2 }
+                try #require(resumed, "training did not resume when memory became available")
+                #expect(s.memorySkips >= skipsBefore)
+                s.detachJob()
+            } catch {
+                s.detachJob()
+                await s.stop()
+                throw error
+            }
+            await s.stop()
+        }
+
+        @Test("F2_memoryCheck_headroomIsAddedToActiveMemory")
+        func headroomCounts() async throws {
+            let base = try Tiny.makeBase()
+            let bank = try AdapterBank(base: base)
+            let trainer = try Self.longJob(base, bank)
+            // 400 bytes free; headroom 1000 bytes: must skip. Headroom 100: must train.
+            let tight = Scheduler(
+                base: base, bank: bank, trainingHeadroomBytes: 1_000,
+                memory: { (active: 600, limit: 1_000) })
+            tight.start()
+            tight.attach(trainer)
+            let skipped = await Tiny.waitUntil { tight.memorySkips >= 1 }
+            tight.detachJob()
+            await tight.stop()
+            try #require(skipped)
+            #expect(tight.microStepReports.isEmpty)
+
+            let roomy = Scheduler(
+                base: base, bank: bank, trainingHeadroomBytes: 100,
+                memory: { (active: 600, limit: 1_000) })
+            roomy.start()
+            roomy.attach(trainer)
+            let trained = await Tiny.waitUntil { roomy.microStepReports.count >= 1 }
+            roomy.detachJob()
+            await roomy.stop()
+            #expect(trained)
+            #expect(roomy.memorySkips == 0)
+        }
+
+        @Test("F4_detachJobAndWait_returnsAfterInFlightMicroStepFinishes")
+        func detachAndWaitDrains() async throws {
+            let base = try Tiny.makeBase()
+            let bank = try AdapterBank(base: base)
+            let trainer = try Self.longJob(base, bank)
+            try await Tiny.withScheduler(base: base, bank: bank) { s in
+                for trial in 0 ..< 5 {
+                    s.attach(trainer)
+                    let seen = s.microStepReports.count
+                    let running = await Tiny.waitUntil { s.microStepReports.count > seen }
+                    try #require(running, "trial \(trial): the job never trained")
+                    await s.detachJobAndWait()
+                    let returned = DispatchTime.now().uptimeNanoseconds
+                    let atReturn = s.microStepReports
+                    #expect(
+                        atReturn.allSatisfy { $0.endNanos <= returned },
+                        "trial \(trial): a report ends after detachJobAndWait returned")
+                    try await Task.sleep(nanoseconds: 150_000_000)
+                    #expect(
+                        s.microStepReports.count == atReturn.count,
+                        "trial \(trial): a micro-step finished or ran after detachJobAndWait returned")
+                }
+            }
         }
 
         @Test("A5tiny_baseOutputsIdenticalWithTrainerAttachedMidJob")
