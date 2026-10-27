@@ -72,14 +72,41 @@ public final class Scheduler: @unchecked Sendable {
     private var stopRequested = false
     private var started = false
     private var finished = false
+    private var trainingInFlight = false
+    private var skips = 0
+    private var detachWaiters: [CheckedContinuation<Void, Never>] = []
     private let done = DispatchGroup()
+    private let headroom: Int
+    private let memory: @Sendable () -> (active: Int, limit: Int)
     // Loop-thread only.
     private var active: Active?
 
-    public init(base: BaseModel, bank: AdapterBank) {
+    /// - Parameter trainingHeadroomBytes: a micro-step runs only while MLX active memory
+    ///   plus this headroom stays under MLX's memory limit. The default, 1.5 GB, covers the
+    ///   1.19 GB peak increase the A3 run measured.
+    public convenience init(
+        base: BaseModel, bank: AdapterBank, trainingHeadroomBytes: Int = Scheduler.defaultHeadroomBytes
+    ) {
+        self.init(
+            base: base, bank: bank, trainingHeadroomBytes: trainingHeadroomBytes,
+            memory: { (active: Memory.activeMemory, limit: Memory.memoryLimit) })
+    }
+
+    /// `memory` reads MLX active memory and the memory limit; tests replace it.
+    internal init(
+        base: BaseModel, bank: AdapterBank, trainingHeadroomBytes: Int = Scheduler.defaultHeadroomBytes,
+        memory: @escaping @Sendable () -> (active: Int, limit: Int)
+    ) {
         self.base = base
         self.bank = bank
+        self.headroom = trainingHeadroomBytes
+        self.memory = memory
     }
+
+    public static let defaultHeadroomBytes = 1_500_000_000
+
+    /// Times the loop passed over a waiting job because memory headroom was short.
+    public var memorySkips: Int { cond.withLock { skips } }
 
     public func start() {
         cond.lock()
@@ -138,10 +165,28 @@ public final class Scheduler: @unchecked Sendable {
         cond.unlock()
     }
 
+    /// Stops scheduling micro-steps. A micro-step already running still finishes after this
+    /// returns; use `detachJobAndWait` to know it is done.
     public func detachJob() {
         cond.lock()
         trainer = nil
         cond.unlock()
+    }
+
+    /// Like `detachJob`, and returns only after any in-flight micro-step has finished and
+    /// its report is recorded.
+    public func detachJobAndWait() async {
+        await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
+            cond.lock()
+            trainer = nil
+            if trainingInFlight {
+                detachWaiters.append(c)
+                cond.unlock()
+            } else {
+                cond.unlock()
+                c.resume()
+            }
+        }
     }
 
     public var microStepReports: [MicroStepReport] {
@@ -164,7 +209,17 @@ public final class Scheduler: @unchecked Sendable {
         while true {
             if stopRequested { return .exit }
             if active != nil || !queue.isEmpty { return .serve }
-            if let trainer, !trainer.isFinished { return .train(trainer) }
+            if let trainer, !trainer.isFinished {
+                let m = memory()
+                if m.active + headroom < m.limit {
+                    trainingInFlight = true
+                    return .train(trainer)
+                }
+                // Not enough memory: wait for a request, and look again soon.
+                skips += 1
+                _ = cond.wait(until: Date().addingTimeInterval(0.05))
+                continue
+            }
             cond.wait()
         }
     }
@@ -189,17 +244,22 @@ public final class Scheduler: @unchecked Sendable {
     }
 
     private func trainingStep(_ t: Trainer) {
+        var report: MicroStepReport?
+        var failed = false
         do {
-            let report = try t.microStep()
-            cond.lock()
-            reports.append(report)
-            cond.unlock()
+            report = try t.microStep()
         } catch {
             // `jobFinished` or a failed step: either way this job is done.
-            cond.lock()
-            if trainer === t { trainer = nil }
-            cond.unlock()
+            failed = true
         }
+        cond.lock()
+        if let report { reports.append(report) }
+        if failed, trainer === t { trainer = nil }
+        trainingInFlight = false
+        let waiters = detachWaiters
+        detachWaiters = []
+        cond.unlock()
+        for w in waiters { w.resume() }
     }
 
     private func failActive() {
