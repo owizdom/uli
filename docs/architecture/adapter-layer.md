@@ -55,6 +55,10 @@ flowchart TB
 5. The binding and the bank's bookkeeping are lock-protected, so `active` reads
    are safe from any thread (`AdapterBinding`, `AdapterBank.active`).
 6. `replace` accepts only the adapter's existing keys and shapes.
+7. `create`, `load` and `save` evaluate MLX arrays on the caller's thread, so
+   call them only while no scheduler loop is running a unit for this model.
+   Spec 0001 section 4.2 gives the GPU to one loop, and the bank does not
+   enforce this rule.
 
 ## Failure modes
 
@@ -63,6 +67,7 @@ flowchart TB
 | Unknown adapter id in `setActive`, `parameters(of:)`, `remove`, `arrays(of:)`, `replace` | Throws `ULIError.unknownAdapter` |
 | Unknown adapter id in `withBound` | Binds the given arrays with the default scale; the method cannot throw for it |
 | `load` of a file whose keys or shapes do not match the installed sites | Throws |
+| `create`, `load` or `save` while a scheduler loop runs a unit for the model | Two threads evaluate on the GPU at once; the bank does not detect it |
 
 ## Code map
 

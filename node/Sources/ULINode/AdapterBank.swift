@@ -67,6 +67,9 @@ public final class AdapterBank: @unchecked Sendable {
 
     /// Initialises `a` uniformly in +-1/sqrt(inputDims) from `seed`, and `b` at
     /// zero, so a fresh adapter equals the base. Leaves `active` unchanged.
+    ///
+    /// Evaluates MLX arrays on the calling thread. Call it only while no scheduler loop is
+    /// running a unit for this model: one loop owns the GPU (spec 0001, section 4.2).
     public func create(_ id: AdapterID, config: AdapterConfig, seed: UInt64) throws {
         let chosen = sites.filter { config.targets.contains($0.target) }
         let keys = MLXRandom.split(key: MLXRandom.key(seed), into: max(chosen.count, 1))
@@ -112,10 +115,18 @@ public final class AdapterBank: @unchecked Sendable {
         try arrays(of: id)
     }
 
+    /// Writes the adapter's arrays to `url`.
+    ///
+    /// Evaluates MLX arrays on the calling thread. Call it only while no scheduler loop is
+    /// running a unit for this model: one loop owns the GPU (spec 0001, section 4.2).
     public func save(_ id: AdapterID, to url: URL) throws {
         try MLX.save(arrays: try arrays(of: id), url: url)
     }
 
+    /// Reads and validates an adapter file, then stores it under `id`.
+    ///
+    /// Evaluates MLX arrays on the calling thread. Call it only while no scheduler loop is
+    /// running a unit for this model: one loop owns the GPU (spec 0001, section 4.2).
     public func load(_ id: AdapterID, from url: URL, config: AdapterConfig) throws {
         let loaded = try loadArrays(url: url)
         let expected = sites.filter { config.targets.contains($0.target) }
