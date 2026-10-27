@@ -2,7 +2,7 @@
 
 > Last updated: 2026-10-27
 
-Status: Proposed, 2026-10-27.
+Status: In progress, 2026-10-27. Approved by Wisdom Okechukwu.
 
 How uli measures A1, A2 and A3, and what every measurement leaves behind so a
 number in a report or the paper can be traced to a raw run, a source tree and a

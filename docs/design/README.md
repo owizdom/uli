@@ -9,4 +9,4 @@ move here once approved.
 | Record | Status |
 |---|---|
 | [0001: node M0 seams](0001-node-m0-seams.md) | In progress, 2026-10-27 |
-| [0002: measurement runs and evidence bundles](0002-measurement-and-evidence.md) | Proposed, 2026-10-27 |
+| [0002: measurement runs and evidence bundles](0002-measurement-and-evidence.md) | In progress, approved 2026-10-27 |

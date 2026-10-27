@@ -77,3 +77,5 @@ milestone; log entries are never edited.
 - For the M0 review: `AdapterBank.replace` reports a key or shape mismatch as
   `ULIError.unimplemented`, and `withBound` binds an unknown id with the
   default scale.
+- Design 0002 (measurement runs and evidence bundles, modelled on Darkbloom's
+  evidence layout) approved by Wisdom Okechukwu; I4 builds it after I1 and I3.
