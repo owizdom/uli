@@ -9,7 +9,7 @@ milestone; log entries are never edited.
 
 | Field | Value |
 |---|---|
-| Phase | Wave 3: I2 and I1 merged; I3 (trainer) and I4 (measurement) running |
+| Phase | Wave 3: I2, I1, I3 merged; fast suite green; I4 (measurement) running |
 | Built | Bootstrap and patch 0001, node package with the M0 seam contract (stubs), Banking77 splits, 25 M0 tests, base model load, adapter layer and bank |
 | Next action | Wave 3b: I3 (trainer), I1 (scheduler), I4 (`uli-bench`) in worktrees; then the M0 review |
 | Blockers | None |
@@ -85,3 +85,10 @@ milestone; log entries are never edited.
   I1 detaches the job on any micro-step error, not only `jobFinished`.
 - `ULIMeasure` library and test targets added for track I4 (design 0002);
   I4 started in `~/Desktop/code/uli-wt/i4-measure`.
+- Track I3 (implementer, `claude-sonnet-5-5`) merged as the trainer. With I1,
+  I2 and I3 together on `main`, the fast suite is green for the first time:
+  23 tests, 0 skipped, 0 issues, 10.3 s (`scripts/test-node.sh --filter
+  ULINodeTests`).
+- I3 choices outside the spec, for the M0 review: AdamW weight decay 0.01 (the
+  pinned default) applies to the adapter arrays; the job's last micro-step
+  flushes a partial accumulation.
