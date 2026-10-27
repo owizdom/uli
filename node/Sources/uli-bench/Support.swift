@@ -21,6 +21,8 @@ struct BenchArgs {
     var seed: UInt64 = 0
     /// A2: minutes per arm. The design's value is 10; smaller values are smoke runs.
     var minutes: Double = 10
+    /// A2: Poisson arrival rate in requests per second (spec 0001 section 7, M0 value 0.2).
+    var rate: Double = 0.2
     /// A1: passes over the 2,000 training rows.
     var epochs: Int = 1
     var raw: [String]
@@ -28,7 +30,7 @@ struct BenchArgs {
     static let runs = ["a1-learning", "a2-serving", "a3-memory"]
     static let usage = """
         usage: uli-bench <a1-learning|a2-serving|a3-memory> --model DIR --data DIR --out DIR \
-        [--seed N] [--minutes M] [--epochs E]
+        [--seed N] [--minutes M] [--epochs E] [--rate R]
         """
 
     static func parse(_ argv: [String]) throws -> BenchArgs {
@@ -40,7 +42,7 @@ struct BenchArgs {
             flags[argv[i]] = argv[i + 1]
             i += 2
         }
-        let known: Set<String> = ["--model", "--data", "--out", "--seed", "--minutes", "--epochs"]
+        let known: Set<String> = ["--model", "--data", "--out", "--seed", "--minutes", "--epochs", "--rate"]
         guard Set(flags.keys).isSubset(of: known), let m = flags["--model"], let d = flags["--data"],
             let o = flags["--out"]
         else { throw BenchError(usage) }
@@ -48,6 +50,7 @@ struct BenchArgs {
         var a = BenchArgs(run: run, model: expand(m), data: expand(d), out: expand(o), raw: argv)
         if let s = flags["--seed"] { guard let v = UInt64(s) else { throw BenchError(usage) }; a.seed = v }
         if let s = flags["--minutes"] { guard let v = Double(s), v > 0 else { throw BenchError(usage) }; a.minutes = v }
+        if let s = flags["--rate"] { guard let v = Double(s), v > 0, v.isFinite else { throw BenchError(usage) }; a.rate = v }
         if let s = flags["--epochs"] { guard let v = Int(s), v > 0 else { throw BenchError(usage) }; a.epochs = v }
         return a
     }
