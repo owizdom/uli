@@ -1,0 +1,62 @@
+# Design 0002: measurement runs and evidence bundles
+
+> Last updated: 2026-10-27
+
+Status: Proposed, 2026-10-27.
+
+How uli measures A1, A2 and A3, and what every measurement leaves behind so a
+number in a report or the paper can be traced to a raw run, a source tree and a
+machine state. The approach follows the evidence bundles Darkbloom keeps under
+its `docs/reports/evidence/`, written here in uli's own terms.
+
+## Rules
+
+1. Every number in `docs/reports/` or `papers/` comes from one evidence bundle,
+   cited by its directory. No number is computed by hand for a report.
+2. A run that cannot record its source state, model identity or machine state
+   refuses to start.
+3. A run that loses observations (a gap above 1 s in the sampler stream, or a
+   missing event) is marked invalid in its summary and cannot back a claim.
+4. Baseline and candidate are measured in the same session on the same machine,
+   interleaved (baseline, candidate, baseline, candidate), so heat and memory
+   pressure drift affect both equally.
+5. Every random choice (example order, arrival times, prompt order) comes from a
+   seed recorded in the bundle; rerunning with the same seed reproduces the
+   schedule exactly.
+6. Thresholds are read from the spec's acceptance table and stored in the
+   summary next to the measured value and the verdict.
+
+## Bundle layout
+
+Raw runs land in `runs/<date>-<run>-<short sha>/` (git-ignored). The committed
+copy lands in `docs/reports/evidence/<date>-<run>/` and holds:
+
+| File | Contents |
+|---|---|
+| `metadata.json` | Run name and arguments; start and end time; exit code; git commit and whether the tree was dirty; sha256 of each applied patch; vendor pins; model directory, artifact revision and weight hash from the model index; chip, GPU core count, RAM, macOS version; power source and low-power mode at start and end; thermal state at start and end |
+| `events.jsonl.gz` | One line per event: request submitted, first token, finished (with token counts and adapter); micro-step start and end (with loss, tokens, optimizer update) |
+| `samples.jsonl.gz` | A sampler line every 500 ms: MLX active, peak and cache memory, process resident memory, thermal state, power source |
+| `summary.json` | Computed statistics (counts, p50, p90, p99, max), accuracy where relevant, each threshold with its value and verdict, and the validity checks (sampler gaps, missing events) |
+| `manifest.json` | sha256 and size of every other file in the bundle |
+
+## Runs
+
+| Run | Measures | Procedure | Summary fields |
+|---|---|---|---|
+| `a1-learning` | A1 | Load the base; grade the 500 held-out rows with the base given the full label list; train the adapter on the 2,000 training rows through the scheduler with no serving load; grade the held-out rows with the adapter given only the query. Greedy decode, exact case-sensitive label match | base accuracy, adapter accuracy, delta in points, training wall time, micro-step count, optimizer updates, final loss |
+| `a2-serving` | A2 | Poisson arrivals at 0.5 requests per second from a seeded schedule, 200-token prompts, 64 output tokens, 10 minutes per arm; arms alternate baseline (no job) and candidate (job attached), two of each | per arm: failed requests, TTFT p50 and p99, added wait per request (first-token time minus the time it would have started with no micro-step running), micro-step duration p99, optimizer updates per minute |
+| `a3-memory` | A3 | Load the base; record memory; attach a trainer and run past one optimizer update while serving; record memory | active and peak memory before and after, adapter plus optimizer bytes, the A3 verdict |
+
+## Code shape
+
+| Piece | Where | Note |
+|---|---|---|
+| Evidence writer, sampler, manifest, machine probe, statistics, Poisson schedule, verdicts | `node/Sources/ULIMeasure/` | A library with no model dependency, unit-tested in `node/Tests/ULIMeasureTests/` |
+| The three runs and the command line | `node/Sources/uli-bench/` | `uli-bench <run> --model <dir> --data <dir> --out runs/ [--seed N]` |
+| Report pages | `docs/reports/<date>-<run>.md` | Written from `summary.json`; cite the evidence directory |
+
+## Related
+
+- [Spec 0001, section 7](../specs/0001-uli-v1.md)
+- [Design 0001: node M0 seams](0001-node-m0-seams.md)
+- [Reports](../reports/README.md)

@@ -30,4 +30,4 @@ Ordered by dependency: 3a (done), then I3 and I1 in parallel in worktrees under
 | 3a, done | I2 | `BaseModel`, `AdapterBank`, the adapter layer, the internal seam | `node/Sources/ULINode/BaseModel.swift`, `AdapterBank.swift`, `AdapterLayer.swift` |
 | 3b | I3 | `Trainer`: micro-step, gradient accumulation, data | `node/Sources/ULINode/Trainer.swift` |
 | 3b | I1 | `Scheduler`, `CompletionHandle`, greedy generation | `node/Sources/ULINode/Scheduler.swift` |
-| 3c | I4 | `uli-bench`: A1 and A2 runs | `node/Sources/uli-bench/**` |
+| 3c | I4 | Measurement per [design 0002](design/0002-measurement-and-evidence.md): evidence bundles and the A1, A2, A3 runs | `node/Sources/ULIMeasure/**`, `node/Sources/uli-bench/**`, `node/Tests/ULIMeasureTests/**` |
