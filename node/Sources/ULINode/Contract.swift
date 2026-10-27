@@ -97,11 +97,14 @@ public struct MicroStepReport: Sendable, Equatable {
     /// Pieces the micro-step ran in, and the longest one (design 0003).
     public var pieces: Int
     public var longestPieceNanos: UInt64
+    /// Time spent running pieces and the end-of-step update, excluding the
+    /// time the micro-step spent suspended between `advance` calls.
+    public var computeNanos: UInt64
 
     public init(
         loss: Float, tokens: Int, optimizerUpdated: Bool, durationNanos: UInt64,
         startNanos: UInt64 = 0, endNanos: UInt64 = 0,
-        pieces: Int = 1, longestPieceNanos: UInt64 = 0
+        pieces: Int = 1, longestPieceNanos: UInt64 = 0, computeNanos: UInt64 = 0
     ) {
         self.loss = loss
         self.tokens = tokens
@@ -111,6 +114,7 @@ public struct MicroStepReport: Sendable, Equatable {
         self.endNanos = endNanos
         self.pieces = pieces
         self.longestPieceNanos = longestPieceNanos
+        self.computeNanos = computeNanos
     }
 }
 

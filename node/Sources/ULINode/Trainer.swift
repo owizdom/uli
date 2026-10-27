@@ -69,6 +69,8 @@ public final class Trainer: @unchecked Sendable {
         /// Pieces done so far, and the index of the next one.
         var next = 0
         var longest: UInt64 = 0
+        /// Time spent running pieces, excluding suspended time.
+        var compute: UInt64 = 0
         /// `hidden[i]` is the input of layer i, `hidden[layers]` the output of the last layer.
         var hidden: [MLXArray?]
         var cotangent: MLXArray?
@@ -107,6 +109,7 @@ public final class Trainer: @unchecked Sendable {
                 try runPiece(step, lm)
                 let ended = DispatchTime.now().uptimeNanoseconds
                 step.longest = max(step.longest, max(ended - began, 1))
+                step.compute += max(ended - began, 1)
                 step.next += 1
                 if step.next >= step.total { break }
                 if shouldYield() { return nil }
@@ -231,6 +234,7 @@ public final class Trainer: @unchecked Sendable {
 
     /// Ends the micro-step: accumulation, AdamW, `bank.replace`, report.
     private func finish(_ step: Step) throws -> MicroStepReport {
+        let finishStart = DispatchTime.now().uptimeNanoseconds
         let arrays = step.arrays
         let names = keys
         let grads = step.grads
@@ -277,7 +281,8 @@ public final class Trainer: @unchecked Sendable {
         return MicroStepReport(
             loss: step.loss, tokens: step.sequence.tokens.count, optimizerUpdated: updated,
             durationNanos: max(end - step.start, 1), startNanos: step.start, endNanos: end,
-            pieces: step.total, longestPieceNanos: min(step.longest, max(end - step.start, 1)))
+            pieces: step.total, longestPieceNanos: min(step.longest, max(end - step.start, 1)),
+            computeNanos: min(step.compute + (end - finishStart), max(end - step.start, 1)))
     }
 
     // MARK: Deterministic shuffle
