@@ -11,7 +11,7 @@ milestone; log entries are never edited.
 |---|---|
 | Phase | Wave 5 done: layer-granular stepping merged; waiting on A1, then the A3 re-run and A2 |
 | Built | Bootstrap and patch 0001, node package with the M0 seam contract (stubs), Banking77 splits, 25 M0 tests, base model load, adapter layer and bank |
-| Next action | Release build at `ca2256b`; re-run A3; run A2 at 0.2 requests per second; run A1; then the M0 review of wave 5 and the go or no-go report |
+| Next action | A3 and A2 running from `8840628`; R2 review running read-only; then A1, then the M0 go or no-go report |
 | Blockers | None |
 | Pins | d-inference `bab16fe8a`; `mlx-swift-lm` `aee6ebb6` plus patches `0001`, `0002`; `mlx-swift` `eedca444` (resolved by the pin; d-inference uses `4926d3d9`) |
 
@@ -186,3 +186,5 @@ milestone; log entries are never edited.
   request's TTFT (paired arms share schedule and prompts).
 - Approver decision: A2 judges longest-piece p99 at most 0.25 s, and TTFT p99
   at most baseline p99 plus longest-piece p99 plus 100 ms. Spec 0001 amended.
+- A3 and A2 started from `8840628` (release, AC power, clean tree). Review R2
+  of wave 5 started, read-only, with no builds or tests while A2 measures.

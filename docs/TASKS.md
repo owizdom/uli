@@ -47,4 +47,8 @@ Ordered by dependency: 3a (done), then I3 and I1 in parallel in worktrees under
 | 5b, done | T3 | Failing tests for `Trainer.advance`: piecewise gradients equal whole-step gradients, a request starts after at most one piece, determinism with serving between pieces | `node/Tests/ULINodeTests/AdvanceTests.swift` |
 | 5c, done | I5 | `Trainer.advance`, the scheduler's training unit, the report fields | `node/Sources/ULINode/Trainer.swift`, `Scheduler.swift`, `Contract.swift` (report fields only), the trainer and scheduler architecture pages |
 
-Constraint while A1 runs: no release build in `~/Desktop/code/uli/node`.
+Constraint during any measurement run: no builds or test runs on the machine.
+
+| Track | Scope | Writes |
+|---|---|---|
+| R2 | Independent read-only review of wave 5 and the A2 measurement change against spec 0001 and designs 0001 to 0003 | Findings to the orchestrator |
