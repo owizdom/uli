@@ -175,3 +175,14 @@ milestone; log entries are never edited.
   46-minute gap and design 0002 rule 3 would mark it invalid. Runs now go on
   AC power, in the order A3, A2, A1, all from the code with layer-granular
   stepping.
+- A3 re-run at `ed6ffff` with layer-granular stepping, AC power, clean tree:
+  valid, all three verdicts pass; peak added 0.20 GB (was 1.19 GB); active
+  added 200 MB. Its micro-step durations (25 to 34 s) span the serving that ran
+  between pieces, so they do not measure compute or wait.
+- Found before running A2: its added-wait metric and micro-step verdicts use
+  whole micro-step spans, which now include suspended time. Fix: record
+  `computeNanos` and piece counts, judge waits by the longest piece, and measure
+  added wait as each candidate request's TTFT minus its paired baseline
+  request's TTFT (paired arms share schedule and prompts).
+- Approver decision: A2 judges longest-piece p99 at most 0.25 s, and TTFT p99
+  at most baseline p99 plus longest-piece p99 plus 100 ms. Spec 0001 amended.
