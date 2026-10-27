@@ -115,6 +115,17 @@ applies the final norm, then `lm_head`, or the tied embedding when there is no
 7. Gradients of a micro-step join the accumulator only when it ends, so a
    discarded micro-step leaves no trace.
 
+### 2026-10-27, from review R2 and the A2 run
+
+8. The end-of-step update (accumulation, AdamW, `bank.replace`) becomes the
+   last piece, with a yield point before it, so a micro-step has 2L + 3 pieces
+   and `longestPieceNanos` covers every unit a request can wait behind.
+9. `MicroStepReport.longestPieceKind` names the kind of the longest piece:
+   `embed`, `forward`, `head`, `backward` or `update`.
+10. Detaching, or attaching a different trainer, while a micro-step is
+    suspended discards it on the loop thread before the next unit, so
+    amendment 5 holds when no piece is in flight.
+
 ## Follow-on, not part of this design
 
 A gated-delta backward Metal kernel. The pinned kernel has no gradient, so
