@@ -243,18 +243,30 @@ public final class Scheduler: @unchecked Sendable {
         }
     }
 
+    /// One training unit: pieces of the current micro-step, until it ends or a request is
+    /// waiting, the job is detached, or a stop is requested. The lock is never held while
+    /// `advance` runs.
     private func trainingStep(_ t: Trainer) {
         var report: MicroStepReport?
         var failed = false
         do {
-            report = try t.microStep()
+            report = try t.advance(shouldYield: { [self] in
+                cond.lock()
+                defer { cond.unlock() }
+                return active != nil || !queue.isEmpty || stopRequested || trainer !== t
+            })
         } catch {
             // `jobFinished` or a failed step: either way this job is done.
             failed = true
         }
         cond.lock()
+        let detached = trainer !== t
         if let report { reports.append(report) }
         if failed, trainer === t { trainer = nil }
+        cond.unlock()
+        // A suspended micro-step of a detached job is dropped: no update, no report.
+        if detached || failed { t.discardSuspended() }
+        cond.lock()
         trainingInFlight = false
         let waiters = detachWaiters
         detachWaiters = []

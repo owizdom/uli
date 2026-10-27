@@ -57,19 +57,96 @@ public final class Trainer: @unchecked Sendable {
     public var microSteps: Int { lock.withLock { stepsDone } }
     public var optimizerUpdates: Int { lock.withLock { updatesDone } }
 
-    /// Runs one micro-step and returns only after every array it produced is
-    /// evaluated. Throws `ULIError.jobFinished` once the data is exhausted.
-    /// Runs pieces of the current micro-step (design 0003) until it ends, and
-    /// returns its report, or until `shouldYield()` is true between two pieces,
-    /// and returns nil. Stub until track I5 implements it.
-    public func advance(shouldYield: () -> Bool) throws -> MicroStepReport? {
-        throw ULIError.unimplemented("Trainer.advance")
+    /// The state of the micro-step in progress, kept between `advance` calls
+    /// (design 0003). Only `advance` and `discardSuspended` touch it, from the
+    /// one thread that owns the GPU.
+    private final class Step {
+        let sequence: Sequence
+        /// The adapter arrays at the start of the micro-step; they do not change before its end.
+        let arrays: [String: MLXArray]
+        let start: UInt64
+        let layers: Int
+        /// Pieces done so far, and the index of the next one.
+        var next = 0
+        var longest: UInt64 = 0
+        /// `hidden[i]` is the input of layer i, `hidden[layers]` the output of the last layer.
+        var hidden: [MLXArray?]
+        var cotangent: MLXArray?
+        var grads: [String: MLXArray] = [:]
+        var loss: Float = 0
+        var total: Int
+
+        init(sequence: Sequence, arrays: [String: MLXArray], layers: Int, start: UInt64) {
+            self.sequence = sequence
+            self.arrays = arrays
+            self.layers = layers
+            self.start = start
+            self.hidden = Array(repeating: nil, count: layers + 1)
+            // A sequence under 2 tokens has no loss: one empty piece.
+            self.total = sequence.tokens.count >= 2 ? 2 * layers + 2 : 1
+        }
     }
 
+    private var current: Step?
+
+    /// Runs pieces of the current micro-step (design 0003) until it ends, and
+    /// returns its report, or until `shouldYield()` is true between two pieces,
+    /// and returns nil. At least one piece runs per call, and `shouldYield` is
+    /// not asked after the last piece of a micro-step. A suspended micro-step
+    /// changes neither the adapter nor the counters; the model is in eval mode
+    /// between pieces. Throws `ULIError.jobFinished` once the data is exhausted.
+    public func advance(shouldYield: () -> Bool) throws -> MicroStepReport? {
+        guard let lm = base.model as? LayerwiseLanguageModel else {
+            throw ULIError.unimplemented(
+                "Trainer.advance: the base model does not conform to LayerwiseLanguageModel")
+        }
+        let step = try beginOrResume(layers: lm.layerwiseCount)
+        do {
+            while true {
+                let began = DispatchTime.now().uptimeNanoseconds
+                try runPiece(step, lm)
+                let ended = DispatchTime.now().uptimeNanoseconds
+                step.longest = max(step.longest, max(ended - began, 1))
+                step.next += 1
+                if step.next >= step.total { break }
+                if shouldYield() { return nil }
+            }
+            let report = try finish(step)
+            lock.withLock { current = nil }
+            return report
+        } catch {
+            lock.withLock { current = nil }
+            throw error
+        }
+    }
+
+    /// Drops a suspended micro-step: no update, no counter change, no report.
+    /// The same example is picked again by the next `advance`.
+    public func discardSuspended() {
+        lock.withLock { current = nil }
+    }
+
+    /// Whether a micro-step is suspended between pieces.
+    public var isSuspended: Bool { lock.withLock { current != nil } }
+
+    /// Runs one micro-step without yielding and returns its report. Throws
+    /// `ULIError.jobFinished` once the data is exhausted.
     public func microStep() throws -> MicroStepReport {
+        guard let report = try advance(shouldYield: { false }) else {
+            throw ULIError.unimplemented("Trainer.microStep: advance yielded without being asked to")
+        }
+        return report
+    }
+
+    private func beginOrResume(layers: Int) throws -> Step {
         let start = DispatchTime.now().uptimeNanoseconds
-        let index: Int = try lock.withLock {
+        let existing: Step? = try lock.withLock {
+            if let current { return current }
             guard stepsDone < totalSteps else { throw ULIError.jobFinished }
+            return nil
+        }
+        if let existing { return existing }
+        let index: Int = lock.withLock {
             let epoch = stepsDone / sequences.count
             if orderEpoch != epoch {
                 order = Self.shuffled(sequences.count, seed: config.seed, epoch: epoch)
@@ -77,45 +154,86 @@ public final class Trainer: @unchecked Sendable {
             }
             return order[stepsDone % sequences.count]
         }
-        let sequence = sequences[index]
+        let step = Step(
+            sequence: sequences[index], arrays: try bank.arrays(of: adapter), layers: layers,
+            start: start)
+        lock.withLock { current = step }
+        return step
+    }
 
+    /// One piece: embed, a forward layer, the head, or a backward layer. Everything
+    /// the piece produces is evaluated before it returns, and eval mode is restored.
+    private func runPiece(_ step: Step, _ lm: LayerwiseLanguageModel) throws {
+        let tokens = step.sequence.tokens
+        guard tokens.count >= 2 else { return }
+        let layers = step.layers
         let model = base.model as Module
-        model.train(true)
-        defer { model.train(false) }
+        let piece = step.next
+        let bank = self.bank, adapter = self.adapter
 
-        let arrays = try bank.arrays(of: adapter)
-        let names = keys
-        let inputs = names.map { arrays[$0]! }
-
-        var lossValue: Float = 0
-        var grads: [String: MLXArray] = [:]
-        let tokens = sequence.tokens
-        if tokens.count >= 2 {
+        if piece == 0 {
+            let input = MLXArray(Array(tokens.dropLast()))[.newAxis]
+            let h = lm.layerwiseEmbed(input)
+            eval(h)
+            step.hidden[0] = h
+        } else if piece <= layers {
+            let i = piece - 1
+            model.train(true)
+            defer { model.train(false) }
+            let h = bank.withBound(adapter, arrays: step.arrays) {
+                lm.layerwiseLayer(i, step.hidden[i]!)
+            }
+            eval(h)
+            step.hidden[i + 1] = h
+        } else if piece == layers + 1 {
+            model.train(true)
+            defer { model.train(false) }
             let targets = MLXArray(Array(tokens.dropFirst()))
             let mask = MLXArray(
-                (1 ..< tokens.count).map { $0 >= sequence.completionStart ? Float(1) : 0 })
+                (1 ..< tokens.count).map { $0 >= step.sequence.completionStart ? Float(1) : 0 })
             let count = max(mask.sum().item(Float.self), 1)
-            let input = MLXArray(Array(tokens.dropLast()))[.newAxis]
-            let lm = base.model
-            let bank = self.bank, adapter = self.adapter
-
-            let lossAndGrad = valueAndGrad(
-                { (params: [MLXArray]) -> [MLXArray] in
-                    let bound = Dictionary(uniqueKeysWithValues: zip(names, params))
-                    let logits = bank.withBound(adapter, arrays: bound) {
-                        lm(input, cache: nil)
-                    }
+            let (values, gradients) = valueAndGrad(
+                { (p: [MLXArray]) -> [MLXArray] in
+                    let logits = lm.layerwiseHead(p[0])
                     let ce = crossEntropy(
                         logits: logits[0].asType(.float32), targets: targets, reduction: .none)
                     return [(ce * mask).sum() / count]
                 },
-                argumentNumbers: Array(0 ..< names.count))
-            let (values, gradients) = lossAndGrad(inputs)
+                argumentNumbers: [0])([step.hidden[layers]!])
             eval(values + gradients)
-            lossValue = values[0].item(Float.self)
-            grads = Dictionary(uniqueKeysWithValues: zip(names, gradients))
+            step.loss = values[0].item(Float.self)
+            step.cotangent = gradients[0]
+            step.hidden[layers] = nil
+        } else {
+            let i = layers - 1 - (piece - layers - 2)
+            model.train(true)
+            defer { model.train(false) }
+            let prefix = "layers.\(i)."
+            let names = keys.filter { $0.hasPrefix(prefix) }
+            let arrays = step.arrays
+            let function: ([MLXArray]) -> [MLXArray] = { params in
+                var bound = arrays
+                for (name, value) in zip(names, params.dropFirst()) { bound[name] = value }
+                return [bank.withBound(adapter, arrays: bound) { lm.layerwiseLayer(i, params[0]) }]
+            }
+            let (_, vjps) = vjp(
+                function, primals: [step.hidden[i]!] + names.map { arrays[$0]! },
+                cotangents: [step.cotangent!])
+            eval(vjps)
+            for (name, g) in zip(names, vjps.dropFirst()) {
+                step.grads[name] = step.grads[name].map { $0 + g } ?? g
+            }
+            step.cotangent = vjps[0]
+            step.hidden[i] = nil
+            if i == 0 { step.cotangent = nil }
         }
+    }
 
+    /// Ends the micro-step: accumulation, AdamW, `bank.replace`, report.
+    private func finish(_ step: Step) throws -> MicroStepReport {
+        let arrays = step.arrays
+        let names = keys
+        let grads = step.grads
         var produced: [MLXArray] = []
         var updated = false
         try lock.withLock {
@@ -155,11 +273,11 @@ public final class Trainer: @unchecked Sendable {
                 eval(produced)
             }
         }
-
         let end = DispatchTime.now().uptimeNanoseconds
         return MicroStepReport(
-            loss: lossValue, tokens: tokens.count, optimizerUpdated: updated,
-            durationNanos: max(end - start, 1), startNanos: start, endNanos: end)
+            loss: step.loss, tokens: step.sequence.tokens.count, optimizerUpdated: updated,
+            durationNanos: max(end - step.start, 1), startNanos: step.start, endNanos: end,
+            pieces: step.total, longestPieceNanos: min(step.longest, max(end - step.start, 1)))
     }
 
     // MARK: Deterministic shuffle

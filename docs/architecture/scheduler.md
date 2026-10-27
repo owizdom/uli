@@ -23,16 +23,18 @@ stateDiagram-v2
   Waiting --> Training: trainer attached, no request, memory headroom
   Serving --> Serving: request still generating, or another queued
   Serving --> Training: no request left, trainer attached
+  Training --> Serving: piece done, request waiting (micro-step suspended)
+  Serving --> Training: no request left, suspended micro-step resumes
+  Training --> Training: piece done, no request
   Training --> Serving: micro-step done, request waiting
-  Training --> Training: micro-step done, no request
   Serving --> Waiting: nothing left
   Training --> Waiting: job finished or detached
 ```
 
 1. `start()` launches one thread that runs `run()`. Only this thread runs model
-   forward passes or `Trainer.microStep()`.
+   forward passes or `Trainer.advance`.
 2. Each iteration takes one unit under the lock (`nextUnit`): a serving step if
-   a request is active or queued, otherwise a micro-step if a trainer is
+   a request is active or queued, otherwise a training unit if a trainer is
    attached and the memory check passes, otherwise it waits on the condition.
    The memory check requires MLX active memory plus the training headroom to
    stay under MLX's memory limit. The headroom is the `trainingHeadroomBytes`
@@ -44,14 +46,22 @@ stateDiagram-v2
    fresh KV cache with `newCache(parameters:)`, or one greedy decode token.
    Before every forward pass it calls `AdapterBank.setActive` with the request's
    adapter, or `nil` for the base.
-4. A training step (`trainingStep`) runs one `microStep()` and appends its
-   report. `ULIError.jobFinished`, or any other error from the trainer,
-   detaches the job. A flag marks the step as in flight from the moment
-   `nextUnit` chooses it until the report is stored.
-5. `detachJob()` clears the trainer and returns at once, so a running
-   micro-step still finishes. `detachJobAndWait()` clears the trainer and
-   resumes only after the in-flight micro-step has stored its report, which
-   the A2 bench uses between arms.
+4. A training unit (`trainingStep`) is one `Trainer.advance` call, which runs
+   pieces of a micro-step (design 0003). Its `shouldYield` closure takes the
+   lock and returns true when a request is active or queued, when a stop was
+   requested, or when the job was detached. `advance` asks it after every piece
+   but the last, so a request waits for at most one piece. The lock is not held
+   while `advance` runs. A nil result leaves the micro-step suspended in the
+   trainer and the loop serves; the next training unit resumes it. A report is
+   appended when a micro-step ends. `ULIError.jobFinished`, or any other error
+   from the trainer, detaches the job. A flag marks the unit as in flight from
+   the moment `nextUnit` chooses it until its result is stored.
+5. `detachJob()` clears the trainer and returns at once; the piece in flight
+   still finishes. `detachJobAndWait()` clears the trainer and resumes only
+   after the in-flight unit has returned, which the A2 bench uses between arms.
+   Because detaching makes `shouldYield` true, that is at most one piece. The
+   suspended micro-step of a detached job is discarded
+   (`Trainer.discardSuspended`): no update, no report, no counter change.
 6. `submit` returns a `CompletionHandle` whose `value()` resumes when the
    request finishes. `stop()` lets the current unit finish, ends the thread,
    and fails anything still pending.
@@ -61,15 +71,15 @@ stateDiagram-v2
 1. One thread runs all GPU work, so forward passes never overlap (`run`).
 2. A waiting request always runs before the next micro-step, and requests
    submitted before `start()` run before any micro-step (`nextUnit`).
-3. The added wait for a request is at most one micro-step, the unit in progress
-   when it arrived.
+3. The added wait for a request is at most one piece of a micro-step, the unit
+   in progress when it arrived (`trainingStep`).
 4. Serving runs in eval mode: `run` sets it once, and the trainer restores it
-   after every micro-step.
+   after every piece.
 5. Generation stops at `maxTokens` or at a stop token, which is not returned.
-6. No micro-step starts unless active memory plus the headroom is under the
+6. No training unit starts unless active memory plus the headroom is under the
    memory limit (`nextUnit`). Serving never checks it.
-7. After `detachJobAndWait` returns, no micro-step is in flight and none
-   starts until the next `attach`.
+7. After `detachJobAndWait` returns, no piece is in flight, no micro-step is
+   suspended for the detached job, and none starts until the next `attach`.
 8. `submit`, `attach`, `detachJob`, `detachJobAndWait`, `microStepReports` and
    `memorySkips` take the lock and are safe from any thread.
 
@@ -78,10 +88,11 @@ stateDiagram-v2
 | Failure | Behavior |
 |---|---|
 | A serving step throws (for example an unknown adapter) | That request's handle fails; the loop continues |
-| A micro-step throws | The job is detached; serving continues |
+| A piece throws | The job is detached and its suspended micro-step dropped; serving continues |
 | `stop()` while requests are queued or active | Their handles fail with a stopped error; later `submit` calls fail at once |
 | Memory headroom is short while a job is attached | No micro-step runs, `memorySkips` grows, serving continues, training resumes when memory frees |
-| `detachJob` while a micro-step runs | That step still finishes and its report is stored; use `detachJobAndWait` to wait for it |
+| `detachJob` while a piece runs | That piece finishes, then the micro-step is dropped with no report; use `detachJobAndWait` to wait for it |
+| A request arrives mid micro-step | The micro-step is suspended after the current piece, the request is served, and training resumes at the next piece |
 | `attach` while a job is attached | The new trainer replaces the old one |
 
 ## Code map
@@ -93,12 +104,14 @@ stateDiagram-v2
 | Prefill and decode | `Scheduler.servingStep`, `Scheduler.finish` |
 | Memory check and skip count | `Scheduler.nextUnit`, `Scheduler.memorySkips` |
 | Waiting for a detach | `Scheduler.detachJobAndWait` |
-| Training unit | `Scheduler.trainingStep` |
+| Training unit and yield rule | `Scheduler.trainingStep` |
 | Waiting on a result | `CompletionHandle.value` |
 | Shutdown | `Scheduler.stop`, `Scheduler.failPending`, `Scheduler.failActive` |
 
 ## Related
 
+- [Trainer](trainer.md)
+- [Design 0003: layer-granular stepping](../design/0003-layer-granular-stepping.md)
 - [Adapter layer and bank](adapter-layer.md)
 - [Design 0001: node M0 seams](../design/0001-node-m0-seams.md)
 - [Spec 0001](../specs/0001-uli-v1.md)
