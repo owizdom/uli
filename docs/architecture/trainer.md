@@ -3,8 +3,8 @@
 > Last updated: 2026-10-27
 
 How the node trains one adapter one micro-step at a time, on the frozen base
-model it also serves, so a scheduler can stop between any two micro-steps. For
-people changing `node/Sources/ULINode/Trainer.swift`.
+model it also serves, split into pieces so a scheduler can run a serving step
+after any piece. For people changing `node/Sources/ULINode/Trainer.swift`.
 
 ## Context
 
@@ -18,15 +18,16 @@ two training steps. So uli has its own step.
 
 ```mermaid
 flowchart TB
-  Pick[next example from the epoch order] --> Mode[model.train true]
-  Mode --> Grad[valueAndGrad over the adapter arrays]
-  Grad -->|inside the closure| Bound[bank.withBound: traced arrays bound]
-  Bound --> Fwd[forward, masked cross entropy]
-  Grad --> Acc[add gradients to the accumulator]
-  Acc -->|every accumulation steps, or the last step| Opt[AdamW per array, bank.replace]
-  Acc --> Eval[evaluate everything produced]
-  Opt --> Eval
-  Eval --> Back[model.train false, report]
+  Pick[next example from the epoch order] --> Embed[piece 0: embed]
+  Embed --> Fwd[pieces 1 to L: forward layer i, keep only its output]
+  Fwd --> Head[piece L+1: loss and cotangent of h L]
+  Head --> Bwd[pieces L+2 to 2L+1: backward layer i, L-1 down to 0]
+  Bwd -->|vjp over h i and layer i adapter arrays| Add[add layer gradients to the step]
+  Add --> End[last piece: accumulate, AdamW, bank.replace, report]
+  Fwd -.->|shouldYield true| Susp[suspended, returns nil]
+  Head -.-> Susp
+  Bwd -.-> Susp
+  Susp -.->|next advance call| Fwd
 ```
 
 1. `init` tokenizes each example as the prompt followed by the completion,
@@ -34,40 +35,71 @@ flowchart TB
 2. The order of examples is a Fisher-Yates shuffle driven by a SplitMix64
    generator seeded from `seed` and the epoch number. It never touches MLX's
    global random state.
-3. `microStep` switches the model to training mode, which routes the Qwen3.5
-   gated-delta layers to their differentiable path (patch `0001`). It takes
-   `valueAndGrad` over the adapter's arrays in sorted key order. Inside the
-   closure, `withBound` binds the traced arrays, so the forward pass reads them.
-4. The loss is float32 next-token cross entropy over completion tokens only,
+3. `Trainer.advance` runs a micro-step as a state machine of 2L + 2 pieces for
+   L decoder layers (design 0003). The base model must conform to
+   `LayerwiseLanguageModel` (patch `0002`), or `advance` throws.
+   The piece at index 0 embeds the tokens. Pieces 1 to L run one layer each and
+   keep only that layer's output hidden state. The head piece computes the
+   loss and the cotangent of the last hidden state with `valueAndGrad`. The
+   next L pieces run from the last layer to the first: each recomputes layer i
+   from its stored input inside an MLX `vjp` with respect to that input and
+   layer i's adapter arrays (keys with the prefix `layers.<i>.`), given the
+   cotangent of its output. The adapter gradients join the step's gradients and
+   the stored input is released.
+4. Inside a piece, `withBound` binds the adapter arrays, and the piece sets
+   training mode, which routes the Qwen3.5 gated-delta layers to their
+   differentiable path (patch `0001`). A `defer` restores eval mode at the end
+   of every piece, so the model is in eval mode between pieces.
+5. The loss is float32 next-token cross entropy over completion tokens only,
    averaged over those tokens.
-5. Gradients add up across micro-steps. Every `accumulation` micro-steps the
-   mean gradient goes through AdamW, one array at a time with `applySingle` and
-   a per-array state, and the results go to `AdapterBank.replace`. The job's
-   last micro-step flushes a partial accumulation instead of dropping it.
-6. Loss, gradients, accumulators, optimizer state and new arrays are evaluated
-   before the method returns. Eval mode is restored by `defer`, including on
-   error.
+6. Yield points: `advance` runs at least one piece per call, then asks
+   `shouldYield` after each piece except the last of the micro-step. A true
+   answer returns nil and leaves the micro-step suspended in the trainer
+   (`Trainer.Step`: stored hidden states, cotangent, piece index, gradients so
+   far). The next call resumes at the next piece. `Trainer.microStep` is
+   `advance { false }`.
+7. Only the last piece changes anything visible. The step's gradients add to
+   the accumulator, and every `accumulation` micro-steps the mean gradient goes
+   through AdamW, one array at a time with `applySingle` and a per-array state,
+   and the results go to `AdapterBank.replace`. The job's last micro-step
+   flushes a partial accumulation instead of dropping it. The counters move
+   there too.
+8. Every piece evaluates what it produced before it ends, and the end of the
+   micro-step evaluates the accumulators, optimizer state and new arrays. The
+   report counts the pieces across all calls, the longest single piece, and
+   start and end times spanning the whole micro-step, suspended time included.
+9. `Trainer.discardSuspended` drops a suspended micro-step: no update, no
+   counter change, no report. The next `advance` starts that example again.
 
 ## Invariants
 
 1. Only the adapter's arrays receive gradients; the base model's arrays are
-   never written (`microStep` differentiates the adapter arrays only).
-2. `microStep` returns only after everything it produced is evaluated, so no
-   lazy work spills into the next serving step.
-3. The model is in eval mode whenever `microStep` is not running.
-4. The binding is restored after every micro-step (`withBound`), so serving
-   never sees a traced array.
-5. Same seed, examples and order give the same adapter, with or without serving
-   steps in between, because the trainer keeps all its state itself.
-6. `isFinished`, `microSteps` and `optimizerUpdates` are lock-protected.
+   never written (`advance` differentiates the adapter arrays only).
+2. Gradients equal those of one whole-sequence `valueAndGrad`, within float
+   tolerance, because each backward piece recomputes exactly its layer.
+3. Each piece returns only after everything it produced is evaluated, so no
+   lazy work spills into a serving step.
+4. The model is in eval mode whenever no piece is running, including while a
+   micro-step is suspended.
+5. The binding is restored after every piece (`withBound`), so serving never
+   sees a traced array.
+6. While a micro-step is suspended, the adapter arrays and the counters are
+   unchanged.
+7. Same seed, examples and order give the same adapter, with or without serving
+   steps between pieces, because the trainer keeps all its state itself.
+8. `isFinished`, `microSteps`, `optimizerUpdates` and `isSuspended` are
+   lock-protected.
 
 ## Failure modes
 
 | Failure | Behavior |
 |---|---|
 | The adapter is not in the bank | `init` throws `ULIError.unknownAdapter` |
-| Every epoch consumed | `microStep` throws `ULIError.jobFinished` |
-| A completion fully truncated away, or a sequence under 2 tokens | Loss 0 and zero gradient for that micro-step |
+| Every epoch consumed | `advance` and `microStep` throw `ULIError.jobFinished` |
+| The base model has no per-layer entry points | `advance` throws `ULIError.unimplemented` |
+| A piece throws | The suspended micro-step is dropped and the error propagates |
+| A completion fully truncated away | Loss 0 and zero gradient for that micro-step |
+| A sequence under 2 tokens | One empty piece, loss 0 and zero gradient |
 
 ## Defaults
 
@@ -83,11 +115,14 @@ flowchart TB
 | Concern | Symbol in `node/Sources/ULINode/Trainer.swift` |
 |---|---|
 | Tokenization and data order | `Trainer.init` |
-| One step | `Trainer.microStep` |
+| One step, resumable | `Trainer.advance`, `Trainer.Step` |
+| Fixed-length wrapper | `Trainer.microStep` |
+| Dropping a suspended step | `Trainer.discardSuspended` |
 | Progress counters | `Trainer.isFinished`, `Trainer.microSteps`, `Trainer.optimizerUpdates` |
 
 ## Related
 
 - [Scheduler](scheduler.md)
+- [Design 0003: layer-granular stepping](../design/0003-layer-granular-stepping.md)
 - [Adapter layer and bank](adapter-layer.md)
 - [Design 0001: node M0 seams](../design/0001-node-m0-seams.md)
