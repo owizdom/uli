@@ -22,11 +22,12 @@ its answers are in [the wave 0 report](reports/2026-10-27-wave0-scout-answers.md
 
 ## Wave 3: M0 implementation
 
-Ordered by dependency: 3a first, then the three 3b tracks in parallel.
+Ordered by dependency: 3a (done), then I3 and I1 in parallel in worktrees under
+`~/Desktop/code/uli-wt/`, then I4, which needs both.
 
 | Step | Track | Scope | Owned files |
 |---|---|---|---|
-| 3a | I2 | `BaseModel`, `AdapterBank`, the adapter layer, the internal seam | `node/Sources/ULINode/BaseModel.swift`, `AdapterBank.swift`, `AdapterLayer.swift` |
+| 3a, done | I2 | `BaseModel`, `AdapterBank`, the adapter layer, the internal seam | `node/Sources/ULINode/BaseModel.swift`, `AdapterBank.swift`, `AdapterLayer.swift` |
 | 3b | I3 | `Trainer`: micro-step, gradient accumulation, data | `node/Sources/ULINode/Trainer.swift` |
 | 3b | I1 | `Scheduler`, `CompletionHandle`, greedy generation | `node/Sources/ULINode/Scheduler.swift` |
-| 3b | I4 | `uli-bench`: A1 and A2 runs | `node/Sources/uli-bench/**` |
+| 3c | I4 | `uli-bench`: A1 and A2 runs | `node/Sources/uli-bench/**` |
