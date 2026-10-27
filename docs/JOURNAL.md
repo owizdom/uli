@@ -9,7 +9,7 @@ milestone; log entries are never edited.
 
 | Field | Value |
 |---|---|
-| Phase | Wave 3a done (I2); wave 3b (I1, I3, I4 in parallel) next |
+| Phase | Wave 3: I2 and I1 merged; I3 (trainer) and I4 (measurement) running |
 | Built | Bootstrap and patch 0001, node package with the M0 seam contract (stubs), Banking77 splits, 25 M0 tests, base model load, adapter layer and bank |
 | Next action | Wave 3b: I3 (trainer), I1 (scheduler), I4 (`uli-bench`) in worktrees; then the M0 review |
 | Blockers | None |
@@ -79,3 +79,9 @@ milestone; log entries are never edited.
   default scale.
 - Design 0002 (measurement runs and evidence bundles, modelled on Darkbloom's
   evidence layout) approved by Wisdom Okechukwu; I4 builds it after I1 and I3.
+- Track I1 (implementer, `claude-sonnet-5-5`) merged as the scheduler loop and
+  greedy generation. Orchestrator re-run in its worktree: 23 fast tests, 0
+  skipped, 10 pass; every remaining issue is the `Trainer.init` stub.
+  I1 detaches the job on any micro-step error, not only `jobFinished`.
+- `ULIMeasure` library and test targets added for track I4 (design 0002);
+  I4 started in `~/Desktop/code/uli-wt/i4-measure`.
