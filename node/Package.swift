@@ -32,5 +32,24 @@ let package = Package(
                 .product(name: "MLXOptimizers", package: "mlx-swift"),
             ]),
         .executableTarget(name: "uli-bench", dependencies: ["ULINode"]),
+        // Fast tests on a tiny random Qwen3.5. Run through scripts/test-node.sh.
+        .testTarget(
+            name: "ULINodeTests",
+            dependencies: [
+                "ULINode",
+                .product(name: "MLXLLM", package: "mlx-swift-lm"),
+                .product(name: "MLXLMCommon", package: "mlx-swift-lm"),
+                .product(name: "MLX", package: "mlx-swift"),
+                .product(name: "MLXNN", package: "mlx-swift"),
+                .product(name: "MLXOptimizers", package: "mlx-swift"),
+            ]),
+        // Acceptance tests A3 and A5 on the real artifact in ~/.uli/models/.
+        .testTarget(
+            name: "ULIAcceptanceTests",
+            dependencies: [
+                "ULINode",
+                .product(name: "MLXLMCommon", package: "mlx-swift-lm"),
+                .product(name: "MLX", package: "mlx-swift"),
+            ]),
     ]
 )
