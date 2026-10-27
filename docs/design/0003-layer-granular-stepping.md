@@ -2,7 +2,7 @@
 
 > Last updated: 2026-10-27
 
-Status: In progress, 2026-10-27. Work started on the approver's "keep building" after the proposal; no separate written approval.
+Status: Implemented (`4357476`), 2026-10-27. Work started on the approver's "keep building" after the proposal; no separate written approval. Real-model effect not yet measured.
 
 How a training micro-step is split into one piece per decoder layer, so a
 waiting request runs after at most one piece instead of a whole micro-step. This
@@ -105,6 +105,15 @@ applies the final norm, then `lm_head`, or the tied embedding when there is no
    as in design 0001), and the model is in eval mode.
 4. The micro-step's report counts every piece across all `advance` calls, and
    `longestPieceNanos` is the longest single piece.
+
+### 2026-10-27, from track I5
+
+5. `Trainer.discardSuspended()` and `Trainer.isSuspended` are public. Detaching
+   a job discards its suspended micro-step: no gradient, no update, no report.
+6. The scheduler's `shouldYield` is also true when a stop is requested or the
+   job is detached, so `stop` and `detachJobAndWait` wait for at most one piece.
+7. Gradients of a micro-step join the accumulator only when it ends, so a
+   discarded micro-step leaves no trace.
 
 ## Follow-on, not part of this design
 

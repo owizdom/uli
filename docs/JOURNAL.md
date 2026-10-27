@@ -9,9 +9,9 @@ milestone; log entries are never edited.
 
 | Field | Value |
 |---|---|
-| Phase | Wave 4: R1 review done, A3 measured; M0 needs layer-granular stepping and an A2 decision |
+| Phase | Wave 5 done: layer-granular stepping merged; waiting on A1, then the A3 re-run and A2 |
 | Built | Bootstrap and patch 0001, node package with the M0 seam contract (stubs), Banking77 splits, 25 M0 tests, base model load, adapter layer and bank |
-| Next action | A1 running; wave 5: I5 implements `Trainer.advance` against T3's tests; then re-run A3 and run A2 at 0.2 requests per second |
+| Next action | When A1 ends: report A1; release build; re-run A3; run A2 at 0.2 requests per second on AC power; then the M0 review of wave 5 |
 | Blockers | None |
 | Pins | d-inference `bab16fe8a`; `mlx-swift-lm` `aee6ebb6` plus patches `0001`, `0002`; `mlx-swift` `eedca444` (resolved by the pin; d-inference uses `4926d3d9`) |
 
@@ -163,3 +163,9 @@ milestone; log entries are never edited.
   Orchestrator re-run: 35 run, 0 skipped, 30 pass, the 5 new ones fail on the
   stub or on the old one-piece reports. Design 0003 amended with T3's yield
   semantics. The preemption test is timing-based and may be sensitive to load.
+- Track I5 (implementer, `claude-sonnet-5-5`) merged: `Trainer.advance` as a
+  resumable state machine of 2L + 2 pieces and the scheduler's one-piece
+  training unit. Orchestrator re-run: 35 tests, 0 skipped, all pass, including
+  the five design 0003 tests (preemption test 7.1 s). Trainer and scheduler
+  architecture pages rewritten to the as-built mechanism. Design 0003 marked
+  Implemented with I5's additions recorded as amendments 5 to 7.

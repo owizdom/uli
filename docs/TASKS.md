@@ -43,8 +43,8 @@ Ordered by dependency: 3a (done), then I3 and I1 in parallel in worktrees under
 
 | Step | Track | Scope | Owned files |
 |---|---|---|---|
-| 5a | P | Patch `0002` (`LayerwiseLanguageModel`) with its composition test, in a private library clone | `patches/mlx-swift-lm/0002-*.patch`, `node/Tests/ULINodeTests/LayerwiseTests.swift` |
-| 5b | T3 | Failing tests for `Trainer.advance`: piecewise gradients equal whole-step gradients, a request starts after at most one piece, determinism with serving between pieces | `node/Tests/ULINodeTests/AdvanceTests.swift` |
-| 5c | I5 | `Trainer.advance`, the scheduler's training unit, the report fields | `node/Sources/ULINode/Trainer.swift`, `Scheduler.swift`, `Contract.swift` (report fields only), the trainer and scheduler architecture pages |
+| 5a, done | P | Patch `0002` (`LayerwiseLanguageModel`) with its composition test, in a private library clone | `patches/mlx-swift-lm/0002-*.patch`, `node/Tests/ULINodeTests/LayerwiseTests.swift` |
+| 5b, done | T3 | Failing tests for `Trainer.advance`: piecewise gradients equal whole-step gradients, a request starts after at most one piece, determinism with serving between pieces | `node/Tests/ULINodeTests/AdvanceTests.swift` |
+| 5c, done | I5 | `Trainer.advance`, the scheduler's training unit, the report fields | `node/Sources/ULINode/Trainer.swift`, `Scheduler.swift`, `Contract.swift` (report fields only), the trainer and scheduler architecture pages |
 
 Constraint while A1 runs: no release build in `~/Desktop/code/uli/node`.
