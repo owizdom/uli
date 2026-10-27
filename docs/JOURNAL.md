@@ -11,7 +11,7 @@ milestone; log entries are never edited.
 |---|---|
 | Phase | Wave 5 done: layer-granular stepping merged; waiting on A1, then the A3 re-run and A2 |
 | Built | Bootstrap and patch 0001, node package with the M0 seam contract (stubs), Banking77 splits, 25 M0 tests, base model load, adapter layer and bank |
-| Next action | When A1 ends: report A1; release build; re-run A3; run A2 at 0.2 requests per second on AC power; then the M0 review of wave 5 |
+| Next action | Release build at `ca2256b`; re-run A3; run A2 at 0.2 requests per second; run A1; then the M0 review of wave 5 and the go or no-go report |
 | Blockers | None |
 | Pins | d-inference `bab16fe8a`; `mlx-swift-lm` `aee6ebb6` plus patches `0001`, `0002`; `mlx-swift` `eedca444` (resolved by the pin; d-inference uses `4926d3d9`) |
 
@@ -169,3 +169,9 @@ milestone; log entries are never edited.
   the five design 0003 tests (preemption test 7.1 s). Trainer and scheduler
   architecture pages rewritten to the as-built mechanism. Design 0003 marked
   Implemented with I5's additions recorded as amendments 5 to 7.
+- The first A1 run (started at `6a85a9a`) was stopped after 2 h 30 min without
+  a bundle. The Mac entered "Low Power Sleep" at 17:48:59 on battery at 1 per
+  cent and slept 2,755 s (`pmset -g log`), so the run's sampler stream had a
+  46-minute gap and design 0002 rule 3 would mark it invalid. Runs now go on
+  AC power, in the order A3, A2, A1, all from the code with layer-granular
+  stepping.
