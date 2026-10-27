@@ -11,3 +11,4 @@ an older one instead of editing it.
 | 2026-10-27 | [Wave 0 scout answers for spec 0001](2026-10-27-wave0-scout-answers.md) |
 | 2026-10-27 | [A3 memory run](2026-10-27-a3-memory.md): peak +1.19 GB fails, active +258 MB passes; micro-steps 2.5 to 7.8 s; decode 30.5 tokens per second |
 | 2026-10-27 | [A3 and A2 with layer-granular stepping](2026-10-27-layered-a3-a2.md): A3 passes (peak +0.20 GB); A2 added wait p99 0.56 s, longest piece p99 1.04 s fails, 0.8 updates per minute fails |
+| 2026-10-27 | [A1 learning run](2026-10-27-a1-learning.md): invalid (2 sampler gaps); adapter 79.0% vs base 73.8% with labels, +5.2 points against +15 |

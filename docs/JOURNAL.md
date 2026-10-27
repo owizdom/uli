@@ -9,9 +9,9 @@ milestone; log entries are never edited.
 
 | Field | Value |
 |---|---|
-| Phase | M0 measurement: A3 passes; A2 misses the piece and update-rate lines; A1 running |
+| Phase | M0 measurement: A3 passes; A2 and A1 miss their lines; A2 re-runs running |
 | Built | Bootstrap and patch 0001, node package with the M0 seam contract (stubs), Banking77 splits, 25 M0 tests, base model load, adapter layer and bank |
-| Next action | A1 running from `b015a3a`; then re-run A2 with piece kinds, once without and once with `--cache-limit-mb`; then the M0 go or no-go report |
+| Next action | A2 runs without and with `--cache-limit-mb 1024` running; then the M0 go or no-go report with A1 tuning options |
 | Blockers | None |
 | Pins | d-inference `bab16fe8a`; `mlx-swift-lm` `aee6ebb6` plus patches `0001`, `0002`; `mlx-swift` `eedca444` (resolved by the pin; d-inference uses `4926d3d9`) |
 
@@ -224,3 +224,8 @@ milestone; log entries are never edited.
   so A1's running binary is untouched) waits for A1 to exit, then runs A2 twice
   in a row: without a cache cap, and with `--cache-limit-mb 1024` (A2's MLX
   buffer cache peaked at 7.04 GB).
+- A1 at `b015a3a9`: [report](reports/2026-10-27-a1-learning.md). Invalid under
+  design 0002 rule 3 (2 sampler gaps, longest 2.21 s). Indicative: base 73.8%
+  with the label list, adapter 79.0% query only, +5.2 points against the
+  tentative +15; training loss 1.55 to 0.26 over 2,000 micro-steps; 14,465 s of
+  training. Kill criterion 1 is not reached: no tuning round has run.
