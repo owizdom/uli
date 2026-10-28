@@ -73,16 +73,21 @@ public struct TrainingConfig: Sendable, Equatable {
     public var learningRate: Float
     public var seed: UInt64
     public var epochs: Int
+    /// Epochs at the end of the job over which the learning rate falls linearly from
+    /// `learningRate` toward `learningRate / (steps in the decay)`; 0 keeps it constant.
+    /// A value above `epochs` decays over the whole job (`Trainer.learningRate`).
+    public var decayEpochs: Int
 
     public init(
         maxTokens: Int = 256, accumulation: Int = 4, learningRate: Float = 1e-4,
-        seed: UInt64 = 0, epochs: Int = 1
+        seed: UInt64 = 0, epochs: Int = 1, decayEpochs: Int = 0
     ) {
         self.maxTokens = maxTokens
         self.accumulation = accumulation
         self.learningRate = learningRate
         self.seed = seed
         self.epochs = epochs
+        self.decayEpochs = decayEpochs
     }
 }
 
@@ -107,12 +112,15 @@ public struct MicroStepReport: Sendable, Equatable {
     /// `computeNanos`; the maximum equals `longestPieceNanos` (design 0003, amendment 14).
     /// Empty when the producer does not record it.
     public var pieceNanos: [UInt64]
+    /// The learning rate the micro-step's optimizer update used; nil when it applied no update
+    /// (`optimizerUpdated` is false).
+    public var learningRate: Float?
 
     public init(
         loss: Float, tokens: Int, optimizerUpdated: Bool, durationNanos: UInt64,
         startNanos: UInt64 = 0, endNanos: UInt64 = 0,
         pieces: Int = 1, longestPieceNanos: UInt64 = 0, computeNanos: UInt64 = 0,
-        longestPieceKind: String = "", pieceNanos: [UInt64] = []
+        longestPieceKind: String = "", pieceNanos: [UInt64] = [], learningRate: Float? = nil
     ) {
         self.loss = loss
         self.tokens = tokens
@@ -125,6 +133,7 @@ public struct MicroStepReport: Sendable, Equatable {
         self.computeNanos = computeNanos
         self.longestPieceKind = longestPieceKind
         self.pieceNanos = pieceNanos
+        self.learningRate = learningRate
     }
 }
 
