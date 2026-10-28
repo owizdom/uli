@@ -271,4 +271,7 @@ milestone; log entries are never edited.
   (fail), longest piece p99 0.67 s (fail), 0.8 update per minute (fail).
   Longest piece by kind over 77 micro-steps: backward 67, head 5, embed 3,
   forward 1, update 1. Paired added wait p99 9.52 s. Report to follow.
+- Approver decision, 2026-10-28: M1 does not start until M0 fully passes, A1
+  at the locked +15 points and all five A2 verdicts. The work order is the A1
+  result, then the A2 tail (backward pieces), then any A1 tuning still needed.
 

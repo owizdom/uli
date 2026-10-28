@@ -1,6 +1,6 @@
 # Design 0003: layer-granular stepping
 
-> Last updated: 2026-10-27
+> Last updated: 2026-10-28
 
 Status: Implemented (`4357476`), 2026-10-27. Work started on the approver's "keep building" after the proposal; no separate written approval. Real-model effect: [A3 and A2 report](../reports/2026-10-27-layered-a3-a2.md).
 
@@ -136,6 +136,35 @@ applies the final norm, then `lm_head`, or the tied embedding when there is no
     set when the scheduler starts; a caller can pass another value or none.
     The [cache-cap report](../reports/2026-10-28-a2-cache-cap.md) measured the
     effect.
+
+### 2026-10-28, from the A2 run after the head fix
+
+The [A2 report after the head fix](../reports/2026-10-28-a2-head-fix.md)
+found backward pieces longest in 67 of 77 micro-steps, median 0.23 s, maximum
+0.67 s. With a median that close to A2's 0.25 s bound, no tail fix alone can
+pass A2; each piece has to get smaller.
+
+13. Sublayer pieces. Every Qwen3.5 decoder layer is two residual blocks: the
+    mixer block, `h = x + mixer(input_layernorm(x))`, where the mixer is
+    gated-delta or full attention, and the MLP block,
+    `y = h + mlp(post_attention_layernorm(h))`. Patch 0002 gains
+    `layerwiseSublayer(_ index: Int, _ part: Int, _ hidden: MLXArray)`, with
+    part 0 the mixer block and part 1 the MLP block, and the two composed
+    equal `layerwiseLayer`. Forward and backward pieces run one sublayer each,
+    so a micro-step has 4L + 3 pieces (131 for 32 layers). The backward piece
+    for a sublayer recomputes only that sublayer, so the extra activation
+    memory is one hidden state per layer.
+    [INFERENCE: from the config, the MLP holds about 151 M weights per layer
+    (3 x 4096 x 12288) against about 70 to 100 M in the mixer projections, so
+    the MLP backward piece should take a little over half of today's piece.]
+14. Piece timing. `MicroStepReport` gains `pieceNanos`, the compute time of
+    every piece in order. `a2-serving` writes one `piece` event per piece in
+    candidate arms, with its index, kind, layer, part and duration. Where the
+    longest pieces fall (one layer kind, one sublayer, or anywhere) separates a
+    compute floor from spikes caused by memory or the system.
+15. Invariants stay as they are: loss and every gradient equal the whole-layer
+    reference within the tolerance already used for amendment 11, and A5 and
+    A6 still pass.
 
 ## Follow-on, not part of this design
 
