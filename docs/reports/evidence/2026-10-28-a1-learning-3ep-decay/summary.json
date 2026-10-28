@@ -1,0 +1,960 @@
+{
+  "invalidReasons" : [
+
+  ],
+  "results" : {
+    "adapter_accuracy" : 0.912,
+    "adapter_correct" : 456,
+    "adapter_file" : "2026-10-28-a1-learning-2ac7bfcb.adapter.safetensors",
+    "adapter_misses" : [
+      {
+        "answer" : "top_up_by_cash_or_cheque",
+        "label" : "automatic_top_up",
+        "row" : 28
+      },
+      {
+        "answer" : "transfer_timing",
+        "label" : "automatic_top_up",
+        "row" : 31
+      },
+      {
+        "answer" : "top_up_limits",
+        "label" : "automatic_top_up",
+        "row" : 33
+      },
+      {
+        "answer" : "pending_transfer",
+        "label" : "balance_not_updated_after_bank_transfer",
+        "row" : 37
+      },
+      {
+        "answer" : "balance_not_updated_after_cheque_or_cash_deposit",
+        "label" : "balance_not_updated_after_bank_transfer",
+        "row" : 39
+      },
+      {
+        "answer" : "pending_transfer",
+        "label" : "balance_not_updated_after_bank_transfer",
+        "row" : 41
+      },
+      {
+        "answer" : "failed_transfer",
+        "label" : "beneficiary_not_allowed",
+        "row" : 52
+      },
+      {
+        "answer" : "card_acceptance",
+        "label" : "card_payment_fee_charged",
+        "row" : 111
+      },
+      {
+        "answer" : "compromised_card",
+        "label" : "card_payment_not_recognised",
+        "row" : 115
+      },
+      {
+        "answer" : "card_payment_not_working",
+        "label" : "card_payment_not_recognised",
+        "row" : 117
+      },
+      {
+        "answer" : "atm_not_working",
+        "label" : "card_swallowed",
+        "row" : 131
+      },
+      {
+        "answer" : "compromised_card",
+        "label" : "cash_withdrawal_not_recognised",
+        "row" : 143
+      },
+      {
+        "answer" : "lost_or_stolen_card",
+        "label" : "compromised_card",
+        "row" : 155
+      },
+      {
+        "answer" : "branch_locations",
+        "label" : "country_support",
+        "row" : 172
+      },
+      {
+        "answer" : "card_about_to_expire",
+        "label" : "country_support",
+        "row" : 174
+      },
+      {
+        "answer" : "wrong_amount_of_cash_received",
+        "label" : "declined_cash_withdrawal",
+        "row" : 186
+      },
+      {
+        "answer" : "contactless_not_working",
+        "label" : "declined_transfer",
+        "row" : 190
+      },
+      {
+        "answer" : "failed_transfer",
+        "label" : "declined_transfer",
+        "row" : 191
+      },
+      {
+        "answer" : "failed_transfer",
+        "label" : "declined_transfer",
+        "row" : 195
+      },
+      {
+        "answer" : "top_up_limits",
+        "label" : "disposable_card_limits",
+        "row" : 205
+      },
+      {
+        "answer" : "exchange_rate",
+        "label" : "exchange_via_app",
+        "row" : 233
+      },
+      {
+        "answer" : "supported_cards_and_currencies",
+        "label" : "exchange_via_app",
+        "row" : 235
+      },
+      {
+        "answer" : "pending_transfer",
+        "label" : "extra_charge_on_statement",
+        "row" : 240
+      },
+      {
+        "answer" : "top_up_by_card_charge",
+        "label" : "failed_transfer",
+        "row" : 247
+      },
+      {
+        "answer" : "exchange_via_app",
+        "label" : "fiat_currency_support",
+        "row" : 256
+      },
+      {
+        "answer" : "exchange_via_app",
+        "label" : "fiat_currency_support",
+        "row" : 257
+      },
+      {
+        "answer" : "exchange_via_app",
+        "label" : "fiat_currency_support",
+        "row" : 258
+      },
+      {
+        "answer" : "card_delivery_estimate",
+        "label" : "getting_virtual_card",
+        "row" : 280
+      },
+      {
+        "answer" : "compromised_card",
+        "label" : "lost_or_stolen_card",
+        "row" : 286
+      },
+      {
+        "answer" : "declined_card_payment",
+        "label" : "pending_card_payment",
+        "row" : 309
+      },
+      {
+        "answer" : "pending_card",
+        "label" : "pending_card_payment",
+        "row" : 311
+      },
+      {
+        "answer" : "top_up_failed",
+        "label" : "pending_top_up",
+        "row" : 321
+      },
+      {
+        "answer" : "balance_not_updated_after_bank_transfer",
+        "label" : "pending_transfer",
+        "row" : 330
+      },
+      {
+        "answer" : "change_pin",
+        "label" : "pin_blocked",
+        "row" : 336
+      },
+      {
+        "answer" : "request_refund",
+        "label" : "Refund_not_showing_up",
+        "row" : 348
+      },
+      {
+        "answer" : "card_acceptance",
+        "label" : "supported_cards_and_currencies",
+        "row" : 362
+      },
+      {
+        "answer" : "top_up_by_bank_transfer_charge",
+        "label" : "top_up_by_card_charge",
+        "row" : 381
+      },
+      {
+        "answer" : "top_up_by_bank_transfer_charge",
+        "label" : "top_up_by_card_charge",
+        "row" : 383
+      },
+      {
+        "answer" : "topping_up_by_card",
+        "label" : "top_up_by_card_charge",
+        "row" : 385
+      },
+      {
+        "answer" : "top_up_failed",
+        "label" : "top_up_reverted",
+        "row" : 404
+      },
+      {
+        "answer" : "transfer_timing",
+        "label" : "transfer_not_received_by_recipient",
+        "row" : 434
+      },
+      {
+        "answer" : "beneficiary_not_allowed",
+        "label" : "transfer_not_received_by_recipient",
+        "row" : 439
+      },
+      {
+        "answer" : "why_verify_source_of_funds",
+        "label" : "verify_source_of_funds",
+        "row" : 459
+      },
+      {
+        "answer" : "supported_cards_and_currencies",
+        "label" : "visa_or_mastercard",
+        "row" : 476
+      }
+    ],
+    "base_accuracy" : 0.738,
+    "base_correct" : 369,
+    "base_misses" : [
+      {
+        "answer" : "card_arrival",
+        "label" : "activate_my_card",
+        "row" : 0
+      },
+      {
+        "answer" : "card_arrival",
+        "label" : "activate_my_card",
+        "row" : 4
+      },
+      {
+        "answer" : "top_up_by_card_charge",
+        "label" : "apple_pay_or_google_pay",
+        "row" : 15
+      },
+      {
+        "answer" : "transfer_timing",
+        "label" : "automatic_top_up",
+        "row" : 31
+      },
+      {
+        "answer" : "pending_transfer",
+        "label" : "balance_not_updated_after_bank_transfer",
+        "row" : 35
+      },
+      {
+        "answer" : "transfer_timing",
+        "label" : "balance_not_updated_after_bank_transfer",
+        "row" : 36
+      },
+      {
+        "answer" : "pending_transfer",
+        "label" : "balance_not_updated_after_bank_transfer",
+        "row" : 37
+      },
+      {
+        "answer" : "balance_not_updated_after_cheque_or_cash_deposit",
+        "label" : "balance_not_updated_after_bank_transfer",
+        "row" : 39
+      },
+      {
+        "answer" : "pending_transfer",
+        "label" : "balance_not_updated_after_bank_transfer",
+        "row" : 41
+      },
+      {
+        "answer" : "balance_not_updated_after_bank_transfer",
+        "label" : "balance_not_updated_after_cheque_or_cash_deposit",
+        "row" : 44
+      },
+      {
+        "answer" : "failed_transfer",
+        "label" : "beneficiary_not_allowed",
+        "row" : 49
+      },
+      {
+        "answer" : "failed_transfer",
+        "label" : "beneficiary_not_allowed",
+        "row" : 51
+      },
+      {
+        "answer" : "failed_transfer",
+        "label" : "beneficiary_not_allowed",
+        "row" : 52
+      },
+      {
+        "answer" : "failed_transfer",
+        "label" : "beneficiary_not_allowed",
+        "row" : 54
+      },
+      {
+        "answer" : "declined_transfer",
+        "label" : "beneficiary_not_allowed",
+        "row" : 55
+      },
+      {
+        "answer" : "card_arrival",
+        "label" : "card_about_to_expire",
+        "row" : 63
+      },
+      {
+        "answer" : "country_support",
+        "label" : "card_acceptance",
+        "row" : 70
+      },
+      {
+        "answer" : "country_support",
+        "label" : "card_acceptance",
+        "row" : 71
+      },
+      {
+        "answer" : "country_support",
+        "label" : "card_acceptance",
+        "row" : 72
+      },
+      {
+        "answer" : "country_support",
+        "label" : "card_acceptance",
+        "row" : 73
+      },
+      {
+        "answer" : "country_support",
+        "label" : "card_acceptance",
+        "row" : 74
+      },
+      {
+        "answer" : "country_support",
+        "label" : "card_acceptance",
+        "row" : 75
+      },
+      {
+        "answer" : "country_support",
+        "label" : "card_acceptance",
+        "row" : 76
+      },
+      {
+        "answer" : "card_delivery_estimate",
+        "label" : "card_arrival",
+        "row" : 77
+      },
+      {
+        "answer" : "card_delivery_estimate",
+        "label" : "card_arrival",
+        "row" : 79
+      },
+      {
+        "answer" : "card_delivery_estimate",
+        "label" : "card_arrival",
+        "row" : 81
+      },
+      {
+        "answer" : "card_delivery_estimate",
+        "label" : "card_arrival",
+        "row" : 83
+      },
+      {
+        "answer" : "card_arrival",
+        "label" : "card_delivery_estimate",
+        "row" : 85
+      },
+      {
+        "answer" : "lost_or_stolen_card",
+        "label" : "card_linking",
+        "row" : 92
+      },
+      {
+        "answer" : "lost_or_stolen_card",
+        "label" : "card_linking",
+        "row" : 95
+      },
+      {
+        "answer" : "extra_charge_on_statement",
+        "label" : "card_payment_fee_charged",
+        "row" : 105
+      },
+      {
+        "answer" : "extra_charge_on_statement",
+        "label" : "card_payment_fee_charged",
+        "row" : 107
+      },
+      {
+        "answer" : "request_refund",
+        "label" : "card_payment_not_recognised",
+        "row" : 112
+      },
+      {
+        "answer" : "request_refund",
+        "label" : "card_payment_not_recognised",
+        "row" : 113
+      },
+      {
+        "answer" : "compromised_card",
+        "label" : "card_payment_not_recognised",
+        "row" : 114
+      },
+      {
+        "answer" : "compromised_card",
+        "label" : "card_payment_not_recognised",
+        "row" : 115
+      },
+      {
+        "answer" : "compromised_card",
+        "label" : "card_payment_not_recognised",
+        "row" : 116
+      },
+      {
+        "answer" : "compromised_card",
+        "label" : "card_payment_not_recognised",
+        "row" : 118
+      },
+      {
+        "answer" : "exchange_charge",
+        "label" : "card_payment_wrong_exchange_rate",
+        "row" : 119
+      },
+      {
+        "answer" : "wrong_amount_of_cash_received",
+        "label" : "cash_withdrawal_not_recognised",
+        "row" : 140
+      },
+      {
+        "answer" : "cash_withdrawal_charge",
+        "label" : "cash_withdrawal_not_recognised",
+        "row" : 141
+      },
+      {
+        "answer" : "cash_withdrawal_charge",
+        "label" : "cash_withdrawal_not_recognised",
+        "row" : 142
+      },
+      {
+        "answer" : "cancel_transfer",
+        "label" : "cash_withdrawal_not_recognised",
+        "row" : 143
+      },
+      {
+        "answer" : "lost_or_stolen_card",
+        "label" : "cash_withdrawal_not_recognised",
+        "row" : 145
+      },
+      {
+        "answer" : "atm_support",
+        "label" : "change_pin",
+        "row" : 147
+      },
+      {
+        "answer" : "card_not_working",
+        "label" : "declined_card_payment",
+        "row" : 179
+      },
+      {
+        "answer" : "cash_withdrawal_not_recognised",
+        "label" : "declined_cash_withdrawal",
+        "row" : 185
+      },
+      {
+        "answer" : "cash_withdrawal_not_recognised",
+        "label" : "declined_cash_withdrawal",
+        "row" : 186
+      },
+      {
+        "answer" : "declined_card_payment",
+        "label" : "declined_transfer",
+        "row" : 189
+      },
+      {
+        "answer" : "contact_support",
+        "label" : "declined_transfer",
+        "row" : 190
+      },
+      {
+        "answer" : "failed_transfer",
+        "label" : "declined_transfer",
+        "row" : 191
+      },
+      {
+        "answer" : "failed_transfer",
+        "label" : "declined_transfer",
+        "row" : 195
+      },
+      {
+        "answer" : "extra_charge_on_statement",
+        "label" : "direct_debit_payment_not_recognised",
+        "row" : 199
+      },
+      {
+        "answer" : "extra_charge_on_statement",
+        "label" : "direct_debit_payment_not_recognised",
+        "row" : 202
+      },
+      {
+        "answer" : "fiat_currency_support",
+        "label" : "exchange_via_app",
+        "row" : 231
+      },
+      {
+        "answer" : "exchange_rate",
+        "label" : "exchange_via_app",
+        "row" : 234
+      },
+      {
+        "answer" : "fiat_currency_support",
+        "label" : "exchange_via_app",
+        "row" : 235
+      },
+      {
+        "answer" : "exchange_rate",
+        "label" : "exchange_via_app",
+        "row" : 236
+      },
+      {
+        "answer" : "exchange_rate",
+        "label" : "exchange_via_app",
+        "row" : 237
+      },
+      {
+        "answer" : "receiving_money",
+        "label" : "extra_charge_on_statement",
+        "row" : 240
+      },
+      {
+        "answer" : "transfer_timing",
+        "label" : "failed_transfer",
+        "row" : 247
+      },
+      {
+        "answer" : "exchange_rate",
+        "label" : "fiat_currency_support",
+        "row" : 254
+      },
+      {
+        "answer" : "exchange_rate",
+        "label" : "fiat_currency_support",
+        "row" : 256
+      },
+      {
+        "answer" : "exchange_rate",
+        "label" : "fiat_currency_support",
+        "row" : 257
+      },
+      {
+        "answer" : "country_support",
+        "label" : "fiat_currency_support",
+        "row" : 258
+      },
+      {
+        "answer" : "change_pin",
+        "label" : "get_physical_card",
+        "row" : 266
+      },
+      {
+        "answer" : "change_pin",
+        "label" : "get_physical_card",
+        "row" : 267
+      },
+      {
+        "answer" : "passcode_forgotten",
+        "label" : "get_physical_card",
+        "row" : 268
+      },
+      {
+        "answer" : "change_pin",
+        "label" : "get_physical_card",
+        "row" : 269
+      },
+      {
+        "answer" : "passcode_forgotten",
+        "label" : "get_physical_card",
+        "row" : 270
+      },
+      {
+        "answer" : "card_arrival",
+        "label" : "get_physical_card",
+        "row" : 271
+      },
+      {
+        "answer" : "get_physical_card",
+        "label" : "getting_spare_card",
+        "row" : 276
+      },
+      {
+        "answer" : "get_virtual_card",
+        "label" : "getting_virtual_card",
+        "row" : 278
+      },
+      {
+        "answer" : "get_virtual_card",
+        "label" : "getting_virtual_card",
+        "row" : 279
+      },
+      {
+        "answer" : "get_virtual_card",
+        "label" : "getting_virtual_card",
+        "row" : 280
+      },
+      {
+        "answer" : "get_virtual_card",
+        "label" : "getting_virtual_card",
+        "row" : 283
+      },
+      {
+        "answer" : "lost_or_stolen_card",
+        "label" : "lost_or_stolen_phone",
+        "row" : 293
+      },
+      {
+        "answer" : "get_physical_card",
+        "label" : "order_physical_card",
+        "row" : 297
+      },
+      {
+        "answer" : "card_delivery_estimate",
+        "label" : "order_physical_card",
+        "row" : 298
+      },
+      {
+        "answer" : "get_physical_card",
+        "label" : "order_physical_card",
+        "row" : 299
+      },
+      {
+        "answer" : "get_physical_card",
+        "label" : "order_physical_card",
+        "row" : 300
+      },
+      {
+        "answer" : "get_physical_card",
+        "label" : "order_physical_card",
+        "row" : 301
+      },
+      {
+        "answer" : "failed_transfer",
+        "label" : "pending_card_payment",
+        "row" : 309
+      },
+      {
+        "answer" : "top_up_failed",
+        "label" : "pending_top_up",
+        "row" : 320
+      },
+      {
+        "answer" : "top_up_failed",
+        "label" : "pending_top_up",
+        "row" : 321
+      },
+      {
+        "answer" : "transfer_timing",
+        "label" : "pending_transfer",
+        "row" : 328
+      },
+      {
+        "answer" : "transfer_timing",
+        "label" : "pending_transfer",
+        "row" : 329
+      },
+      {
+        "answer" : "transfer_timing",
+        "label" : "pending_transfer",
+        "row" : 330
+      },
+      {
+        "answer" : "change_pin",
+        "label" : "pin_blocked",
+        "row" : 334
+      },
+      {
+        "answer" : "change_pin",
+        "label" : "pin_blocked",
+        "row" : 335
+      },
+      {
+        "answer" : "change_pin",
+        "label" : "pin_blocked",
+        "row" : 336
+      },
+      {
+        "answer" : "fiat_currency_support",
+        "label" : "receiving_money",
+        "row" : 338
+      },
+      {
+        "answer" : "fiat_currency_support",
+        "label" : "receiving_money",
+        "row" : 340
+      },
+      {
+        "answer" : "transfer_into_account",
+        "label" : "receiving_money",
+        "row" : 342
+      },
+      {
+        "answer" : "fiat_currency_support",
+        "label" : "receiving_money",
+        "row" : 343
+      },
+      {
+        "answer" : "request_refund",
+        "label" : "Refund_not_showing_up",
+        "row" : 348
+      },
+      {
+        "answer" : "refund_not_showing_up",
+        "label" : "request_refund",
+        "row" : 351
+      },
+      {
+        "answer" : "card_payment_fee_charged",
+        "label" : "request_refund",
+        "row" : 353
+      },
+      {
+        "answer" : "top_up_reverted",
+        "label" : "reverted_card_payment?",
+        "row" : 356
+      },
+      {
+        "answer" : "fiat_currency_support",
+        "label" : "supported_cards_and_currencies",
+        "row" : 364
+      },
+      {
+        "answer" : "country_support",
+        "label" : "supported_cards_and_currencies",
+        "row" : 365
+      },
+      {
+        "answer" : "fiat_currency_support",
+        "label" : "supported_cards_and_currencies",
+        "row" : 366
+      },
+      {
+        "answer" : "fiat_currency_support",
+        "label" : "supported_cards_and_currencies",
+        "row" : 367
+      },
+      {
+        "answer" : "transfer_fee_charged",
+        "label" : "top_up_by_bank_transfer_charge",
+        "row" : 374
+      },
+      {
+        "answer" : "transfer_fee_charged",
+        "label" : "top_up_by_bank_transfer_charge",
+        "row" : 375
+      },
+      {
+        "answer" : "receiving_money",
+        "label" : "top_up_by_bank_transfer_charge",
+        "row" : 376
+      },
+      {
+        "answer" : "receiving_money",
+        "label" : "top_up_by_bank_transfer_charge",
+        "row" : 378
+      },
+      {
+        "answer" : "top_up_by_bank_transfer_charge",
+        "label" : "top_up_by_card_charge",
+        "row" : 381
+      },
+      {
+        "answer" : "balance_not_updated_after_cheque_or_cash_deposit",
+        "label" : "top_up_by_cash_or_cheque",
+        "row" : 387
+      },
+      {
+        "answer" : "top_up_failed",
+        "label" : "top_up_reverted",
+        "row" : 404
+      },
+      {
+        "answer" : "top_up_failed",
+        "label" : "top_up_reverted",
+        "row" : 407
+      },
+      {
+        "answer" : "top_up_by_card_charge",
+        "label" : "topping_up_by_card",
+        "row" : 410
+      },
+      {
+        "answer" : "top_up_by_card_charge",
+        "label" : "topping_up_by_card",
+        "row" : 411
+      },
+      {
+        "answer" : "pending_top_up",
+        "label" : "topping_up_by_card",
+        "row" : 412
+      },
+      {
+        "answer" : "top_up_by_card",
+        "label" : "topping_up_by_card",
+        "row" : 413
+      },
+      {
+        "answer" : "transfer_into_account",
+        "label" : "topping_up_by_card",
+        "row" : 414
+      },
+      {
+        "answer" : "top_up_by_card",
+        "label" : "topping_up_by_card",
+        "row" : 415
+      },
+      {
+        "answer" : "transfer_timing",
+        "label" : "transfer_into_account",
+        "row" : 430
+      },
+      {
+        "answer" : "transfer_timing",
+        "label" : "transfer_into_account",
+        "row" : 431
+      },
+      {
+        "answer" : "top_up_by_bank_transfer_charge",
+        "label" : "transfer_into_account",
+        "row" : 432
+      },
+      {
+        "answer" : "transfer_timing",
+        "label" : "transfer_not_received_by_recipient",
+        "row" : 434
+      },
+      {
+        "answer" : "pending_transfer",
+        "label" : "transfer_not_received_by_recipient",
+        "row" : 436
+      },
+      {
+        "answer" : "transfer_timing",
+        "label" : "transfer_not_received_by_recipient",
+        "row" : 438
+      },
+      {
+        "answer" : "verify_my_identity",
+        "label" : "unable_to_verify_identity",
+        "row" : 451
+      },
+      {
+        "answer" : "declined_card_payment",
+        "label" : "virtual_card_not_working",
+        "row" : 473
+      },
+      {
+        "answer" : "declined_card_payment",
+        "label" : "virtual_card_not_working",
+        "row" : 474
+      },
+      {
+        "answer" : "age_limit",
+        "label" : "why_verify_identity",
+        "row" : 485
+      },
+      {
+        "answer" : "verify_my_identity",
+        "label" : "why_verify_identity",
+        "row" : 487
+      },
+      {
+        "answer" : "cash_withdrawal_wrong_exchange_rate",
+        "label" : "wrong_exchange_rate_for_cash_withdrawal",
+        "row" : 494
+      },
+      {
+        "answer" : "cash_withdrawal_charge",
+        "label" : "wrong_exchange_rate_for_cash_withdrawal",
+        "row" : 495
+      },
+      {
+        "answer" : "exchange_rate",
+        "label" : "wrong_exchange_rate_for_cash_withdrawal",
+        "row" : 498
+      }
+    ],
+    "decay_epochs" : 1,
+    "delta_points" : 17.400000000000006,
+    "epochs" : 3,
+    "failed_requests" : 0,
+    "final_loss" : 0.0011248588562011719,
+    "heldout_rows" : 500,
+    "learning_rate" : 0.0001,
+    "micro_step_seconds" : {
+      "count" : 6000,
+      "max" : 7.036395959,
+      "p50" : 4.351412708,
+      "p90" : 4.715569583,
+      "p99" : 5.975657958
+    },
+    "micro_steps" : 6000,
+    "mlx_cache_limit_bytes" : 1073741824,
+    "optimizer_updates" : 1500,
+    "prompt_format" : {
+      "adapter_system" : "instruction only, no labels",
+      "base_system" : "instruction + all 77 labels as '- label' lines",
+      "chat_template" : "model chat_template.jinja, enable_thinking=false",
+      "grading" : "greedy; text up to first end-of-turn or newline, trimmed, exact case-sensitive match",
+      "instruction" : "You are an intent classifier for a banking assistant. Classify the customer's message into one intent. Reply with the intent name only, exactly as written, and nothing else.",
+      "max_new_tokens" : 13,
+      "training_completion" : "label + <|im_end|>"
+    },
+    "seed" : 0,
+    "system" : {
+      "cpu_busy_max" : 0.7603092783505154,
+      "cpu_busy_median" : 0.09113300492610837,
+      "free_max_bytes" : 2120613888,
+      "free_median_bytes" : 303349760,
+      "free_min_bytes" : 15597568,
+      "gpu_utilization_max" : 100,
+      "gpu_utilization_median" : 84,
+      "memory_pressure_max" : 2,
+      "swapouts_pages" : 15900
+    },
+    "train_rows" : 2000,
+    "training_wall_seconds" : 25672.947014875
+  },
+  "run" : "a1-learning",
+  "valid" : true,
+  "validity" : {
+    "maxGapSeconds" : 0,
+    "missingEvents" : [
+
+    ],
+    "reasons" : [
+
+    ],
+    "samplerGaps" : 0,
+    "valid" : true
+  },
+  "verdicts" : [
+    {
+      "comparison" : ">=",
+      "name" : "a1_delta_points",
+      "pass" : true,
+      "threshold" : 15,
+      "value" : 17.400000000000006
+    },
+    {
+      "comparison" : "<=",
+      "name" : "failed_requests",
+      "pass" : true,
+      "threshold" : 0,
+      "value" : 0
+    }
+  ]
+}

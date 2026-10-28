@@ -9,9 +9,9 @@ milestone; log entries are never edited.
 
 | Field | Value |
 |---|---|
-| Phase | M0: A3, A5, A6 met; A1 +12.4 against the locked +15 after tuning round 1; A2 longest piece p99 0.67 s; M1 waits for M0 |
+| Phase | M0: A1, A3, A5, A6 met (A1 +17.4 against the locked +15 after tuning round 2); A2 longest piece p99 0.83 s is the last open test; M1 waits for M0 |
 | Built | Bootstrap and patch 0001, node package with the M0 seam contract (stubs), Banking77 splits, 25 M0 tests, base model load, adapter layer and bank |
-| Next action | Compile and review F8 (system samples) and F9 (sublayer pieces); piece profile and A2; choose A1 tuning round 2 |
+| Next action | Approver chooses the next step for A2 (gated-delta mixer backward by time chunk, and a clean-memory A2 run) |
 | Blockers | None |
 | Pins | d-inference `bab16fe8a`; `mlx-swift-lm` `aee6ebb6` plus patches `0001`, `0002`; `mlx-swift` `eedca444` (resolved by the pin; d-inference uses `4926d3d9`) |
 
@@ -363,4 +363,13 @@ milestone; log entries are never edited.
   round 1 (`claude-opus-5-5`): no in-scope finding; it traced the rate as
   exactly 1e-4 through epoch 2 and 1e-4/2000 at the last update, with AdamW
   reading the live rate.
-
+- A1 tuning round 2 at `2ac7bfcb`, 3 epochs with the rate decayed over epoch
+  3, valid: [report](reports/2026-10-28-a1-three-epochs-decay.md). Adapter
+  91.2% (456 of 500) against base 73.8%, +17.4: A1 passes the locked +15.
+  44 misses, 5 off-label, all near-neighbour intents; the rate reached 5e-8 at
+  the last update; 16.4 tokens per second, 7.13 hours.
+- Correction to the entry choosing round 2: epochs 1 and 2 of round 2 use the
+  same data order as round 1 (every micro-step's token count matches) but do
+  not replicate it. Losses differ from micro-step 5, the first after an update,
+  because round 2 runs 131 sublayer pieces against round 1's 67. Round 1's
+  86.2% is therefore not this run's epoch-2 accuracy.
