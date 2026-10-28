@@ -1,6 +1,6 @@
 # Journal
 
-> Last updated: 2026-10-27
+> Last updated: 2026-10-28
 
 Snapshot first, then an append-only log. The snapshot is rewritten at every
 milestone; log entries are never edited.
@@ -260,3 +260,15 @@ milestone; log entries are never edited.
   load.
 - Training speed context for A1: it trains with no serving load, so its wall
   time is the idle-Mac rate; A2 gives the rate in the gaps under load.
+- Approver decision, 2026-10-28, while A1 tuning round 1 (2 epochs) was still
+  training at about 2,550 of 4,000 micro-steps with no accuracy yet computed:
+  A1's threshold is locked at base plus 15 points. It is no longer tentative and
+  does not change after this or any later result.
+- The Mac ran on battery for part of the A1 round 1 run (79% at 07:34 UTC); the
+  approver reconnected AC power. The run's samples record the power source.
+- A2 at `1b2e2cea`, valid (AC power and nominal thermal state throughout):
+  failed 0 (pass), TTFT p50 3.58 s (pass), TTFT p99 26.99 s against 19.74 s
+  (fail), longest piece p99 0.67 s (fail), 0.8 update per minute (fail).
+  Longest piece by kind over 77 micro-steps: backward 67, head 5, embed 3,
+  forward 1, update 1. Paired added wait p99 9.52 s. Report to follow.
+
