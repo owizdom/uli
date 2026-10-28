@@ -101,6 +101,12 @@ copy lands in `docs/reports/evidence/<date>-<run>/` and holds:
    `sysMemoryPressure`, the swap-outs during the arm, and the median and maximum
    of `sysCPUBusy` and `gpuUtilization`.
 
+8. `a1-learning`'s `summary.json` lists every wrong completion of both grading
+   passes under `base_misses` and `adapter_misses`, each with the held-out row
+   index, the expected label and the graded answer. The two-epoch A1 run could
+   not say which intents its adapter missed, which is what choosing a tuning
+   round needs.
+
 ## Related
 
 - [Spec 0001, section 7](../specs/0001-uli-v1.md)

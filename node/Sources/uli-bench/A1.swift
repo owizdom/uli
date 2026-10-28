@@ -9,7 +9,13 @@ private struct Graded {
     var correct = 0
     var total = 0
     var failed = 0
+    /// Held-out row index, expected label and graded answer of every wrong completion.
+    var misses: [(row: Int, label: String, answer: String)] = []
     var accuracy: Double { total == 0 ? 0 : Double(correct) / Double(total) }
+}
+
+private func missesJSON(_ g: Graded) -> JSONNode {
+    .array(g.misses.map { .object(["row": .int($0.row), "label": .string($0.label), "answer": .string($0.answer)]) })
 }
 
 private func gradePass(
@@ -30,7 +36,8 @@ private func gradePass(
         do {
             let c = try await h.value()
             recordCompletion(ctx.log, id: id, adapter: adapter, tokens: c.tokens.count, c)
-            if prompts.answer(c.tokens) == rows[i].label { g.correct += 1 }
+            let answer = prompts.answer(c.tokens)
+            if answer == rows[i].label { g.correct += 1 } else { g.misses.append((i, rows[i].label, answer)) }
         } catch {
             recordFailure(ctx.log, id: id, adapter: adapter, error: error)
             g.failed += 1
@@ -110,8 +117,10 @@ func runA1(ctx: RunContext) async throws -> Int32 {
         "micro_step_seconds": .stats(Stats(values: reports.map { Double($0.durationNanos) / 1e9 })),
         "prompt_format": prompts.formatSummary(),
         "system": SystemSummary.of(ctx.sampler.currentSamples()).json,
+        "base_misses": missesJSON(baseGrade),
+        "adapter_misses": missesJSON(adapterGrade),
     ]
-    // Spec 0001 section 7, A1 (tentative): adapter accuracy at least base accuracy plus 15 points.
+    // Spec 0001 section 7, A1 (locked 2026-10-28): adapter accuracy at least base accuracy plus 15 points.
     let verdicts = [
         Verdict.atLeast("a1_delta_points", value: delta, threshold: 15),
         Verdict.atMost("failed_requests", value: Double(baseGrade.failed + adapterGrade.failed), threshold: 0),
