@@ -130,8 +130,18 @@ func runA2(ctx: RunContext) async throws -> Int32 {
     let failed = arms.reduce(0) { $0 + $1.failed }
     let minUpdates = cand.map(\.updatesPerMinute).min()
 
+    // Sample times are seconds since the sampler started; arm bounds are uptime nanoseconds.
+    let allSamples = ctx.sampler.currentSamples()
+    let samplerStart = ctx.sampler.startUptimeNanos
+    func armSystem(_ a: ArmResult) -> JSONNode {
+        let lo = Double(Int64(a.startNanos) - Int64(samplerStart)) / 1e9
+        let hi = Double(Int64(a.endNanos) - Int64(samplerStart)) / 1e9
+        return SystemSummary.of(allSamples.filter { $0.tSeconds >= lo && $0.tSeconds <= hi }).json
+    }
+
     func armJSON(_ a: ArmResult) -> JSONNode {
         .object([
+            "system": armSystem(a),
             "arm": .int(a.index), "candidate": .bool(a.candidate), "requests": .int(a.requests),
             "failed_requests": .int(a.failed),
             "ttft_seconds": .stats(Stats(values: a.ttft)),

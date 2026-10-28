@@ -109,6 +109,7 @@ func runA1(ctx: RunContext) async throws -> Int32 {
         "final_loss": .opt(reports.last.map { Double($0.loss) }),
         "micro_step_seconds": .stats(Stats(values: reports.map { Double($0.durationNanos) / 1e9 })),
         "prompt_format": prompts.formatSummary(),
+        "system": SystemSummary.of(ctx.sampler.currentSamples()).json,
     ]
     // Spec 0001 section 7, A1 (tentative): adapter accuracy at least base accuracy plus 15 points.
     let verdicts = [
