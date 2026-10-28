@@ -12,10 +12,27 @@ public struct Sample: Codable, Equatable, Sendable {
     public var residentBytes: Int
     public var thermalState: String
     public var powerSource: String
+    // System-wide readings (amendments 4 to 7, 2026-10-28). Absent in older bundles and omitted
+    // from the JSON line when nil. Swap and page counts are bytes or cumulative pages as named.
+    public var sysFreeBytes: Int?
+    public var sysCompressedBytes: Int?
+    public var sysWiredBytes: Int?
+    public var sysSwapins: Int?
+    public var sysSwapouts: Int?
+    public var sysSwapUsedBytes: Int?
+    /// 1 normal, 2 warning, 4 critical.
+    public var sysMemoryPressure: Int?
+    /// Busy share of CPU ticks since the previous sample, 0 to 1.
+    public var sysCPUBusy: Double?
+    /// GPU device utilization, percent.
+    public var gpuUtilization: Double?
 
     public init(
         tSeconds: Double, mlxActive: Int, mlxPeak: Int, mlxCache: Int, residentBytes: Int,
-        thermalState: String, powerSource: String
+        thermalState: String, powerSource: String,
+        sysFreeBytes: Int? = nil, sysCompressedBytes: Int? = nil, sysWiredBytes: Int? = nil,
+        sysSwapins: Int? = nil, sysSwapouts: Int? = nil, sysSwapUsedBytes: Int? = nil,
+        sysMemoryPressure: Int? = nil, sysCPUBusy: Double? = nil, gpuUtilization: Double? = nil
     ) {
         self.tSeconds = tSeconds
         self.mlxActive = mlxActive
@@ -24,6 +41,15 @@ public struct Sample: Codable, Equatable, Sendable {
         self.residentBytes = residentBytes
         self.thermalState = thermalState
         self.powerSource = powerSource
+        self.sysFreeBytes = sysFreeBytes
+        self.sysCompressedBytes = sysCompressedBytes
+        self.sysWiredBytes = sysWiredBytes
+        self.sysSwapins = sysSwapins
+        self.sysSwapouts = sysSwapouts
+        self.sysSwapUsedBytes = sysSwapUsedBytes
+        self.sysMemoryPressure = sysMemoryPressure
+        self.sysCPUBusy = sysCPUBusy
+        self.gpuUtilization = gpuUtilization
     }
 }
 
@@ -71,12 +97,32 @@ public final class Sampler: @unchecked Sendable {
     public static func memorySource() -> @Sendable () -> Sample {
         // `pmset` costs a process spawn, so the power source is re-read every 10 s only.
         let cache = PowerCache()
+        let cpu = CPUCache()
         return {
-            Sample(
+            let vm = SystemProbe.vmSnapshot()
+            return Sample(
                 tSeconds: 0, mlxActive: Memory.activeMemory, mlxPeak: Memory.peakMemory,
                 mlxCache: Memory.cacheMemory, residentBytes: residentBytes(),
                 thermalState: MachineProbe.thermalString(ProcessInfo.processInfo.thermalState),
-                powerSource: cache.value())
+                powerSource: cache.value(),
+                sysFreeBytes: vm?.freeBytes, sysCompressedBytes: vm?.compressedBytes,
+                sysWiredBytes: vm?.wiredBytes, sysSwapins: vm?.swapins, sysSwapouts: vm?.swapouts,
+                sysSwapUsedBytes: SystemProbe.swapUsedBytes(),
+                sysMemoryPressure: SystemProbe.memoryPressure(),
+                sysCPUBusy: cpu.busySinceLast(), gpuUtilization: SystemProbe.gpuUtilization())
+        }
+    }
+
+    /// Keeps the previous tick reading so the busy share is the delta since the last sample.
+    private final class CPUCache: @unchecked Sendable {
+        private let lock = NSLock()
+        private var previous: CPUTicks?
+        func busySinceLast() -> Double? {
+            lock.lock()
+            defer { lock.unlock() }
+            guard let now = SystemProbe.cpuTicks() else { return nil }
+            defer { previous = now }
+            return previous.flatMap { SystemProbe.cpuBusy(from: $0, to: now) }
         }
     }
 
@@ -106,6 +152,12 @@ public final class Sampler: @unchecked Sendable {
         }
         return kr == KERN_SUCCESS ? Int(info.resident_size) : 0
     }
+
+    /// Uptime nanoseconds at `start()`, to map event times onto sample times.
+    public var startUptimeNanos: UInt64 { lock.withLock { startNanos } }
+
+    /// Samples taken so far, without stopping.
+    public func currentSamples() -> [Sample] { lock.withLock { samples } }
 
     private func now() -> Double {
         Double(DispatchTime.now().uptimeNanoseconds - startNanos) / 1e9
