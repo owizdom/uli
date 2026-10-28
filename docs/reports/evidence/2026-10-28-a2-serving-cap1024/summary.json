@@ -1,0 +1,256 @@
+{
+  "invalidReasons" : [
+
+  ],
+  "results" : {
+    "added_wait_definition" : "per request index, candidate-arm TTFT minus the TTFT of the same index in the paired baseline arm, which replays the same arrival schedule and prompts",
+    "added_wait_seconds" : {
+      "count" : 226,
+      "max" : 3.0408860000000004,
+      "p50" : -0.001657041999999942,
+      "p90" : 0.3784949580000001,
+      "p99" : 1.0486293750000002
+    },
+    "arm_pairing" : "arms 0,1 share one arrival schedule and prompts; arms 2,3 share another",
+    "arms" : [
+      {
+        "arm" : 0,
+        "candidate" : false,
+        "failed_requests" : 0,
+        "longest_piece_seconds" : {
+          "count" : 0,
+          "max" : null,
+          "p50" : null,
+          "p90" : null,
+          "p99" : null
+        },
+        "micro_step_compute_seconds" : {
+          "count" : 0,
+          "max" : null,
+          "p50" : null,
+          "p90" : null,
+          "p99" : null
+        },
+        "micro_step_span_seconds" : {
+          "count" : 0,
+          "max" : null,
+          "p50" : null,
+          "p90" : null,
+          "p99" : null
+        },
+        "optimizer_updates" : 0,
+        "optimizer_updates_per_minute" : 0,
+        "requests" : 116,
+        "ttft_seconds" : {
+          "count" : 116,
+          "max" : 23.580390084,
+          "p50" : 4.607393333,
+          "p90" : 12.268175,
+          "p99" : 20.425279
+        }
+      },
+      {
+        "arm" : 1,
+        "candidate" : true,
+        "failed_requests" : 0,
+        "longest_piece_seconds" : {
+          "count" : 41,
+          "max" : 0.659089542,
+          "p50" : 0.201550625,
+          "p90" : 0.372512167,
+          "p99" : 0.659089542
+        },
+        "micro_step_compute_seconds" : {
+          "count" : 41,
+          "max" : 6.21145079,
+          "p50" : 4.447163163,
+          "p90" : 5.761093544,
+          "p99" : 6.21145079
+        },
+        "micro_step_span_seconds" : {
+          "count" : 41,
+          "max" : 105.1583095,
+          "p50" : 8.090903209,
+          "p90" : 32.320013875,
+          "p99" : 105.1583095
+        },
+        "optimizer_updates" : 10,
+        "optimizer_updates_per_minute" : 1,
+        "requests" : 116,
+        "ttft_seconds" : {
+          "count" : 116,
+          "max" : 23.497782791,
+          "p50" : 4.326812917,
+          "p90" : 12.424704958,
+          "p99" : 20.339806
+        }
+      },
+      {
+        "arm" : 2,
+        "candidate" : false,
+        "failed_requests" : 0,
+        "longest_piece_seconds" : {
+          "count" : 0,
+          "max" : null,
+          "p50" : null,
+          "p90" : null,
+          "p99" : null
+        },
+        "micro_step_compute_seconds" : {
+          "count" : 0,
+          "max" : null,
+          "p50" : null,
+          "p90" : null,
+          "p99" : null
+        },
+        "micro_step_span_seconds" : {
+          "count" : 0,
+          "max" : null,
+          "p50" : null,
+          "p90" : null,
+          "p99" : null
+        },
+        "optimizer_updates" : 0,
+        "optimizer_updates_per_minute" : 0,
+        "requests" : 110,
+        "ttft_seconds" : {
+          "count" : 110,
+          "max" : 17.118173833,
+          "p50" : 2.690666708,
+          "p90" : 9.416241209,
+          "p99" : 16.52635475
+        }
+      },
+      {
+        "arm" : 3,
+        "candidate" : true,
+        "failed_requests" : 0,
+        "longest_piece_seconds" : {
+          "count" : 41,
+          "max" : 0.64086675,
+          "p50" : 0.228132042,
+          "p90" : 0.519275334,
+          "p99" : 0.64086675
+        },
+        "micro_step_compute_seconds" : {
+          "count" : 41,
+          "max" : 7.1027055,
+          "p50" : 4.62359579,
+          "p90" : 6.317738378,
+          "p99" : 7.1027055
+        },
+        "micro_step_span_seconds" : {
+          "count" : 41,
+          "max" : 51.633755958,
+          "p50" : 9.530700583,
+          "p90" : 34.36053475,
+          "p99" : 51.633755958
+        },
+        "optimizer_updates" : 10,
+        "optimizer_updates_per_minute" : 1,
+        "requests" : 110,
+        "ttft_seconds" : {
+          "count" : 110,
+          "max" : 17.365740083,
+          "p50" : 2.622017458,
+          "p90" : 8.791243416,
+          "p99" : 16.851746042
+        }
+      }
+    ],
+    "baseline_ttft_seconds" : {
+      "count" : 226,
+      "max" : 23.580390084,
+      "p50" : 3.19013575,
+      "p90" : 11.4600675,
+      "p99" : 19.095692709
+    },
+    "candidate_longest_piece_seconds" : {
+      "count" : 82,
+      "max" : 0.659089542,
+      "p50" : 0.206893417,
+      "p90" : 0.402609792,
+      "p99" : 0.659089542
+    },
+    "candidate_micro_step_compute_seconds" : {
+      "count" : 82,
+      "max" : 7.1027055,
+      "p50" : 4.504103417,
+      "p90" : 5.92524717,
+      "p99" : 7.1027055
+    },
+    "candidate_ttft_seconds" : {
+      "count" : 226,
+      "max" : 23.497782791,
+      "p50" : 3.436287042,
+      "p90" : 11.524432667,
+      "p99" : 18.984780917
+    },
+    "failed_requests" : 0,
+    "longest_piece_kind_codes" : "longest_piece_kind in micro_step_end events is an index: 0 embed, 1 forward, 2 head, 3 backward, 4 update, -1 unnamed",
+    "longest_piece_kind_counts" : {
+      "backward" : 30,
+      "embed" : 2,
+      "forward" : 1,
+      "head" : 49,
+      "update" : 0
+    },
+    "minutes_per_arm" : 10,
+    "mlx_cache_limit_bytes" : 1073741824,
+    "output_tokens" : 64,
+    "prompt_tokens" : 200,
+    "rate_per_second" : 0.2,
+    "seed" : 0,
+    "smoke" : false
+  },
+  "run" : "a2-serving",
+  "valid" : true,
+  "validity" : {
+    "maxGapSeconds" : 0,
+    "missingEvents" : [
+
+    ],
+    "reasons" : [
+
+    ],
+    "samplerGaps" : 0,
+    "valid" : true
+  },
+  "verdicts" : [
+    {
+      "comparison" : "<=",
+      "name" : "failed_requests",
+      "pass" : true,
+      "threshold" : 0,
+      "value" : 0
+    },
+    {
+      "comparison" : "<=",
+      "name" : "ttft_p50_seconds",
+      "pass" : true,
+      "threshold" : 3.5091493250000005,
+      "value" : 3.436287042
+    },
+    {
+      "comparison" : "<=",
+      "name" : "ttft_p99_seconds",
+      "pass" : true,
+      "threshold" : 19.854782251000003,
+      "value" : 18.984780917
+    },
+    {
+      "comparison" : "<=",
+      "name" : "longest_piece_p99_seconds",
+      "pass" : false,
+      "threshold" : 0.25,
+      "value" : 0.659089542
+    },
+    {
+      "comparison" : ">=",
+      "name" : "optimizer_updates_per_minute_min_arm",
+      "pass" : true,
+      "threshold" : 1,
+      "value" : 1
+    }
+  ]
+}

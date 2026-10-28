@@ -1,0 +1,24 @@
+{
+  "files" : [
+    {
+      "file" : "events.jsonl.gz",
+      "sha256" : "b6f7664a5c9abfa6aa257b99c58957ab45e1cf57c1d8d29dc999bf60c15b4f4e",
+      "size" : 20191
+    },
+    {
+      "file" : "metadata.json",
+      "sha256" : "84021819193f497246fc96011c41adea8646b0db0d073626fd0129f38ff40677",
+      "size" : 2086
+    },
+    {
+      "file" : "samples.jsonl.gz",
+      "sha256" : "619ae6c36beaec06b1bcd940bf0861983539f677162d990c36429e512ff4991f",
+      "size" : 86952
+    },
+    {
+      "file" : "summary.json",
+      "sha256" : "a4be6eff35434a07f0024f9e46ff32747aab4129798eb239f12eb4fec0e1908e",
+      "size" : 6454
+    }
+  ]
+}

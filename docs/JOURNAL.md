@@ -9,9 +9,9 @@ milestone; log entries are never edited.
 
 | Field | Value |
 |---|---|
-| Phase | M0 measurement: A3 passes; A2 and A1 miss their lines; A2 re-runs running |
+| Phase | M0 assessed: A3, A5, A6 met; A1, A2 not met; no kill criterion met |
 | Built | Bootstrap and patch 0001, node package with the M0 seam contract (stubs), Banking77 splits, 25 M0 tests, base model load, adapter layer and bank |
-| Next action | A2 runs without and with `--cache-limit-mb 1024` running; then the M0 go or no-go report with A1 tuning options |
+| Next action | Approver decides on the [M0 go or no-go report](reports/2026-10-28-m0-go-no-go.md): head on completion positions plus a default cache cap, then an A1 tuning round |
 | Blockers | None |
 | Pins | d-inference `bab16fe8a`; `mlx-swift-lm` `aee6ebb6` plus patches `0001`, `0002`; `mlx-swift` `eedca444` (resolved by the pin; d-inference uses `4926d3d9`) |
 
@@ -239,3 +239,8 @@ milestone; log entries are never edited.
 - The chained cache-cap run did not run: zsh passed `--cache-limit-mb 1024` as
   one word from an unquoted variable and `uli-bench` exited 64. Restarted with
   the arguments written out.
+- A2 at `335e9dcf` with `--cache-limit-mb 1024`, valid: cache 0.28 to 1.12 GB;
+  longest piece p50 0.21 s, p99 0.66 s (fail); 1.0 update per minute (pass);
+  head longest in 49 of 82 micro-steps (median 0.20 s). [Report](reports/2026-10-28-a2-cache-cap.md).
+- [M0 go or no-go](reports/2026-10-28-m0-go-no-go.md) written: continue, with
+  named levers for A2's tail and A1's gain; no kill criterion met.
