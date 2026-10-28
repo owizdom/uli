@@ -1,6 +1,6 @@
 # Tasks
 
-> Last updated: 2026-10-27
+> Last updated: 2026-10-28
 
 Tracks for the current wave, each with the files it alone may write.
 [Spec 0001](specs/0001-uli-v1.md) was approved on 2026-10-27. Wave 0 (scouts) is done;
@@ -67,3 +67,6 @@ Constraint during any measurement run: no builds or test runs on the machine.
 |---|---|---|
 | 7a, F7 | Head on completion positions, default cache cap, tests first | `node/Sources/ULINode/Trainer.swift`, `Scheduler.swift`, `node/Sources/uli-bench/**`, tests, trainer and scheduler pages |
 | 7b | A2 run, then A1 tuning round 1 (2 epochs) overnight | Evidence bundles and reports |
+| 7c, F8 | System-wide sample fields and per-arm system summary (design 0002 amendments 4 to 7), tests first | `node/Sources/ULIMeasure/Sampler.swift`, new `node/Sources/ULIMeasure/System.swift`, `node/Sources/uli-bench/A1.swift`, `A2.swift`, `node/Tests/ULIMeasureTests/**`, `docs/developer/measure.md` |
+| 7d | A2 and A1 reports from the overnight runs, updated go or no-go | `docs/reports/`, README, journal |
+

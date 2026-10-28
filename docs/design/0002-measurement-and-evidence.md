@@ -1,6 +1,6 @@
 # Design 0002: measurement runs and evidence bundles
 
-> Last updated: 2026-10-27
+> Last updated: 2026-10-28
 
 Status: In progress, 2026-10-27. Approved by Wisdom Okechukwu.
 
@@ -35,7 +35,7 @@ copy lands in `docs/reports/evidence/<date>-<run>/` and holds:
 |---|---|
 | `metadata.json` | Run name and arguments; start and end time; exit code; git commit and whether the tree was dirty; sha256 of each applied patch; vendor pins; model directory, artifact revision and weight hash from the model index; chip, GPU core count, RAM, macOS version; power source and low-power mode at start and end; thermal state at start and end |
 | `events.jsonl.gz` | One line per event: request submitted, first token, finished (with token counts and adapter); micro-step start and end (with loss, tokens, optimizer update) |
-| `samples.jsonl.gz` | A sampler line every 500 ms: MLX active, peak and cache memory, process resident memory, thermal state, power source |
+| `samples.jsonl.gz` | A sampler line every 500 ms: MLX active, peak and cache memory, process resident memory, thermal state, power source, and the system-wide fields of amendment 5 |
 | `summary.json` | Computed statistics (counts, p50, p90, p99, max), accuracy where relevant, each threshold with its value and verdict, and the validity checks (sampler gaps, missing events) |
 | `manifest.json` | sha256 and size of every other file in the bundle |
 
@@ -71,6 +71,35 @@ copy lands in `docs/reports/evidence/<date>-<run>/` and holds:
    definition, which counted suspended time.
 3. Every `micro_step_end` event records `pieces`, `longest_piece_ns` and
    `compute_ns`.
+
+### 2026-10-28, system-wide samples
+
+4. Every sample also records the machine's state outside the uli process, so a
+   slowdown that MLX's own counters cannot see is visible in the bundle. The
+   A2 run at `1b2e2cea` motivated this: in its first candidate arm, decode ran
+   about 15% slower for five minutes while MLX active and cache memory matched
+   the other candidate arm, and nothing in the bundle could say why.
+5. The new sample fields, each read with a system call and no process spawn:
+
+   | Field | Source |
+   |---|---|
+   | `sysFreeBytes` | `host_statistics64(HOST_VM_INFO64)`, free pages times the page size |
+   | `sysCompressedBytes` | the same call, pages held by the compressor |
+   | `sysWiredBytes` | the same call, wired pages |
+   | `sysSwapins`, `sysSwapouts` | the same call, cumulative counters since boot |
+   | `sysSwapUsedBytes` | `sysctl vm.swapusage` |
+   | `sysMemoryPressure` | `sysctl kern.memorystatus_vm_pressure_level`: 1 normal, 2 warning, 4 critical |
+   | `sysCPUBusy` | `host_statistics(HOST_CPU_LOAD_INFO)`, the busy share of all CPU ticks since the previous sample, 0 to 1 |
+   | `gpuUtilization` | the `AGXAccelerator` registry entry's `PerformanceStatistics`, `Device Utilization %`, for the whole GPU and every process, 0 to 100 |
+
+6. Each new field is optional. A field the machine cannot report is absent
+   from the line and does not make the run invalid; bundles written before this
+   amendment still decode. These fields describe the machine; they gate
+   nothing.
+7. `summary.json` gains, per arm for `a2-serving` and for the whole run for
+   `a1-learning`, the minimum, median and maximum of `sysFreeBytes`, the maximum
+   `sysMemoryPressure`, the swap-outs during the arm, and the median and maximum
+   of `sysCPUBusy` and `gpuUtilization`.
 
 ## Related
 
