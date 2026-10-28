@@ -65,7 +65,8 @@ extension NodeSuite {
             #expect(kinds.filter { $0 == "head" }.count == 1)
             #expect(kinds[layers * sublayers + 1] == "head")
             // The 4L + 3 shape of Qwen3.5: 32 layers, 2 sublayers, 131 pieces.
-            #expect(2 * 32 * 2 + 3 == 131)
+            let qwenPieces: Int = 2 * 32 * 2 + 3
+            #expect(qwenPieces == 131)
         }
 
         @Test("amendment14_pieceNanosHasOneEntryPerPiece")
