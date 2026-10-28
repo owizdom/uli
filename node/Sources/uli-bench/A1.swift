@@ -64,9 +64,10 @@ func runA1(ctx: RunContext) async throws -> Int32 {
     let adapter = AdapterID("banking77")
     try bank.create(adapter, config: AdapterConfig(), seed: ctx.args.seed)
     let examples = try prompts.trainingExamples(data.train)
+    let trainingConfig = TrainingConfig(
+        seed: ctx.args.seed, epochs: ctx.args.epochs, decayEpochs: ctx.args.decayEpochs)
     let trainer = try Trainer(
-        base: base, bank: bank, adapter: adapter, examples: examples,
-        config: TrainingConfig(seed: ctx.args.seed, epochs: ctx.args.epochs))
+        base: base, bank: bank, adapter: adapter, examples: examples, config: trainingConfig)
     let trainStart = DispatchTime.now().uptimeNanoseconds
     scheduler.attach(trainer)
     var lastCount = 0
@@ -99,6 +100,21 @@ func runA1(ctx: RunContext) async throws -> Int32 {
     print("a1: adapter accuracy \(adapterGrade.accuracy) (\(adapterGrade.correct)/\(adapterGrade.total))")
     await scheduler.stop()
 
+    // The trained adapter goes next to the bundle, named after its directory, so the bundle's
+    // manifest is unchanged. The scheduler is stopped, so no loop owns the GPU while it is saved.
+    var adapterFile: JSONNode = .null
+    do {
+        let bundle = try ctx.bundleDirectory()
+        let file = bundle.lastPathComponent + ".adapter.safetensors"
+        try FileManager.default.createDirectory(at: ctx.args.out, withIntermediateDirectories: true)
+        let url = ctx.args.out.appendingPathComponent(file)
+        try bank.save(adapter, to: url)
+        adapterFile = .string(file)
+        print("a1: adapter saved to \(url.path)")
+    } catch {
+        FileHandle.standardError.write(Data("a1: could not save the adapter: \(error)\n".utf8))
+    }
+
     let delta = (adapterGrade.accuracy - baseGrade.accuracy) * 100
     let results: [String: JSONNode] = [
         "base_accuracy": .number(baseGrade.accuracy),
@@ -110,6 +126,10 @@ func runA1(ctx: RunContext) async throws -> Int32 {
         "failed_requests": .int(baseGrade.failed + adapterGrade.failed),
         "train_rows": .int(examples.count),
         "epochs": .int(ctx.args.epochs),
+        "decay_epochs": .int(ctx.args.decayEpochs),
+        // The base rate as written ("0.0001"), not the widened Float (9.999999747e-05).
+        "learning_rate": .number(Double("\(trainingConfig.learningRate)") ?? Double(trainingConfig.learningRate)),
+        "adapter_file": adapterFile,
         "training_wall_seconds": .number(Double(trainEnd - trainStart) / 1e9),
         "micro_steps": .int(trainer.microSteps),
         "optimizer_updates": .int(trainer.optimizerUpdates),

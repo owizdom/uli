@@ -25,6 +25,8 @@ struct BenchArgs {
     var rate: Double = 0.2
     /// A1: passes over the 2,000 training rows.
     var epochs: Int = 1
+    /// A1: epochs at the end of training over which the learning rate decays linearly; 0 is constant.
+    var decayEpochs: Int = 0
     /// MLX buffer cache limit in megabytes; overrides the scheduler's default. nil keeps the default.
     var cacheLimitMB: Int?
     var raw: [String]
@@ -32,7 +34,7 @@ struct BenchArgs {
     static let runs = ["a1-learning", "a2-serving", "a3-memory"]
     static let usage = """
         usage: uli-bench <a1-learning|a2-serving|a3-memory> --model DIR --data DIR --out DIR \
-        [--seed N] [--minutes M] [--epochs E] [--rate R] [--cache-limit-mb N]
+        [--seed N] [--minutes M] [--epochs E] [--decay-epochs D] [--rate R] [--cache-limit-mb N]
         """
 
     static func parse(_ argv: [String]) throws -> BenchArgs {
@@ -44,7 +46,10 @@ struct BenchArgs {
             flags[argv[i]] = argv[i + 1]
             i += 2
         }
-        let known: Set<String> = ["--model", "--data", "--out", "--seed", "--minutes", "--epochs", "--rate", "--cache-limit-mb"]
+        let known: Set<String> = [
+            "--model", "--data", "--out", "--seed", "--minutes", "--epochs", "--decay-epochs", "--rate",
+            "--cache-limit-mb",
+        ]
         guard Set(flags.keys).isSubset(of: known), let m = flags["--model"], let d = flags["--data"],
             let o = flags["--out"]
         else { throw BenchError(usage) }
@@ -54,6 +59,7 @@ struct BenchArgs {
         if let s = flags["--minutes"] { guard let v = Double(s), v > 0 else { throw BenchError(usage) }; a.minutes = v }
         if let s = flags["--rate"] { guard let v = Double(s), v > 0, v.isFinite else { throw BenchError(usage) }; a.rate = v }
         if let s = flags["--epochs"] { guard let v = Int(s), v > 0 else { throw BenchError(usage) }; a.epochs = v }
+        if let s = flags["--decay-epochs"] { guard let v = Int(s), v >= 0 else { throw BenchError(usage) }; a.decayEpochs = v }
         if let s = flags["--cache-limit-mb"] {
             guard let v = Int(s), v >= 0, v <= Int.max / 1_048_576 else { throw BenchError(usage) }
             a.cacheLimitMB = v
@@ -230,7 +236,10 @@ final class RunContext: @unchecked Sendable {
         return code
     }
 
-    private func bundleDirectory() throws -> URL {
+    /// The directory `finish` writes the bundle to. Nothing creates it before `finish`, so a
+    /// call before `finish` returns the same directory, and a file named after it in
+    /// `args.out` lands next to the bundle.
+    func bundleDirectory() throws -> URL {
         let f = DateFormatter()
         f.dateFormat = "yyyy-MM-dd"
         f.locale = Locale(identifier: "en_US_POSIX")
@@ -266,15 +275,16 @@ func recordMicroSteps(_ log: EventLog, _ reports: [MicroStepReport]) {
     for (i, r) in reports.enumerated() {
         let id = UInt64(i)
         log.append("micro_step_start", id: id, at: r.startNanos)
-        log.append(
-            "micro_step_end", id: id,
-            values: [
-                "loss": Double(r.loss), "tokens": Double(r.tokens),
-                "optimizer_updated": r.optimizerUpdated ? 1 : 0, "duration_ns": Double(r.durationNanos),
-                "compute_ns": Double(r.computeNanos), "pieces": Double(r.pieces),
-                "longest_piece_ns": Double(r.longestPieceNanos),
-                "longest_piece_kind": Double(pieceKindCode(r.longestPieceKind)),
-            ], at: r.endNanos)
+        var values: [String: Double] = [
+            "loss": Double(r.loss), "tokens": Double(r.tokens),
+            "optimizer_updated": r.optimizerUpdated ? 1 : 0, "duration_ns": Double(r.durationNanos),
+            "compute_ns": Double(r.computeNanos), "pieces": Double(r.pieces),
+            "longest_piece_ns": Double(r.longestPieceNanos),
+            "longest_piece_kind": Double(pieceKindCode(r.longestPieceKind)),
+        ]
+        // The rate the update used; absent from micro-steps that applied no update.
+        if let lr = r.learningRate { values["lr"] = Double(lr) }
+        log.append("micro_step_end", id: id, values: values, at: r.endNanos)
     }
 }
 

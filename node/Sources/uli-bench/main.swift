@@ -1,5 +1,5 @@
 // Measurement runs for spec 0001 tests A1, A2 and A3 on the real model.
-// Usage: uli-bench <a1-learning|a2-serving|a3-memory> --model DIR --data DIR --out DIR [--seed N] [--cache-limit-mb N]
+// Usage: uli-bench <a1-learning|a2-serving|a3-memory> --model DIR --data DIR --out DIR [--seed N] [--epochs E] [--decay-epochs D] [--cache-limit-mb N]
 // The scheduler caps MLX's buffer cache at 1 GiB; --cache-limit-mb overrides it.
 // Design: docs/design/0002-measurement-and-evidence.md.
 

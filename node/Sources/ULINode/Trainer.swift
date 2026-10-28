@@ -66,6 +66,24 @@ public final class Trainer: @unchecked Sendable {
 
     private var totalSteps: Int { sequences.count * max(config.epochs, 0) }
 
+    /// The micro-step after which the decay starts: the data of the epochs before the last
+    /// `decayEpochs`. A `decayEpochs` above `epochs` starts the decay at 0, over the whole job;
+    /// 0 puts the start at `totalSteps`, so the rate stays constant.
+    private var decayStart: Int {
+        let epochs = max(config.epochs, 0)
+        let decayed = min(max(config.decayEpochs, 0), epochs)
+        return sequences.count * (epochs - decayed)
+    }
+
+    /// The learning rate of the update applied by micro-step `step` (1-based, the micro-step
+    /// whose end triggers the update). `base` while `step <= decayStart`, or when `decayStart`
+    /// is not before `totalSteps`; after that it falls linearly: the first decayed step uses
+    /// `base` and the last one `base / (totalSteps - decayStart)`, never 0.
+    public static func learningRate(base: Float, step: Int, totalSteps: Int, decayStart: Int) -> Float {
+        if step <= decayStart || decayStart >= totalSteps { return base }
+        return base * Float(totalSteps - step + 1) / Float(totalSteps - decayStart)
+    }
+
     public var isFinished: Bool { lock.withLock { stepsDone >= totalSteps } }
     public var microSteps: Int { lock.withLock { stepsDone } }
     public var optimizerUpdates: Int { lock.withLock { updatesDone } }
@@ -97,6 +115,8 @@ public final class Trainer: @unchecked Sendable {
         var headRows = 0
         var total: Int
         var updated = false
+        /// The learning rate of the update the last piece applied; nil when it applied none.
+        var learningRate: Float?
 
         init(
             sequence: Sequence, arrays: [String: MLXArray], layers: Int, sublayers: Int,
@@ -342,6 +362,7 @@ public final class Trainer: @unchecked Sendable {
         let grads = step.grads
         var produced: [MLXArray] = []
         var updated = false
+        var rate: Float?
         try lock.withLock {
             lastGradients = grads
             lastHeadRowCount = step.headRows
@@ -353,7 +374,15 @@ public final class Trainer: @unchecked Sendable {
             pending += 1
             stepsDone += 1
             let due = pending >= config.accumulation || stepsDone >= totalSteps
+            // `stepsDone` counts this micro-step, so it is the 1-based step of the schedule.
+            let scheduled = Self.learningRate(
+                base: config.learningRate, step: stepsDone, totalSteps: totalSteps,
+                decayStart: decayStart)
+            if due { rate = scheduled }
             if due && !accumulated.isEmpty {
+                // AdamW reads `learningRate` when `applySingle` builds its graph, so it is set
+                // before the calls below.
+                optimizer.learningRate = scheduled
                 var next: [String: MLXArray] = [:]
                 let divisor = Float(pending)
                 for key in names {
@@ -382,6 +411,7 @@ public final class Trainer: @unchecked Sendable {
             }
         }
         step.updated = updated
+        step.learningRate = rate
     }
 
     private func makeReport(_ step: Step) -> MicroStepReport {
@@ -392,7 +422,7 @@ public final class Trainer: @unchecked Sendable {
             durationNanos: span, startNanos: step.start, endNanos: end,
             pieces: step.total, longestPieceNanos: min(step.longest, span),
             computeNanos: min(step.compute, span), longestPieceKind: step.longestKind,
-            pieceNanos: step.pieceNanos)
+            pieceNanos: step.pieceNanos, learningRate: step.learningRate)
     }
 
     // MARK: Deterministic shuffle
