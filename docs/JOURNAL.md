@@ -11,7 +11,7 @@ milestone; log entries are never edited.
 |---|---|
 | Phase | M0 assessed: A3, A5, A6 met; A1, A2 not met; no kill criterion met |
 | Built | Bootstrap and patch 0001, node package with the M0 seam contract (stubs), Banking77 splits, 25 M0 tests, base model load, adapter layer and bank |
-| Next action | Track F7: head on completion positions and a default 1 GiB cache cap (design 0003 amendments 11, 12); then A2, then A1 tuning round 1 (2 epochs) overnight |
+| Next action | Overnight chain: A2, then A1 tuning round 1 (2 epochs), both with the default 1 GiB cap; then reports and an updated go or no-go |
 | Blockers | None |
 | Pins | d-inference `bab16fe8a`; `mlx-swift-lm` `aee6ebb6` plus patches `0001`, `0002`; `mlx-swift` `eedca444` (resolved by the pin; d-inference uses `4926d3d9`) |
 
@@ -249,3 +249,14 @@ milestone; log entries are never edited.
   the epoch count, 1 to 2; learning rate 1e-4, rank 8 and targets stay as they
   were, so the round isolates one variable. It runs overnight.
 - Design 0003 amendments 11 and 12 recorded.
+- Main pushed to the private remote by the approver at `926e403`.
+- Track F7 (implementer, `claude-sonnet-5-5`) merged in two commits: the head
+  piece runs only on completion positions (loss and every raw gradient equal
+  the all-positions reference; an off-by-one in either direction fails the
+  test), and the scheduler caps MLX's buffer cache at 1 GiB by default, with
+  `uli-bench` recording the effective limit. Each was red first. Orchestrator
+  re-run: 81 tests, 0 skipped, all pass. The cap now applies when the scheduler
+  starts, after the model loads; the cache-cap A2 run applied it before the
+  load.
+- Training speed context for A1: it trains with no serving load, so its wall
+  time is the idle-Mac rate; A2 gives the rate in the gaps under load.
