@@ -391,4 +391,7 @@ milestone; log entries are never edited.
   exactly the threshold. The sublayer run's 0.83 s tail was memory pressure.
   F11 would add compute per micro-step and endanger the update rate, so its
   next step waits for the approver.
+- Approver decisions after the quiet-machine A2: repeat A2 once before closing
+  M0, because the update rate sits at its threshold on one run; park F11 with
+  its approved design and the T4 tests kept on `owizdom/t4-recurrence-chunk`.
 

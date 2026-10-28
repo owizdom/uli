@@ -2,7 +2,7 @@
 
 > Last updated: 2026-10-28
 
-Status: Implemented (`4357476`), 2026-10-27. Work started on the approver's "keep building" after the proposal; no separate written approval. Real-model effect: [A3 and A2 report](../reports/2026-10-27-layered-a3-a2.md). Amendments 16 to 22 (time-chunked gated-delta backward): Approved by the approver, 2026-10-28, not implemented; library default `recurrenceChunk` 0, bench default 32, `ULIError.invalidConfig` added.
+Status: Implemented (`4357476`), 2026-10-27. Work started on the approver's "keep building" after the proposal; no separate written approval. Real-model effect: [A3 and A2 report](../reports/2026-10-27-layered-a3-a2.md). Amendments 16 to 22 (time-chunked gated-delta backward): Approved by the approver, 2026-10-28, then parked the same day: the [quiet-machine A2 run](../reports/2026-10-28-a2-quiet-machine.md) passes the piece bound without it, and its added compute would endanger the update rate; library default `recurrenceChunk` 0, bench default 32, `ULIError.invalidConfig` added.
 
 How a training micro-step is split into one piece per decoder layer, so a
 waiting request runs after at most one piece instead of a whole micro-step. This
@@ -168,7 +168,7 @@ pass A2; each piece has to get smaller.
 
 ### 2026-10-28, from the A2 report with sublayer pieces (row 8c)
 
-Approved 2026-10-28, not implemented. The
+Approved 2026-10-28, parked the same day, not implemented. The
 [A2 report with sublayer pieces](../reports/2026-10-28-a2-sublayer-pieces.md)
 found the gated-delta mixer's backward piece the largest compute tail: p50
 0.081 s, p99 0.381 s, 36 of the 60 pieces over 0.25 s. That one piece
