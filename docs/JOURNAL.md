@@ -349,4 +349,11 @@ milestone; log entries are never edited.
   The pitch and paper must not describe co-serving or suspendable training as
   new; uli's newness is consumer Macs, a quantized resident base in the
   engine's process, and sublayer pieces with one visibility point.
+- A2 at `be94de67` with sublayer pieces, valid:
+  [report](reports/2026-10-28-a2-sublayer-pieces.md). Longest piece p99
+  0.83 s (fail), updates 0.7 per minute (fail), TTFT p99 passes. 60 of 7,991
+  pieces over 0.25 s, 36 of them gated-delta mixer backward pieces; short
+  pieces also spiked while free memory sat near 15 to 108 MB and 4.6 to 8.3 GB
+  swapped out per arm. Next levers: split the gated-delta mixer further (time
+  chunks), and run A2 with other applications closed.
 

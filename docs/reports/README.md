@@ -16,4 +16,5 @@ an older one instead of editing it.
 | 2026-10-28 | [A2 with the head on completion positions](2026-10-28-a2-head-fix.md): backward pieces are now the tail (p99 0.67 s); one arm's serving slowdown pushed added wait p99 to 9.52 s |
 | 2026-10-28 | [A1 tuning round 1, two epochs](2026-10-28-a1-two-epochs.md): first valid A1 run; adapter 86.2% against base 73.8%, +12.4 against the locked +15 (fail); 13.8 tokens per second on an idle Mac |
 | 2026-10-28 | [Prior-art survey](2026-10-28-prior-art-survey.md): LLMStation, DeltaServe and LOCAL already share a base model between fine-tuning and serving with suspendable training; uli's newness is its platform and sublayer mechanics |
+| 2026-10-28 | [A2 with sublayer pieces](2026-10-28-a2-sublayer-pieces.md): typical pieces 0.01 to 0.08 s, but longest piece p99 0.83 s from the gated-delta mixer backward and spikes under heavy memory pressure; TTFT p99 passes, update rate 0.7 per minute fails |
 | 2026-10-28 | [M0 go or no-go](2026-10-28-m0-go-no-go.md): A3, A5, A6 met; A1 and A2 not met; no kill criterion met; continue with named levers |

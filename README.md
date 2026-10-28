@@ -13,7 +13,7 @@ Milestone M0, the single-Mac core of [spec 0001](docs/specs/0001-uli-v1.md), is 
 | A3, training adds little memory and never copies the base | Pass: peak added 0.20 GB | [A3 and A2 report](docs/reports/2026-10-27-layered-a3-a2.md) |
 | A5, base requests unchanged while a job trains | Pass on the real model | [Journal](docs/JOURNAL.md) |
 | A6, serving between training pieces leaves training unchanged | Pass on the tiny test model | `scripts/test-node.sh` |
-| A2, training adds at most one piece of wait under load | Not yet: longest piece p99 0.67 s against 0.25 s, now set by backward pieces; sublayer pieces are being built | [A2 report after the head fix](docs/reports/2026-10-28-a2-head-fix.md) |
+| A2, training adds at most one piece of wait under load | Not yet: sublayer pieces cut typical pieces to 0.01 to 0.08 s; longest piece p99 0.83 s against 0.25 s, from the gated-delta backward and memory-pressure spikes | [A2 report with sublayer pieces](docs/reports/2026-10-28-a2-sublayer-pieces.md) |
 | A1, an adapter trained in the gaps learns a real task | Not yet: first valid run (2 epochs) reached 86.2% against the base's 73.8%, +12.4 against the locked +15; one tuning round and one task change remain | [A1 two-epoch report](docs/reports/2026-10-28-a1-two-epochs.md) |
 
 The current assessment is the [M0 go or no-go report](docs/reports/2026-10-28-m0-go-no-go.md). The research behind the project is in [the 2026-10-27 gap and prior-art report](docs/reports/2026-10-27-darkbloom-gap-and-prior-art.md); the current step is in [the journal](docs/JOURNAL.md).
