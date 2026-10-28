@@ -76,7 +76,8 @@ Each 500 ms sample in `samples.jsonl` also carries system-wide fields: `sysFreeB
 results carry a `system` entry (free memory min, median and max, worst pressure, swapouts,
 CPU and GPU median and max): per arm for `a2-serving`, over the whole run for `a1-learning`.
 An arm's system entry covers the arm through its drain, and its swap-outs count from the
-last sample before the arm, so adjacent arms count each swap-out once.
+last sample before the arm. Swap-outs during the setup between two arms belong to the next arm
+only when they fall after its last earlier sample, at the 500 ms sampling grain.
 `a1-learning` results also list every wrong completion under `base_misses` and
 `adapter_misses`: held-out row, expected label and the graded answer.
 
