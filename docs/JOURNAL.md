@@ -274,4 +274,14 @@ milestone; log entries are never edited.
 - Approver decision, 2026-10-28: M1 does not start until M0 fully passes, A1
   at the locked +15 points and all five A2 verdicts. The work order is the A1
   result, then the A2 tail (backward pieces), then any A1 tuning still needed.
+- While waiting on A1, the approver asked whether uli's own tuning runs could
+  be posted as a job on Darkbloom to finish faster. They cannot: Darkbloom
+  serves inference requests to its own engine and takes no training jobs or
+  outside code, and its repository has no issue or PR on LoRA, fine-tuning or
+  training ([gap report](reports/2026-10-27-darkbloom-gap-and-prior-art.md),
+  line 34); fine-tuning appears only as a claim in its patent and paper. The
+  job we wanted to post is the job Darkbloom cannot take yet, and uli is what
+  would let it take it. The same hour, every Scaleway Apple silicon machine was
+  out of stock (M4 Pro, 64 GB, 20 GPU cores, listed at 0.49 euro per hour
+  before tax).
 
