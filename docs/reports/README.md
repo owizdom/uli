@@ -21,3 +21,4 @@ an older one instead of editing it.
 | 2026-10-28 | [A2 on a quiet machine](2026-10-28-a2-quiet-machine.md): every A2 verdict passes with no code change; longest piece p99 0.136 s, 0 swap-outs; update rate 1.0 per minute, at its threshold |
 | 2026-10-28 | [A2 on a quiet machine, repeat](2026-10-28-a2-quiet-repeat.md): passes again; longest piece p99 0.130 s, 1.1 updates per minute in the slowest arm |
 | 2026-10-28 | [M0 go or no-go](2026-10-28-m0-go-no-go.md): A3, A5, A6 met; A1 and A2 not met; no kill criterion met; continue with named levers |
+| 2026-10-28 | [M0 close](2026-10-28-m0-close.md): A1, A2, A3, A5, A6 all pass on the 16 GiB M1 Pro; supersedes the morning's go or no-go; margins on free memory and update rate |

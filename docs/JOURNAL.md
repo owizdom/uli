@@ -9,9 +9,9 @@ milestone; log entries are never edited.
 
 | Field | Value |
 |---|---|
-| Phase | M0: A1, A2, A3, A5, A6 all met on the 16 GiB M1 Pro (A2 on a quiet machine, update rate at its threshold); approver decides M0 close and F11 |
+| Phase | M0 closed 2026-10-28: A1, A2, A3, A5, A6 all pass on the 16 GiB M1 Pro ([M0 close](reports/2026-10-28-m0-close.md)); F11 parked |
 | Built | Bootstrap and patch 0001, node package with the M0 seam contract (stubs), Banking77 splits, 25 M0 tests, base model load, adapter layer and bank |
-| Next action | Approver: close M0 or repeat A2 first; keep or park F11 (tests written on `owizdom/t4-recurrence-chunk`, not compiled) |
+| Next action | Approver starts M1 (EngineV2 driver, per-request adapters, HTTP; exit A4 and M0 tests on EngineV2) |
 | Blockers | None |
 | Pins | d-inference `bab16fe8a`; `mlx-swift-lm` `aee6ebb6` plus patches `0001`, `0002`; `mlx-swift` `eedca444` (resolved by the pin; d-inference uses `4926d3d9`) |
 
@@ -402,4 +402,12 @@ milestone; log entries are never edited.
   `scripts/test-node.sh --filter ULIAcceptanceTests`, 2 tests, 0 skipped,
   both pass in 153.8 s (A3 thresholds 31.9 s, A5 first 64 tokens identical
   122.0 s).
+- A3 at `cbf9c719`, clean tree, valid: peak added 0.276 GB, active added
+  258.6 MB against 260.6 MB, one optimizer update
+  ([bundle](reports/evidence/2026-10-28-a3-memory-close/manifest.json)). Full
+  suite at `cbf9c71`: 140 tests, 0 skipped, A6 included.
+- M0 closed: [report](reports/2026-10-28-m0-close.md). Every M0 acceptance
+  test passes; no kill criterion is met. Margins: free memory (both passing A2
+  runs had 3.6 GiB or more), update rate (1.0 and 1.1 per minute), active
+  memory (2 MB under the A3 bound).
 

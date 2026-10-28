@@ -1,0 +1,78 @@
+{
+  "invalidReasons" : [
+
+  ],
+  "results" : {
+    "active_added_bytes" : 258589892,
+    "active_before_attach" : 5038436972,
+    "adapter_bytes" : 64487424,
+    "gb_definition" : "1 GB = 1e9 bytes",
+    "loaded" : {
+      "active" : 5038436968,
+      "cache" : 683016192,
+      "peak" : 6087614708
+    },
+    "longest_piece_kind_codes" : "longest_piece_kind in micro_step_end events is an index: 0 embed, 1 forward, 2 head, 3 backward, 4 update, -1 unnamed",
+    "longest_piece_kind_counts" : {
+      "backward" : 4,
+      "embed" : 0,
+      "forward" : 0,
+      "head" : 0,
+      "update" : 0
+    },
+    "micro_steps" : 4,
+    "mlx_cache_limit_bytes" : 1073741824,
+    "optimizer_bytes_assumed" : 128974848,
+    "optimizer_bytes_assumption" : "Adam-style first and second moments, 2 x adapter bytes; the Trainer does not expose its optimizer",
+    "optimizer_updates" : 1,
+    "peak_added_bytes" : 275793092,
+    "seed" : 0,
+    "serving_only" : {
+      "active" : 5038436972,
+      "cache" : 1068210748,
+      "peak" : 5697161548
+    },
+    "timed_out_waiting_for_update" : false,
+    "with_trainer" : {
+      "active" : 5297026864,
+      "cache" : 1073815722,
+      "peak" : 5972954640
+    }
+  },
+  "run" : "a3-memory",
+  "valid" : true,
+  "validity" : {
+    "maxGapSeconds" : 0,
+    "missingEvents" : [
+
+    ],
+    "reasons" : [
+
+    ],
+    "samplerGaps" : 0,
+    "valid" : true
+  },
+  "verdicts" : [
+    {
+      "comparison" : "<=",
+      "name" : "peak_added_gb",
+      "pass" : true,
+      "threshold" : 1,
+      "value" : 0.275793092
+    },
+    {
+      "comparison" : "<=",
+      "name" : "active_added_bytes",
+      "pass" : true,
+      "threshold" : 260571136,
+      "value" : 258589892
+    },
+    {
+      "comparison" : ">=",
+      "name" : "optimizer_updates",
+      "pass" : true,
+      "threshold" : 1,
+      "value" : 1
+    }
+  ]
+}
