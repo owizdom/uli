@@ -153,6 +153,22 @@ public struct SystemSummary: Equatable, Sendable {
             gpuUtilizationMedian: Stats(values: gpu).p50, gpuUtilizationMax: gpu.max())
     }
 
+    /// The summary of the samples with `from <= tSeconds <= to`, except that swap-outs count from
+    /// the last sample before `from` that carries the field, so swap-outs at a window's leading
+    /// edge belong to it and adjacent windows count each swap-out once (review finding R1).
+    public static func window(_ samples: [Sample], from lo: Double, to hi: Double) -> SystemSummary {
+        let inside = samples.filter { $0.tSeconds >= lo && $0.tSeconds <= hi }
+        var summary = of(inside)
+        guard let last = inside.last(where: { $0.sysSwapouts != nil })?.sysSwapouts else {
+            summary.swapouts = nil
+            return summary
+        }
+        let before = samples.last(where: { $0.tSeconds < lo && $0.sysSwapouts != nil })?.sysSwapouts
+        let first = before ?? inside.first(where: { $0.sysSwapouts != nil })!.sysSwapouts!
+        summary.swapouts = last - first
+        return summary
+    }
+
     public var json: JSONNode {
         func i(_ v: Int?) -> JSONNode { v.map { .int($0) } ?? .null }
         return .object([

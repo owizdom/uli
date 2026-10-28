@@ -10,6 +10,8 @@ private struct ArmResult {
     var candidate: Bool
     var startNanos: UInt64
     var endNanos: UInt64
+    /// When the arm's drain and its last micro-step finished; the system summary covers up to here.
+    var drainEndNanos: UInt64 = 0
     var failed = 0
     var requests = 0
     var ttft: [Double] = []
@@ -100,6 +102,7 @@ func runA2(ctx: RunContext) async throws -> Int32 {
         }
         // The next arm must not start while this arm's last micro-step is still running.
         await scheduler.detachJobAndWait()
+        result.drainEndNanos = DispatchTime.now().uptimeNanoseconds
         ctx.log.append("arm_end", values: ["arm": Double(index), "candidate": candidate ? 1 : 0])
         if candidate, let adapter {
             let steps = scheduler.microStepReports.filter { $0.endNanos > armStart && $0.startNanos < windowEnd }
@@ -135,8 +138,8 @@ func runA2(ctx: RunContext) async throws -> Int32 {
     let samplerStart = ctx.sampler.startUptimeNanos
     func armSystem(_ a: ArmResult) -> JSONNode {
         let lo = Double(Int64(a.startNanos) - Int64(samplerStart)) / 1e9
-        let hi = Double(Int64(a.endNanos) - Int64(samplerStart)) / 1e9
-        return SystemSummary.of(allSamples.filter { $0.tSeconds >= lo && $0.tSeconds <= hi }).json
+        let hi = Double(Int64(a.drainEndNanos) - Int64(samplerStart)) / 1e9
+        return SystemSummary.window(allSamples, from: lo, to: hi).json
     }
 
     func armJSON(_ a: ArmResult) -> JSONNode {

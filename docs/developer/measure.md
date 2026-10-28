@@ -75,6 +75,8 @@ Each 500 ms sample in `samples.jsonl` also carries system-wide fields: `sysFreeB
 `gpuUtilization` (percent). A field is omitted when it could not be read. `summary.json`
 results carry a `system` entry (free memory min, median and max, worst pressure, swapouts,
 CPU and GPU median and max): per arm for `a2-serving`, over the whole run for `a1-learning`.
+An arm's system entry covers the arm through its drain, and its swap-outs count from the
+last sample before the arm, so adjacent arms count each swap-out once.
 `a1-learning` results also list every wrong completion under `base_misses` and
 `adapter_misses`: held-out row, expected label and the graded answer.
 

@@ -67,6 +67,6 @@ Constraint during any measurement run: no builds or test runs on the machine.
 |---|---|---|
 | 7a, F7 | Head on completion positions, default cache cap, tests first | `node/Sources/ULINode/Trainer.swift`, `Scheduler.swift`, `node/Sources/uli-bench/**`, tests, trainer and scheduler pages |
 | 7b | A2 run, then A1 tuning round 1 (2 epochs) overnight | Evidence bundles and reports |
-| 7c, F8 | System-wide sample fields and per-arm system summary (design 0002 amendments 4 to 7), tests first | `node/Sources/ULIMeasure/Sampler.swift`, new `node/Sources/ULIMeasure/System.swift`, `node/Sources/uli-bench/A1.swift`, `A2.swift`, `node/Tests/ULIMeasureTests/**`, `docs/developer/measure.md` |
+| 7c, F8 | System-wide sample fields, per-arm system summary and A1 misses (design 0002 amendments 4 to 8), tests first | `docs/design/0002-measurement-and-evidence.md`, `node/Sources/ULIMeasure/Sampler.swift`, new `node/Sources/ULIMeasure/System.swift`, `node/Sources/uli-bench/A1.swift`, `A2.swift`, `node/Tests/ULIMeasureTests/**`, `docs/developer/measure.md` |
 | 7d | A2 and A1 reports from the overnight runs, updated go or no-go | `docs/reports/`, README, journal |
 
