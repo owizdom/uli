@@ -229,3 +229,13 @@ milestone; log entries are never edited.
   with the label list, adapter 79.0% query only, +5.2 points against the
   tentative +15; training loss 1.55 to 0.26 over 2,000 micro-steps; 14,465 s of
   training. Kill criterion 1 is not reached: no tuning round has run.
+- A2 at `403e5d0f` without a cache cap, valid: longest piece p99 1.22 s and
+  0.8 updates per minute fail again; paired added wait p50 -0.01 s, p99 1.06 s.
+  Longest piece by kind over 69 micro-steps: head 41 (median 0.53 s), backward
+  17 (median 0.39 s), update 6 (median 0.51 s), embed 4, forward 1. The head
+  computes logits over 248,320 entries for every token while the loss uses only
+  completion tokens [INFERENCE: limiting the head to completion positions cuts
+  its work several times].
+- The chained cache-cap run did not run: zsh passed `--cache-limit-mb 1024` as
+  one word from an unquoted variable and `uli-bench` exited 64. Restarted with
+  the arguments written out.
