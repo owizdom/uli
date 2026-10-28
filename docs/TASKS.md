@@ -80,7 +80,7 @@ Constraint during any measurement run: no builds or test runs on the machine.
 | 8c, T4 | Parked 2026-10-28, tests written on `owizdom/t4-recurrence-chunk`, not compiled. Failing tests R1 to R3, L1 to L4, P1 to P4, G1, G2, O1, V1 to V4 of amendments 16 to 22 | New `node/Tests/ULINodeTests/RecurrenceChunkTests.swift`; the P tests appended to `node/Tests/ULINodeTests/LayerwiseTests.swift` |
 | 8c, F11 | Parked 2026-10-28, not started. Mixer stages in patch 0002, `recurrenceChunk`, the time-chunked backward plan and its labels, `--recurrence-chunk` (amendments 16 to 22), after T4; patch 0002 regenerated | `patches/mlx-swift-lm/0002-layerwise-language-model.patch`, `patches/README.md`, `node/Sources/ULINode/Contract.swift`, `Trainer.swift`, `node/Sources/uli-bench/**`, `docs/architecture/trainer.md`, `docs/developer/measure.md` |
 | 8d, F10 | Learning-rate decay over the last epochs, `--decay-epochs`, adapter saved after A1 (A1 round 2, journal 2026-10-28), tests first | `node/Sources/ULINode/Contract.swift`, `Trainer.swift`, `node/Sources/uli-bench/**`, `node/Tests/ULINodeTests/LearningRateDecayTests.swift`, trainer and measure pages |
-| 8e | A1 round 2 (3 epochs, decay over epoch 3) at `2ac7bfcb`: A1 passes, +17.4 | Evidence bundle and report |
-| 8g | A2 at `a427c49c` with 5.8 GiB free: every verdict passes, longest piece p99 0.136 s | Evidence bundle and report |
+| 8e | A1 round 2 (3 epochs, decay over epoch 3) at `26c7a25b`: A1 passes, +17.4 | Evidence bundle and report |
+| 8g | A2 at `a4f743b9` with 5.8 GiB free: every verdict passes, longest piece p99 0.136 s | Evidence bundle and report |
 | 8h | Repeat of 8g on a quiet machine, the approver's condition for closing M0 | Evidence bundle and report |
 | 8f | Parked with F11. A2 with F11 at `--recurrence-chunk 32`, other applications closed, free memory recorded before the run; piece events by stage and chunk | Evidence bundle and report |

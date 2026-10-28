@@ -410,4 +410,9 @@ milestone; log entries are never edited.
   test passes; no kill criterion is met. Margins: free memory (both passing A2
   runs had 3.6 GiB or more), update rate (1.0 and 1.1 per minute), active
   memory (2 MB under the A3 bound).
+- `main` rewritten after the push of `562da16`: the 42 commits after
+  `1b2e2ce` lost a co-author trailer from their messages, which the
+  approver's git rules forbid. Trees are unchanged. Old hashes in this log, in
+  frozen reports and in evidence bundles resolve through the
+  [commit map](reports/commit-map.md); `docs/TASKS.md` cites the new ones.
 

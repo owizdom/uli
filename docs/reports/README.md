@@ -3,7 +3,9 @@
 > Last updated: 2026-10-27
 
 Dated measurements and findings. Frozen once landed; a newer report supersedes
-an older one instead of editing it.
+an older one instead of editing it. Reports and evidence from 2026-10-28 cite
+commit hashes from before a message-only rewrite of `main`; the
+[commit map](commit-map.md) gives each one's current hash.
 
 | Date | Report |
 |---|---|
