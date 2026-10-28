@@ -316,4 +316,10 @@ milestone; log entries are never edited.
   which now writes a `piece` event for every piece.
 - Approver decision pending: A1 tuning round 2 (3 epochs locally, or three
   settings in parallel on rented Macs). Nothing starts until the approver asks.
+- Approver decision, 2026-10-28: A1 tuning round 2 runs locally, the last
+  tuning round kill criterion 1 allows. Recorded before the run starts: one
+  variable, epochs 2 to 3; learning rate 1e-4, rank 8, `AdapterConfig.v1Targets`,
+  data, prompts and grading unchanged; pass at base plus 15 points (locked).
+  If it fails, the next step is the one task change the criterion allows. It
+  starts right after the A2 run at the merged main and uses the same build.
 
