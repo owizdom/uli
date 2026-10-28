@@ -76,6 +76,9 @@ Constraint during any measurement run: no builds or test runs on the machine.
 |---|---|---|
 | 8a, F9 | Sublayer pieces and piece timing (design 0003 amendments 13 to 15), tests first; patch 0002 regenerated | `patches/mlx-swift-lm/0002-layerwise-language-model.patch`, `node/Sources/ULINode/Contract.swift`, `Trainer.swift`, `node/Sources/uli-bench/A2.swift`, node tests, trainer page |
 | 8b | A2 with F8 and F9; its piece events are the piece profile | Evidence bundles and report |
-| 8c | If backward pieces still exceed 0.25 s: chunk the gated-delta backward by time, or a backward Metal kernel | A separate design |
+| 8c, design | Gated-delta mixer backward split by time: design 0003 amendments 16 to 22, approved 2026-10-28 | `docs/design/0003-layer-granular-stepping.md` |
+| 8c, T4 | Failing tests R1 to R3, L1 to L4, P1 to P4, G1, G2, O1, V1 to V4 of amendments 16 to 22 | New `node/Tests/ULINodeTests/RecurrenceChunkTests.swift`; the P tests appended to `node/Tests/ULINodeTests/LayerwiseTests.swift` |
+| 8c, F11 | Mixer stages in patch 0002, `recurrenceChunk`, the time-chunked backward plan and its labels, `--recurrence-chunk` (amendments 16 to 22), after T4; patch 0002 regenerated | `patches/mlx-swift-lm/0002-layerwise-language-model.patch`, `patches/README.md`, `node/Sources/ULINode/Contract.swift`, `Trainer.swift`, `node/Sources/uli-bench/**`, `docs/architecture/trainer.md`, `docs/developer/measure.md` |
 | 8d, F10 | Learning-rate decay over the last epochs, `--decay-epochs`, adapter saved after A1 (A1 round 2, journal 2026-10-28), tests first | `node/Sources/ULINode/Contract.swift`, `Trainer.swift`, `node/Sources/uli-bench/**`, `node/Tests/ULINodeTests/LearningRateDecayTests.swift`, trainer and measure pages |
 | 8e | A1 round 2 (3 epochs, decay over epoch 3) at `2ac7bfcb`: A1 passes, +17.4 | Evidence bundle and report |
+| 8f | A2 with F11 at `--recurrence-chunk 32`, other applications closed, free memory recorded before the run; piece events by stage and chunk | Evidence bundle and report |

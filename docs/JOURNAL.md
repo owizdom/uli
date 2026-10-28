@@ -373,3 +373,13 @@ milestone; log entries are never edited.
   not replicate it. Losses differ from micro-step 5, the first after an update,
   because round 2 runs 131 sublayer pieces against round 1's 67. Round 1's
   86.2% is therefore not this run's epoch-2 accuracy.
+- Design 0003 amendments 16 to 22 (time-chunked gated-delta mixer backward,
+  row 8c) drafted by the architect (`claude-opus-5-5`) and approved by the
+  approver: library default `recurrenceChunk` 0, bench default 32, new
+  `ULIError.invalidConfig`. From the sublayer A2 bundle, leaving out every
+  gated-delta mixer backward piece moves the longest piece per micro-step from
+  0.291 / 0.501 / 0.829 s to 0.184 / 0.359 / 0.829 s (p50 / p90 / p99): the
+  split is needed for A2 but cannot pass it alone, because the p99 is a
+  memory-pressure spike. A2 rerun on a quiet machine started 18:06 UTC at
+  `a427c49` with about 6 GB free.
+
