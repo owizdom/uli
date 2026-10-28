@@ -342,4 +342,11 @@ milestone; log entries are never edited.
   20) [INFERENCE: a high constant rate leaves the weights noisy; decaying it is
   the standard remedy]. Data order depends only on the seed and the epoch, so
   epochs 1 and 2 replicate the two-epoch run.
+- Prior-art survey before the paper:
+  [report](reports/2026-10-28-prior-art-survey.md). LLMStation (ATC '25),
+  DeltaServe (arXiv, July 2026) and LOCAL (arXiv, August 2026) overlap uli more
+  than FlexLLM: shared base, suspendable training, idle-capacity fine-tuning.
+  The pitch and paper must not describe co-serving or suspendable training as
+  new; uli's newness is consumer Macs, a quantized resident base in the
+  engine's process, and sublayer pieces with one visibility point.
 
