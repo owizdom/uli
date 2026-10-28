@@ -322,4 +322,24 @@ milestone; log entries are never edited.
   data, prompts and grading unchanged; pass at base plus 15 points (locked).
   If it fails, the next step is the one task change the criterion allows. It
   starts right after the A2 run at the merged main and uses the same build.
+- Approver decision, 2026-10-28, before A1 tuning round 2 started: the round
+  registered at `be94de6` (3 epochs, constant rate) is replaced before any run.
+  Round 2: 3 epochs; learning rate 1e-4 for epochs 1 and 2, then a linear
+  decay across epoch 3 to 1e-4 divided by the epoch's micro-steps; rank 8,
+  scale 10, `AdapterConfig.v1Targets`, data, prompts and grading unchanged; pass
+  at base plus 15 points (locked); the adapter after the last update is the one
+  graded. Both changes are levers kill criterion 1 names (learning rate,
+  epochs). The run also saves the adapter. Track F10 builds the decay first.
+- Checks behind the choice, from the two-epoch run's evidence and the code:
+  training and grading prompts tokenize identically (all 2,000 training
+  sequences rebuilt with the model's tokenizer and chat template: 140,263
+  tokens, equal to the logged sum and to the logged per-sequence counts); the
+  gated-delta ops path that training uses matches the Metal kernel to one part
+  in 10,000 (upstream `testGatedDeltaOpsPathMatchesTheKernel`); in epoch 2, 63%
+  of training examples had per-token loss under 0.02 and 19% had 0.1 or more,
+  with the top 10% of micro-steps carrying 75% of the loss; the learning rate
+  times the adapter scale (1e-3) is five times MLX's LoRA defaults (1e-5 times
+  20) [INFERENCE: a high constant rate leaves the weights noisy; decaying it is
+  the standard remedy]. Data order depends only on the seed and the epoch, so
+  epochs 1 and 2 replicate the two-epoch run.
 
