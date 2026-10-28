@@ -288,7 +288,7 @@ extension NodeSuite {
             var asks = 0
             let first = try trainer.advance(shouldYield: {
                 asks += 1
-                return asks == 2 * 4 + 2
+                return asks == 2 * 4 * 2 + 2
             })
             try #require(first == nil && trainer.isSuspended, "no yield point before the update piece")
             let s = Scheduler(base: base, bank: bank)
@@ -305,7 +305,7 @@ extension NodeSuite {
             #expect(
                 done.finishedNanos <= report.endNanos,
                 "the update piece ran before the waiting request finished")
-            #expect(report.pieces == 2 * 4 + 3)
+            #expect(report.pieces == 2 * 4 * 2 + 3)
         }
 
         @Test("A5tiny_baseOutputsIdenticalWithTrainerAttachedMidJob")
