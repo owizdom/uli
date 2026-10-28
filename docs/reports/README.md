@@ -14,4 +14,5 @@ an older one instead of editing it.
 | 2026-10-27 | [A1 learning run](2026-10-27-a1-learning.md): invalid (2 sampler gaps); adapter 79.0% vs base 73.8% with labels, +5.2 points against +15 |
 | 2026-10-28 | [A2 without and with a cache cap](2026-10-28-a2-cache-cap.md): the 1 GiB cap halves the median longest piece (0.21 s) and passes the update rate; p99 0.66 s still fails |
 | 2026-10-28 | [A2 with the head on completion positions](2026-10-28-a2-head-fix.md): backward pieces are now the tail (p99 0.67 s); one arm's serving slowdown pushed added wait p99 to 9.52 s |
+| 2026-10-28 | [A1 tuning round 1, two epochs](2026-10-28-a1-two-epochs.md): first valid A1 run; adapter 86.2% against base 73.8%, +12.4 against the locked +15 (fail); 13.8 tokens per second on an idle Mac |
 | 2026-10-28 | [M0 go or no-go](2026-10-28-m0-go-no-go.md): A3, A5, A6 met; A1 and A2 not met; no kill criterion met; continue with named levers |

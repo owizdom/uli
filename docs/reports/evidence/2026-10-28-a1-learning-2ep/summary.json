@@ -1,0 +1,67 @@
+{
+  "invalidReasons" : [
+
+  ],
+  "results" : {
+    "adapter_accuracy" : 0.862,
+    "adapter_correct" : 431,
+    "base_accuracy" : 0.738,
+    "base_correct" : 369,
+    "delta_points" : 12.4,
+    "epochs" : 2,
+    "failed_requests" : 0,
+    "final_loss" : 0.004448482301086187,
+    "heldout_rows" : 500,
+    "micro_step_seconds" : {
+      "count" : 4000,
+      "max" : 9.405138042,
+      "p50" : 4.970933541,
+      "p90" : 6.550092292,
+      "p99" : 8.104893458
+    },
+    "micro_steps" : 4000,
+    "mlx_cache_limit_bytes" : 1073741824,
+    "optimizer_updates" : 1000,
+    "prompt_format" : {
+      "adapter_system" : "instruction only, no labels",
+      "base_system" : "instruction + all 77 labels as '- label' lines",
+      "chat_template" : "model chat_template.jinja, enable_thinking=false",
+      "grading" : "greedy; text up to first end-of-turn or newline, trimmed, exact case-sensitive match",
+      "instruction" : "You are an intent classifier for a banking assistant. Classify the customer's message into one intent. Reply with the intent name only, exactly as written, and nothing else.",
+      "max_new_tokens" : 13,
+      "training_completion" : "label + <|im_end|>"
+    },
+    "seed" : 0,
+    "train_rows" : 2000,
+    "training_wall_seconds" : 20353.806237667
+  },
+  "run" : "a1-learning",
+  "valid" : true,
+  "validity" : {
+    "maxGapSeconds" : 0,
+    "missingEvents" : [
+
+    ],
+    "reasons" : [
+
+    ],
+    "samplerGaps" : 0,
+    "valid" : true
+  },
+  "verdicts" : [
+    {
+      "comparison" : ">=",
+      "name" : "a1_delta_points",
+      "pass" : false,
+      "threshold" : 15,
+      "value" : 12.4
+    },
+    {
+      "comparison" : "<=",
+      "name" : "failed_requests",
+      "pass" : true,
+      "threshold" : 0,
+      "value" : 0
+    }
+  ]
+}

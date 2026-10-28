@@ -9,9 +9,9 @@ milestone; log entries are never edited.
 
 | Field | Value |
 |---|---|
-| Phase | M0 assessed: A3, A5, A6 met; A1, A2 not met; no kill criterion met |
+| Phase | M0: A3, A5, A6 met; A1 +12.4 against the locked +15 after tuning round 1; A2 longest piece p99 0.67 s; M1 waits for M0 |
 | Built | Bootstrap and patch 0001, node package with the M0 seam contract (stubs), Banking77 splits, 25 M0 tests, base model load, adapter layer and bank |
-| Next action | Overnight chain: A2, then A1 tuning round 1 (2 epochs), both with the default 1 GiB cap; then reports and an updated go or no-go |
+| Next action | Compile and review F8 (system samples) and F9 (sublayer pieces); piece profile and A2; choose A1 tuning round 2 |
 | Blockers | None |
 | Pins | d-inference `bab16fe8a`; `mlx-swift-lm` `aee6ebb6` plus patches `0001`, `0002`; `mlx-swift` `eedca444` (resolved by the pin; d-inference uses `4926d3d9`) |
 
@@ -284,4 +284,15 @@ milestone; log entries are never edited.
   would let it take it. The same hour, every Scaleway Apple silicon machine was
   out of stock (M4 Pro, 64 GB, 20 GPU cores, listed at 0.49 euro per hour
   before tax).
+- A1 tuning round 1 at `1b2e2cea`, valid: base 73.8% (369 of 500), adapter
+  86.2% (431 of 500), +12.4 points, fail against the locked +15. 2 epochs in
+  20,354 s of training, 13.8 tokens per second on an idle Mac; about 41 minutes
+  on battery late in the run, no sampler gap.
+  [Report](reports/2026-10-28-a1-two-epochs.md). The bundle has no per-row
+  predictions, so round 2's lever cannot yet be chosen from the misses.
+- F8 and F9 code written by implementers without compiling while A1 ran;
+  F9's patch 0002 change sits in the shared `vendor/` checkout, applied after
+  the A1 binary was built. Builds unblocked after A1 ended.
+- `node/Sources/uli-bench/A1.swift` still calls the A1 threshold tentative in a
+  comment; fixed on the F8 branch, which owns that file.
 

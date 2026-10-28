@@ -6,15 +6,15 @@ The name comes from uli, the Igbo art of drawing designs on skin and walls with 
 
 ## Status
 
-Milestone M0, the single-Mac core of [spec 0001](docs/specs/0001-uli-v1.md), is built and being measured on Qwen3.5-9B (4-bit) on a 16 GB M1 Pro.
+Milestone M0, the single-Mac core of [spec 0001](docs/specs/0001-uli-v1.md), is built and being measured; M1 starts only when M0 fully passes on Qwen3.5-9B (4-bit) on a 16 GB M1 Pro.
 
 | Acceptance test | State | Evidence |
 |---|---|---|
 | A3, training adds little memory and never copies the base | Pass: peak added 0.20 GB | [A3 and A2 report](docs/reports/2026-10-27-layered-a3-a2.md) |
 | A5, base requests unchanged while a job trains | Pass on the real model | [Journal](docs/JOURNAL.md) |
 | A6, serving between training pieces leaves training unchanged | Pass on the tiny test model | `scripts/test-node.sh` |
-| A2, training adds at most one piece of wait under load | Not yet: with a 1 GiB cache cap, median longest piece 0.21 s, p99 0.66 s against 0.25 s | [Cache-cap report](docs/reports/2026-10-28-a2-cache-cap.md) |
-| A1, an adapter trained in the gaps learns a real task | Not yet: +5.2 points against +15 in a first run that is invalid (2 sampler gaps); tuning rounds remain | [A1 report](docs/reports/2026-10-27-a1-learning.md) |
+| A2, training adds at most one piece of wait under load | Not yet: longest piece p99 0.67 s against 0.25 s, now set by backward pieces; sublayer pieces are being built | [A2 report after the head fix](docs/reports/2026-10-28-a2-head-fix.md) |
+| A1, an adapter trained in the gaps learns a real task | Not yet: first valid run (2 epochs) reached 86.2% against the base's 73.8%, +12.4 against the locked +15; one tuning round and one task change remain | [A1 two-epoch report](docs/reports/2026-10-28-a1-two-epochs.md) |
 
 The current assessment is the [M0 go or no-go report](docs/reports/2026-10-28-m0-go-no-go.md). The research behind the project is in [the 2026-10-27 gap and prior-art report](docs/reports/2026-10-27-darkbloom-gap-and-prior-art.md); the current step is in [the journal](docs/JOURNAL.md).
 
