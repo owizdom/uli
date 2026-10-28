@@ -70,3 +70,11 @@ Constraint during any measurement run: no builds or test runs on the machine.
 | 7c, F8 | System-wide sample fields and per-arm system summary (design 0002 amendments 4 to 7), tests first | `node/Sources/ULIMeasure/Sampler.swift`, new `node/Sources/ULIMeasure/System.swift`, `node/Sources/uli-bench/A1.swift`, `A2.swift`, `node/Tests/ULIMeasureTests/**`, `docs/developer/measure.md` |
 | 7d | A2 and A1 reports from the overnight runs, updated go or no-go | `docs/reports/`, README, journal |
 
+## Wave 8: A2 tail (M0 must pass before M1, approver decision 2026-10-28)
+
+| Step | Scope | Owned files |
+|---|---|---|
+| 8a, F9 | Sublayer pieces and piece timing (design 0003 amendments 13 to 15), tests first; patch 0002 regenerated | `patches/mlx-swift-lm/0002-layerwise-language-model.patch`, `node/Sources/ULINode/Contract.swift`, `Trainer.swift`, `node/Sources/uli-bench/A2.swift`, node tests, trainer page |
+| 8b | Training-only piece profile, then A2 with F8 and F9 | Evidence bundles and report |
+| 8c | If backward pieces still exceed 0.25 s: chunk the gated-delta backward by time, or a backward Metal kernel | A separate design |
+
