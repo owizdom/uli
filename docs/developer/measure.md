@@ -69,6 +69,13 @@ evidence bundle into a report. The rules every run follows are in
    `events.jsonl.gz`, citing the evidence directory, and add it to
    `docs/reports/README.md`.
 
+Each 500 ms sample in `samples.jsonl` also carries system-wide fields: `sysFreeBytes`,
+`sysCompressedBytes`, `sysWiredBytes`, `sysSwapins`, `sysSwapouts`, `sysSwapUsedBytes`,
+`sysMemoryPressure` (1, 2 or 4), `sysCPUBusy` (share since the previous sample) and
+`gpuUtilization` (percent). A field is omitted when it could not be read. `summary.json`
+results carry a `system` entry (free memory min, median and max, worst pressure, swapouts,
+CPU and GPU median and max): per arm for `a2-serving`, over the whole run for `a1-learning`.
+
 ## Verify
 
 Every file in the copied bundle matches its sha256 in `manifest.json`, and
