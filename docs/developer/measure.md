@@ -36,9 +36,17 @@ evidence bundle into a report. The rules every run follows are in
    ```
 
    Replace `a3-memory` with `a1-learning` or `a2-serving`. Optional flags:
-   `--seed N`, `--epochs E` (A1), `--minutes M` and `--rate R` (A2, default
+   `--seed N`, `--epochs E` and `--decay-epochs D` (A1), `--minutes M` and `--rate R` (A2, default
    0.2 requests per second), `--cache-limit-mb N`. A2 runs under 10 minutes per arm are marked
    `smoke` in the summary.
+
+   `--decay-epochs D` (an integer of at least 0, default 0) makes A1's learning rate fall
+   linearly over the last D epochs of training, from 1e-4 down to 1e-4 divided by the number of
+   micro-steps in those epochs (`Trainer.learningRate`, see the
+   [trainer page](../architecture/trainer.md)). With 0 the rate stays at 1e-4, and a D above
+   `--epochs` decays over the whole run. The `a1-learning` results record `decay_epochs` and
+   `learning_rate` (the base rate), and every `micro_step_end` event whose micro-step applied an
+   optimizer update carries the rate it used as the value `lr`.
 
    The scheduler caps MLX's buffer cache at 1 GiB when it starts
    (`Scheduler.defaultMLXCacheLimitBytes`), which bounds the memory MLX keeps
@@ -80,6 +88,12 @@ last sample before the arm. Swap-outs during the setup between two arms belong t
 only when they fall after its last earlier sample, at the 500 ms sampling grain.
 `a1-learning` results also list every wrong completion under `base_misses` and
 `adapter_misses`: held-out row, expected label and the graded answer.
+
+After training, `a1-learning` saves the trained adapter's arrays as safetensors to
+`<out>/<bundle directory name>.adapter.safetensors`, next to the bundle directory and not inside
+it, so the bundle's `manifest.json` is unchanged, and prints the path. The file name is the
+`adapter_file` entry of `results`; it is null when the save failed, which does not invalidate
+the run. `AdapterBank.load` reads the file back.
 
 ## Verify
 

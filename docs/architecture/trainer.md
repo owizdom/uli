@@ -96,6 +96,18 @@ flowchart TB
    time spent suspended.
 9. `Trainer.discardSuspended` drops a suspended micro-step: no update, no
    counter change, no report. The next `advance` starts that example again.
+10. The learning rate of an update comes from `Trainer.learningRate(base:step:totalSteps:decayStart:)`.
+    `step` is the 1-based count of micro-steps done, including the one whose update this is.
+    `totalSteps` is the number of examples times `epochs`, and `decayStart` is the number of
+    examples times the epochs before the last `decayEpochs`. Up to `decayStart`, or when
+    `decayStart` is not below `totalSteps`, the rate is `learningRate`. After it the rate is
+    `learningRate * (totalSteps - step + 1) / (totalSteps - decayStart)`: the first decayed
+    step still uses `learningRate`, each later one is lower by the same amount, and the last
+    uses `learningRate / (totalSteps - decayStart)`, never 0. `decayEpochs` 0 keeps the rate
+    constant, and a `decayEpochs` above `epochs` decays over the whole job. The update
+    piece sets the AdamW optimizer's `learningRate` to that value before its `applySingle`
+    calls, which read it when they build their graph. Micro-steps that apply an update
+    report the rate in `MicroStepReport.learningRate`; the others report nil.
 
 ## Invariants
 
@@ -125,6 +137,11 @@ flowchart TB
    lock-protected.
 10. The update is one piece with a yield point before it, so `longestPieceNanos`
     covers every unit a request can wait behind.
+11. The micro-steps before `decayStart` run at `learningRate` whatever `decayEpochs` is, so a
+    decayed job and a constant-rate job with the same seed and examples hold the same adapter
+    after those steps (`LearningRateDecayTests`). `MicroStepReport.learningRate` is non-nil
+    exactly when `optimizerUpdated` is true, and it equals `Trainer.learningRate` at that
+    micro-step.
 
 ## Failure modes
 
@@ -144,6 +161,7 @@ flowchart TB
 | Tokens per micro-step | 256 | `TrainingConfig.maxTokens` |
 | Micro-steps per update | 4 | `TrainingConfig.accumulation` |
 | Learning rate | 1e-4 | `TrainingConfig.learningRate` |
+| Decay epochs | 0, a constant rate | `TrainingConfig.decayEpochs` |
 | Weight decay | 0.01 | `AdamW` default in the pinned `mlx-swift` |
 
 ## Code map
@@ -155,8 +173,9 @@ flowchart TB
 | One step, resumable | `Trainer.advance`, `Trainer.Step` |
 | Fixed-length wrapper | `Trainer.microStep` |
 | The update piece | `Trainer.update` |
+| Learning-rate schedule | `Trainer.learningRate(base:step:totalSteps:decayStart:)`, `Trainer.decayStart` |
 | Piece labels | `Trainer.pieceInfo(of:layers:sublayers:total:)`, `Trainer.pieceInfos(pieces:sublayers:)` |
-| Report fields | `MicroStepReport.computeNanos`, `MicroStepReport.longestPieceKind`, `Trainer.makeReport` |
+| Report fields | `MicroStepReport.computeNanos`, `MicroStepReport.longestPieceKind`, `MicroStepReport.learningRate`, `Trainer.makeReport` |
 | Raw gradients for tests | `Trainer.lastStepGradients` |
 | Dropping a suspended step | `Trainer.discardSuspended` |
 | Progress counters | `Trainer.isFinished`, `Trainer.microSteps`, `Trainer.optimizerUpdates` |
