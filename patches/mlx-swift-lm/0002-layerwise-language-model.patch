@@ -1,17 +1,56 @@
-From 399dc8933c6bd0825ba549012f3e3768b2335c1e Mon Sep 17 00:00:00 2001
+From e01fd52f692d469a70f66b68bdb66cc336fb567c Mon Sep 17 00:00:00 2001
 From: owizdom <gokun4621@gmail.com>
-Date: Tue, 27 Oct 2026 16:39:32 +0200
-Subject: [PATCH] qwen35: add layerwise language model protocol
+Date: Wed, 28 Oct 2026 10:12:42 +0200
+Subject: [PATCH] qwen35: add layerwise language model protocol with sublayers
 
 ---
- Libraries/MLXLLM/Models/Qwen35.swift | 50 ++++++++++++++++++++++++++++
- 1 file changed, 50 insertions(+)
+ Libraries/MLXLLM/Models/Qwen35.swift | 99 +++++++++++++++++++++++++++-
+ 1 file changed, 97 insertions(+), 2 deletions(-)
 
 diff --git a/Libraries/MLXLLM/Models/Qwen35.swift b/Libraries/MLXLLM/Models/Qwen35.swift
-index 7a1c9240..dbabfc8b 100644
+index 7a1c9240..4d9cf726 100644
 --- a/Libraries/MLXLLM/Models/Qwen35.swift
 +++ b/Libraries/MLXLLM/Models/Qwen35.swift
-@@ -2029,6 +2029,16 @@ public class Qwen35TextModelInner: Module {
+@@ -1751,6 +1751,23 @@ final class Qwen35DecoderLayer: Module {
+         // Port of omlx commit 696d90a:
+         //   patches/mlx_lm_mtp/qwen35_model.py DecoderLayer.__call__
+         // Passes nConfirmed through to the linear-attention sublayer.
++        let h = mixerBlock(
++            x, attentionMask: attentionMask, ssmMask: ssmMask, cache: cache,
++            nConfirmed: nConfirmed, positionOffset: positionOffset,
++            checkpointAfter: checkpointAfter)
++        return mlpBlock(h)
++    }
++
++    /// First half of the layer: `x + mixer(inputLayerNorm(x))`.
++    func mixerBlock(
++        _ x: MLXArray,
++        attentionMask: MLXFast.ScaledDotProductAttentionMaskMode,
++        ssmMask: MLXArray?,
++        cache: KVCache?,
++        nConfirmed: Int = 0,
++        positionOffset: Int? = nil,
++        checkpointAfter: Int? = nil
++    ) -> MLXArray {
+         let r: MLXArray
+         if isLinear {
+             r = linearAttn!(
+@@ -1761,9 +1778,12 @@ final class Qwen35DecoderLayer: Module {
+                 inputLayerNorm(x), mask: attentionMask, cache: cache,
+                 positionOffset: positionOffset)
+         }
++        return x + r
++    }
+ 
+-        let h = x + r
+-        return h + (mlp as! UnaryLayer)(postAttentionLayerNorm(h))
++    /// Second half of the layer: `h + mlp(postAttentionLayerNorm(h))`.
++    func mlpBlock(_ h: MLXArray) -> MLXArray {
++        h + (mlp as! UnaryLayer)(postAttentionLayerNorm(h))
+     }
+ 
+     func cbv2Forward(
+@@ -2029,6 +2049,20 @@ public class Qwen35TextModelInner: Module {
      }
  }
  
@@ -23,12 +62,16 @@ index 7a1c9240..dbabfc8b 100644
 +    func layerwiseEmbed(_ inputs: MLXArray) -> MLXArray
 +    func layerwiseLayer(_ index: Int, _ hidden: MLXArray) -> MLXArray
 +    func layerwiseHead(_ hidden: MLXArray) -> MLXArray
++    /// Sublayers per layer: 2. Part 0 is `x + mixer(inputLayerNorm(x))`, part 1 is
++    /// `h + mlp(postAttentionLayerNorm(h))`; part 1 applied to part 0 equals `layerwiseLayer`.
++    var layerwiseSublayerCount: Int { get }
++    func layerwiseSublayer(_ index: Int, _ part: Int, _ hidden: MLXArray) -> MLXArray
 +}
 +
  public class Qwen35TextModel: Module, LLMModel, KVCacheDimensionProvider {
  
      // A recursive update reaches nested modules without their overrides.
-@@ -2800,3 +2810,43 @@ extension Qwen35Model: MTPCapable {
+@@ -2800,3 +2834,64 @@ extension Qwen35Model: MTPCapable {
          languageModel.makeMTPCache()
      }
  }
@@ -53,6 +96,23 @@ index 7a1c9240..dbabfc8b 100644
 +            ssmMask: nil, cache: nil, nConfirmed: 0, checkpointAfter: nil)
 +    }
 +
++    public var layerwiseSublayerCount: Int { 2 }
++
++    public func layerwiseSublayer(_ index: Int, _ part: Int, _ hidden: MLXArray) -> MLXArray {
++        let layer = model.layers[index]
++        if part == 1 { return layer.mlpBlock(hidden) }
++        precondition(part == 0, "layerwiseSublayer: part must be 0 or 1")
++        if layer.isLinear {
++            return layer.mixerBlock(
++                hidden, attentionMask: .none,
++                ssmMask: createSSMMask(h: hidden, cache: nil),
++                cache: nil, nConfirmed: 0, checkpointAfter: nil)
++        }
++        return layer.mixerBlock(
++            hidden, attentionMask: createAttentionMask(h: hidden, cache: nil),
++            ssmMask: nil, cache: nil, nConfirmed: 0, checkpointAfter: nil)
++    }
++
 +    public func layerwiseHead(_ hidden: MLXArray) -> MLXArray {
 +        let normed = model.norm(hidden)
 +        if let lmHead { return lmHead(normed) }
@@ -70,6 +130,10 @@ index 7a1c9240..dbabfc8b 100644
 +    }
 +    public func layerwiseHead(_ hidden: MLXArray) -> MLXArray {
 +        languageModel.layerwiseHead(hidden)
++    }
++    public var layerwiseSublayerCount: Int { languageModel.layerwiseSublayerCount }
++    public func layerwiseSublayer(_ index: Int, _ part: Int, _ hidden: MLXArray) -> MLXArray {
++        languageModel.layerwiseSublayer(index, part, hidden)
 +    }
 +}
 -- 
