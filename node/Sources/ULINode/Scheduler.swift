@@ -80,6 +80,7 @@ public final class Scheduler: @unchecked Sendable {
     private var discards: [Trainer] = []
     private let done = DispatchGroup()
     private let headroom: Int
+    private let cacheLimitBytes: Int?
     private let memory: @Sendable () -> (active: Int, limit: Int)
     // Loop-thread only.
     private var active: Active?
@@ -87,26 +88,35 @@ public final class Scheduler: @unchecked Sendable {
     /// - Parameter trainingHeadroomBytes: a micro-step runs only while MLX active memory
     ///   plus this headroom stays under MLX's memory limit. The default, 1.5 GB, covers the
     ///   1.19 GB peak increase the A3 run measured.
+    /// - Parameter mlxCacheLimitBytes: `start()` sets MLX's buffer cache limit (`Memory.cacheLimit`)
+    ///   to this; nil leaves the global untouched. The default is 1 GiB (design 0003, amendment 12).
     public convenience init(
-        base: BaseModel, bank: AdapterBank, trainingHeadroomBytes: Int = Scheduler.defaultHeadroomBytes
+        base: BaseModel, bank: AdapterBank, trainingHeadroomBytes: Int = Scheduler.defaultHeadroomBytes,
+        mlxCacheLimitBytes: Int? = Scheduler.defaultMLXCacheLimitBytes
     ) {
         self.init(
             base: base, bank: bank, trainingHeadroomBytes: trainingHeadroomBytes,
+            mlxCacheLimitBytes: mlxCacheLimitBytes,
             memory: { (active: Memory.activeMemory, limit: Memory.memoryLimit) })
     }
 
     /// `memory` reads MLX active memory and the memory limit; tests replace it.
     internal init(
         base: BaseModel, bank: AdapterBank, trainingHeadroomBytes: Int = Scheduler.defaultHeadroomBytes,
+        mlxCacheLimitBytes: Int? = nil,
         memory: @escaping @Sendable () -> (active: Int, limit: Int)
     ) {
         self.base = base
         self.bank = bank
         self.headroom = trainingHeadroomBytes
+        self.cacheLimitBytes = mlxCacheLimitBytes
         self.memory = memory
     }
 
     public static let defaultHeadroomBytes = 1_500_000_000
+
+    /// 1 GiB: the cache cap the A2 cache-cap report measured.
+    public static let defaultMLXCacheLimitBytes = 1 << 30
 
     /// Times the loop passed over a waiting job because memory headroom was short.
     public var memorySkips: Int { cond.withLock { skips } }
@@ -116,6 +126,7 @@ public final class Scheduler: @unchecked Sendable {
         if started || stopRequested { cond.unlock(); return }
         started = true
         cond.unlock()
+        if let cacheLimitBytes { Memory.cacheLimit = cacheLimitBytes }
         done.enter()
         let thread = Thread { [self] in
             run()

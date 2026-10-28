@@ -44,8 +44,7 @@ func runA1(ctx: RunContext) async throws -> Int32 {
     let base = try await BaseModel.load(directory: ctx.args.model)
     let prompts = A1Prompts(tokenizer: base.tokenizer, labels: data.labels)
     let bank = try AdapterBank(base: base)
-    let scheduler = Scheduler(base: base, bank: bank)
-    scheduler.start()
+    let scheduler = ctx.startScheduler(base: base, bank: bank)
     ctx.sampler.start()
 
     // 1. Base accuracy with the full label list.

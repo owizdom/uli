@@ -1,6 +1,6 @@
 # Scheduler
 
-> Last updated: 2026-10-27
+> Last updated: 2026-10-28
 
 How the node's one loop shares the GPU between serving requests and training
 an adapter, so training only uses the gaps. For people changing
@@ -31,7 +31,12 @@ stateDiagram-v2
   Training --> Waiting: job finished or detached
 ```
 
-1. `start()` launches one thread that runs `run()`. Only this thread runs model
+1. `start()` first sets MLX's buffer cache limit (`Memory.cacheLimit`) to the
+   `mlxCacheLimitBytes` parameter of `Scheduler.init`, 1 GiB by default
+   (`Scheduler.defaultMLXCacheLimitBytes`, design 0003, amendment 12; the
+   [cache-cap report](../reports/2026-10-28-a2-cache-cap.md) measured it). A nil
+   value leaves the global as it was. The limit is process wide, so the last
+   scheduler to start wins. Then it launches one thread that runs `run()`. Only this thread runs model
    forward passes or `Trainer.advance`.
 2. Each iteration takes one unit under the lock (`nextUnit`): a serving step if
    a request is active or queued, otherwise a training unit if a trainer is
@@ -89,7 +94,9 @@ stateDiagram-v2
    until the next `attach`. A micro-step suspended for the detached job, or for
    a trainer replaced by `attach`, is discarded by the loop thread before its
    next unit (`nextUnit`), not necessarily before the call returns.
-8. `submit`, `attach`, `detachJob`, `detachJobAndWait`, `microStepReports` and
+8. After `start()` returns, `Memory.cacheLimit` equals `mlxCacheLimitBytes`
+   unless that is nil, in which case `start()` has not touched it (`start`).
+9. `submit`, `attach`, `detachJob`, `detachJobAndWait`, `microStepReports` and
    `memorySkips` take the lock and are safe from any thread.
 
 ## Failure modes
@@ -109,6 +116,7 @@ stateDiagram-v2
 | Concern | Symbol in `node/Sources/ULINode/Scheduler.swift` |
 |---|---|
 | Loop and thread | `Scheduler.start`, `Scheduler.run` |
+| Cache cap | `Scheduler.init`, `Scheduler.defaultMLXCacheLimitBytes`, `Scheduler.start` |
 | Choosing the next unit | `Scheduler.nextUnit` |
 | Prefill and decode | `Scheduler.servingStep`, `Scheduler.finish` |
 | Memory check and skip count | `Scheduler.nextUnit`, `Scheduler.memorySkips` |

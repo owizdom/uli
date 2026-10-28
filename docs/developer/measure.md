@@ -1,6 +1,6 @@
 # Run a measurement
 
-> Last updated: 2026-10-27
+> Last updated: 2026-10-28
 
 How to run one of the `uli-bench` measurements on the real model and turn its
 evidence bundle into a report. The rules every run follows are in
@@ -40,11 +40,13 @@ evidence bundle into a report. The rules every run follows are in
    0.2 requests per second), `--cache-limit-mb N`. A2 runs under 10 minutes per arm are marked
    `smoke` in the summary.
 
-   `--cache-limit-mb N` sets MLX's buffer cache limit to N megabytes before the
-   model loads (`Memory.cacheLimit`), which bounds the memory MLX keeps for
-   reuse between allocations. The summary records it as `mlx_cache_limit_bytes`
-   in `results`, or null when the flag is absent, so runs with different limits
-   are not compared by accident. Every `micro_step_end` event carries
+   The scheduler caps MLX's buffer cache at 1 GiB when it starts
+   (`Scheduler.defaultMLXCacheLimitBytes`), which bounds the memory MLX keeps
+   for reuse between allocations. `--cache-limit-mb N` overrides that cap with
+   N megabytes. The summary records the limit read back from MLX after the
+   scheduler started as `mlx_cache_limit_bytes` in `results`, so a run without
+   the flag records 1,073,741,824. Runs with different limits are not compared
+   by accident. Every `micro_step_end` event carries
    `longest_piece_kind`, and the A2 and A3 summaries count micro-steps per kind
    under `longest_piece_kind_counts`.
 

@@ -26,8 +26,7 @@ func runA3(ctx: RunContext) async throws -> Int32 {
     let loadPrompts = try fixedLengthPrompts(
         tokenizer: base.tokenizer, rows: data.train, count: 16, tokens: 200, seed: ctx.args.seed)
     let bank = try AdapterBank(base: base)
-    let scheduler = Scheduler(base: base, bank: bank)
-    scheduler.start()
+    let scheduler = ctx.startScheduler(base: base, bank: bank)
     ctx.sampler.start()
     let loaded = mem()
 

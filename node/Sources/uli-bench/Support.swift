@@ -25,7 +25,7 @@ struct BenchArgs {
     var rate: Double = 0.2
     /// A1: passes over the 2,000 training rows.
     var epochs: Int = 1
-    /// MLX buffer cache limit in megabytes, set at startup; nil leaves MLX's default.
+    /// MLX buffer cache limit in megabytes; overrides the scheduler's default. nil keeps the default.
     var cacheLimitMB: Int?
     var raw: [String]
 
@@ -178,11 +178,24 @@ final class RunContext: @unchecked Sendable {
     let log = EventLog()
     let sampler: Sampler
     let started = Date()
+    /// The MLX cache limit read back after the scheduler started; recorded in summary.json.
+    private(set) var effectiveCacheLimitBytes: Int?
 
     init(args: BenchArgs, pre: Preflight) {
         self.args = args
         self.pre = pre
         sampler = Sampler(intervalSeconds: 0.5, source: Sampler.memorySource())
+    }
+
+    /// Builds and starts the scheduler with the scheduler's default cache cap, or the
+    /// `--cache-limit-mb` value when given, then records the limit MLX reports.
+    func startScheduler(base: BaseModel, bank: AdapterBank) -> Scheduler {
+        let scheduler = args.cacheLimitBytes.map {
+            Scheduler(base: base, bank: bank, mlxCacheLimitBytes: $0)
+        } ?? Scheduler(base: base, bank: bank)
+        scheduler.start()
+        effectiveCacheLimitBytes = Memory.cacheLimit
+        return scheduler
     }
 
     /// Writes the bundle. `fatal` marks the run invalid and exit code 2.
@@ -203,7 +216,7 @@ final class RunContext: @unchecked Sendable {
             source: pre.source, model: pre.model, machineStart: pre.machine, machineEnd: machineEnd)
         var res = results
         res["seed"] = .number(Double(args.seed))
-        res["mlx_cache_limit_bytes"] = args.cacheLimitBytes.map { JSONNode.int($0) } ?? JSONNode.null
+        res["mlx_cache_limit_bytes"] = effectiveCacheLimitBytes.map { JSONNode.int($0) } ?? JSONNode.null
         let summary = Summary(
             run: args.run, valid: validity.valid, invalidReasons: validity.reasons, validity: validity,
             verdicts: verdicts, results: res)
