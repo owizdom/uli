@@ -18,4 +18,5 @@ an older one instead of editing it.
 | 2026-10-28 | [Prior-art survey](2026-10-28-prior-art-survey.md): LLMStation, DeltaServe and LOCAL already share a base model between fine-tuning and serving with suspendable training; uli's newness is its platform and sublayer mechanics |
 | 2026-10-28 | [A2 with sublayer pieces](2026-10-28-a2-sublayer-pieces.md): typical pieces 0.01 to 0.08 s, but longest piece p99 0.83 s from the gated-delta mixer backward and spikes under heavy memory pressure; TTFT p99 passes, update rate 0.7 per minute fails |
 | 2026-10-28 | [A1 tuning round 2, three epochs with decay](2026-10-28-a1-three-epochs-decay.md): A1 passes; adapter 91.2% against base 73.8%, +17.4 against the locked +15; 44 misses, all near-neighbour intents; 16.4 tokens per second on an idle Mac |
+| 2026-10-28 | [A2 on a quiet machine](2026-10-28-a2-quiet-machine.md): every A2 verdict passes with no code change; longest piece p99 0.136 s, 0 swap-outs; update rate 1.0 per minute, at its threshold |
 | 2026-10-28 | [M0 go or no-go](2026-10-28-m0-go-no-go.md): A3, A5, A6 met; A1 and A2 not met; no kill criterion met; continue with named levers |

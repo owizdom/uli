@@ -9,9 +9,9 @@ milestone; log entries are never edited.
 
 | Field | Value |
 |---|---|
-| Phase | M0: A1, A3, A5, A6 met (A1 +17.4 against the locked +15 after tuning round 2); A2 longest piece p99 0.83 s is the last open test; M1 waits for M0 |
+| Phase | M0: A1, A2, A3, A5, A6 all met on the 16 GiB M1 Pro (A2 on a quiet machine, update rate at its threshold); approver decides M0 close and F11 |
 | Built | Bootstrap and patch 0001, node package with the M0 seam contract (stubs), Banking77 splits, 25 M0 tests, base model load, adapter layer and bank |
-| Next action | Approver chooses the next step for A2 (gated-delta mixer backward by time chunk, and a clean-memory A2 run) |
+| Next action | Approver: close M0 or repeat A2 first; keep or park F11 (tests written on `owizdom/t4-recurrence-chunk`, not compiled) |
 | Blockers | None |
 | Pins | d-inference `bab16fe8a`; `mlx-swift-lm` `aee6ebb6` plus patches `0001`, `0002`; `mlx-swift` `eedca444` (resolved by the pin; d-inference uses `4926d3d9`) |
 
@@ -382,4 +382,13 @@ milestone; log entries are never edited.
   split is needed for A2 but cannot pass it alone, because the p99 is a
   memory-pressure spike. A2 rerun on a quiet machine started 18:06 UTC at
   `a427c49` with about 6 GB free.
+- T4 tests for amendments 16 to 22 written (`claude-sonnet-5-5`), 20 tests on
+  `owizdom/t4-recurrence-chunk`, not compiled while A2 measured.
+- A2 at `a427c49c` with 5.8 GiB free, valid:
+  [report](reports/2026-10-28-a2-quiet-machine.md). Every verdict passes with
+  no code change: longest piece p99 0.136 s, 0 of 12,052 pieces over 0.25 s,
+  0 swap-outs, pressure normal; updates 1.0 per minute in the slowest arm,
+  exactly the threshold. The sublayer run's 0.83 s tail was memory pressure.
+  F11 would add compute per micro-step and endanger the update rate, so its
+  next step waits for the approver.
 
