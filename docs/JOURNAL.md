@@ -394,4 +394,12 @@ milestone; log entries are never edited.
 - Approver decisions after the quiet-machine A2: repeat A2 once before closing
   M0, because the update rate sits at its threshold on one run; park F11 with
   its approved design and the T4 tests kept on `owizdom/t4-recurrence-chunk`.
+- A2 repeat at `b0db4330` with 3.6 GiB free, valid:
+  [report](reports/2026-10-28-a2-quiet-repeat.md). Every verdict passes
+  again: longest piece p99 0.130 s, 0 of 12,183 pieces over 0.25 s, 1.1
+  updates per minute in the slowest arm, 0 swap-outs.
+- Real-model acceptance tests at `19441ab`, clean tree:
+  `scripts/test-node.sh --filter ULIAcceptanceTests`, 2 tests, 0 skipped,
+  both pass in 153.8 s (A3 thresholds 31.9 s, A5 first 64 tokens identical
+  122.0 s).
 

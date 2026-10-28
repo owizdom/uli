@@ -1,0 +1,300 @@
+{
+  "invalidReasons" : [
+
+  ],
+  "results" : {
+    "added_wait_definition" : "per request index, candidate-arm TTFT minus the TTFT of the same index in the paired baseline arm, which replays the same arrival schedule and prompts",
+    "added_wait_seconds" : {
+      "count" : 226,
+      "max" : 0.7924372920000007,
+      "p50" : -0.015041875000000093,
+      "p90" : 0.283573541,
+      "p99" : 0.6831429160000004
+    },
+    "arm_pairing" : "arms 0,1 share one arrival schedule and prompts; arms 2,3 share another",
+    "arms" : [
+      {
+        "arm" : 0,
+        "candidate" : false,
+        "failed_requests" : 0,
+        "longest_piece_seconds" : {
+          "count" : 0,
+          "max" : null,
+          "p50" : null,
+          "p90" : null,
+          "p99" : null
+        },
+        "micro_step_compute_seconds" : {
+          "count" : 0,
+          "max" : null,
+          "p50" : null,
+          "p90" : null,
+          "p99" : null
+        },
+        "micro_step_span_seconds" : {
+          "count" : 0,
+          "max" : null,
+          "p50" : null,
+          "p90" : null,
+          "p99" : null
+        },
+        "optimizer_updates" : 0,
+        "optimizer_updates_per_minute" : 0,
+        "requests" : 116,
+        "system" : {
+          "cpu_busy_max" : 0.44191919191919193,
+          "cpu_busy_median" : 0.03759398496240601,
+          "free_max_bytes" : 561217536,
+          "free_median_bytes" : 241516544,
+          "free_min_bytes" : 71499776,
+          "gpu_utilization_max" : 100,
+          "gpu_utilization_median" : 92,
+          "memory_pressure_max" : 1,
+          "swapouts_pages" : 0
+        },
+        "ttft_seconds" : {
+          "count" : 116,
+          "max" : 22.773267625,
+          "p50" : 4.489072125,
+          "p90" : 11.937151292,
+          "p99" : 19.627864834
+        }
+      },
+      {
+        "arm" : 1,
+        "candidate" : true,
+        "failed_requests" : 0,
+        "longest_piece_seconds" : {
+          "count" : 44,
+          "max" : 0.122316458,
+          "p50" : 0.086308958,
+          "p90" : 0.107535042,
+          "p99" : 0.122316458
+        },
+        "micro_step_compute_seconds" : {
+          "count" : 44,
+          "max" : 5.999145756,
+          "p50" : 4.337192001,
+          "p90" : 4.866356297,
+          "p99" : 5.999145756
+        },
+        "micro_step_span_seconds" : {
+          "count" : 44,
+          "max" : 103.009382542,
+          "p50" : 7.232319708,
+          "p90" : 32.046735625,
+          "p99" : 103.009382542
+        },
+        "optimizer_updates" : 11,
+        "optimizer_updates_per_minute" : 1.1,
+        "requests" : 116,
+        "system" : {
+          "cpu_busy_max" : 0.4275,
+          "cpu_busy_median" : 0.04859335038363171,
+          "free_max_bytes" : 1390886912,
+          "free_median_bytes" : 704299008,
+          "free_min_bytes" : 60194816,
+          "gpu_utilization_max" : 100,
+          "gpu_utilization_median" : 92,
+          "memory_pressure_max" : 1,
+          "swapouts_pages" : 0
+        },
+        "ttft_seconds" : {
+          "count" : 116,
+          "max" : 22.939083375,
+          "p50" : 4.17803925,
+          "p90" : 12.018713542,
+          "p99" : 19.788084083
+        }
+      },
+      {
+        "arm" : 2,
+        "candidate" : false,
+        "failed_requests" : 0,
+        "longest_piece_seconds" : {
+          "count" : 0,
+          "max" : null,
+          "p50" : null,
+          "p90" : null,
+          "p99" : null
+        },
+        "micro_step_compute_seconds" : {
+          "count" : 0,
+          "max" : null,
+          "p50" : null,
+          "p90" : null,
+          "p99" : null
+        },
+        "micro_step_span_seconds" : {
+          "count" : 0,
+          "max" : null,
+          "p50" : null,
+          "p90" : null,
+          "p99" : null
+        },
+        "optimizer_updates" : 0,
+        "optimizer_updates_per_minute" : 0,
+        "requests" : 110,
+        "system" : {
+          "cpu_busy_max" : 0.3037974683544304,
+          "cpu_busy_median" : 0.03667481662591687,
+          "free_max_bytes" : 1808957440,
+          "free_median_bytes" : 1530167296,
+          "free_min_bytes" : 735854592,
+          "gpu_utilization_max" : 100,
+          "gpu_utilization_median" : 92,
+          "memory_pressure_max" : 1,
+          "swapouts_pages" : 0
+        },
+        "ttft_seconds" : {
+          "count" : 110,
+          "max" : 16.38321175,
+          "p50" : 2.108977542,
+          "p90" : 8.195920583,
+          "p99" : 15.996948083
+        }
+      },
+      {
+        "arm" : 3,
+        "candidate" : true,
+        "failed_requests" : 0,
+        "longest_piece_seconds" : {
+          "count" : 49,
+          "max" : 0.13040475,
+          "p50" : 0.085802959,
+          "p90" : 0.106264708,
+          "p99" : 0.13040475
+        },
+        "micro_step_compute_seconds" : {
+          "count" : 49,
+          "max" : 6.004796752,
+          "p50" : 4.352434415,
+          "p90" : 4.734682574,
+          "p99" : 6.004796752
+        },
+        "micro_step_span_seconds" : {
+          "count" : 49,
+          "max" : 39.20907775,
+          "p50" : 8.128674416,
+          "p90" : 29.524961917,
+          "p99" : 39.20907775
+        },
+        "optimizer_updates" : 12,
+        "optimizer_updates_per_minute" : 1.2,
+        "requests" : 110,
+        "system" : {
+          "cpu_busy_max" : 0.25440806045340053,
+          "cpu_busy_median" : 0.05089820359281437,
+          "free_max_bytes" : 1265238016,
+          "free_median_bytes" : 659177472,
+          "free_min_bytes" : 67141632,
+          "gpu_utilization_max" : 100,
+          "gpu_utilization_median" : 92,
+          "memory_pressure_max" : 1,
+          "swapouts_pages" : 0
+        },
+        "ttft_seconds" : {
+          "count" : 110,
+          "max" : 17.0805395,
+          "p50" : 2.208020084,
+          "p90" : 8.425618333,
+          "p99" : 16.5502455
+        }
+      }
+    ],
+    "baseline_ttft_seconds" : {
+      "count" : 226,
+      "max" : 22.773267625,
+      "p50" : 3.335805042,
+      "p90" : 11.009782292,
+      "p99" : 18.204980833
+    },
+    "candidate_longest_piece_seconds" : {
+      "count" : 93,
+      "max" : 0.13040475,
+      "p50" : 0.0859775,
+      "p90" : 0.106264708,
+      "p99" : 0.13040475
+    },
+    "candidate_micro_step_compute_seconds" : {
+      "count" : 93,
+      "max" : 6.004796752,
+      "p50" : 4.352434415,
+      "p90" : 4.754791341,
+      "p99" : 6.004796752
+    },
+    "candidate_ttft_seconds" : {
+      "count" : 226,
+      "max" : 22.939083375,
+      "p50" : 3.225385416,
+      "p90" : 11.210827,
+      "p99" : 18.06396775
+    },
+    "failed_requests" : 0,
+    "longest_piece_kind_codes" : "longest_piece_kind in micro_step_end events is an index: 0 embed, 1 forward, 2 head, 3 backward, 4 update, -1 unnamed",
+    "longest_piece_kind_counts" : {
+      "backward" : 90,
+      "embed" : 0,
+      "forward" : 0,
+      "head" : 3,
+      "update" : 0
+    },
+    "minutes_per_arm" : 10,
+    "mlx_cache_limit_bytes" : 1073741824,
+    "output_tokens" : 64,
+    "prompt_tokens" : 200,
+    "rate_per_second" : 0.2,
+    "seed" : 0,
+    "smoke" : false
+  },
+  "run" : "a2-serving",
+  "valid" : true,
+  "validity" : {
+    "maxGapSeconds" : 0,
+    "missingEvents" : [
+
+    ],
+    "reasons" : [
+
+    ],
+    "samplerGaps" : 0,
+    "valid" : true
+  },
+  "verdicts" : [
+    {
+      "comparison" : "<=",
+      "name" : "failed_requests",
+      "pass" : true,
+      "threshold" : 0,
+      "value" : 0
+    },
+    {
+      "comparison" : "<=",
+      "name" : "ttft_p50_seconds",
+      "pass" : true,
+      "threshold" : 3.6693855462000005,
+      "value" : 3.225385416
+    },
+    {
+      "comparison" : "<=",
+      "name" : "ttft_p99_seconds",
+      "pass" : true,
+      "threshold" : 18.435385583000002,
+      "value" : 18.06396775
+    },
+    {
+      "comparison" : "<=",
+      "name" : "longest_piece_p99_seconds",
+      "pass" : true,
+      "threshold" : 0.25,
+      "value" : 0.13040475
+    },
+    {
+      "comparison" : ">=",
+      "name" : "optimizer_updates_per_minute_min_arm",
+      "pass" : true,
+      "threshold" : 1,
+      "value" : 1.1
+    }
+  ]
+}
