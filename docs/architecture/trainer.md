@@ -1,6 +1,6 @@
 # Trainer
 
-> Last updated: 2026-10-27
+> Last updated: 2026-10-28
 
 How the node trains one adapter one micro-step at a time, on the frozen base
 model it also serves, split into pieces so a scheduler can run a serving step
@@ -41,8 +41,14 @@ flowchart TB
    L decoder layers (design 0003). The base model must conform to
    `LayerwiseLanguageModel` (patch `0002`), or `advance` throws.
    The piece at index 0 embeds the tokens. Pieces 1 to L run one layer each and
-   keep only that layer's output hidden state. The head piece computes the
-   loss and the cotangent of the last hidden state with `valueAndGrad`. The
+   keep only that layer's output hidden state. The head piece selects, from the last hidden
+   state, the rows of the positions whose next token is a completion token
+   (position p predicts token p + 1, so p from `completionStart - 1` to the
+   second to last). Only those rows go through the final norm, the output head
+   and the cross entropy, in one `valueAndGrad` over the last hidden state
+   (design 0003, amendment 11). The cotangent has the full shape and is zero
+   at the unselected positions. With no completion token left, the head piece
+   skips the head: loss 0 and a zero cotangent. The
    next L pieces run from the last layer to the first: each recomputes layer i
    from its stored input inside an MLX `vjp` with respect to that input and
    layer i's adapter arrays (keys with the prefix `layers.<i>.`), given the
@@ -55,7 +61,9 @@ flowchart TB
    differentiable path (patch `0001`). A `defer` restores eval mode at the end
    of every piece, so the model is in eval mode between pieces.
 5. The loss is float32 next-token cross entropy over completion tokens only,
-   averaged over those tokens.
+   averaged over those tokens. The head never sees the prompt positions, which
+   keeps the logits at completion length times the vocabulary instead of
+   sequence length times the vocabulary.
 6. Yield points: `advance` runs at least one piece per call, then asks
    `shouldYield` after each piece except the last of the micro-step, so the
    update piece has a yield point before it. A true
@@ -87,24 +95,30 @@ flowchart TB
 
 1. Only the adapter's arrays receive gradients; the base model's arrays are
    never written (`advance` differentiates the adapter arrays only).
-2. Gradients equal those of one whole-sequence `valueAndGrad`, within float
+2. The loss and the cotangent of the last hidden state equal those of the head
+   over all positions with the completion mask, because RMS norm and the output
+   head act on each position independently. A test builds that reference from
+   the public layerwise API and compares the loss and every raw gradient,
+   including a one-token completion and a fully truncated one
+   (`HeadPositionsTests`).
+3. Gradients equal those of one whole-sequence `valueAndGrad`, within float
    tolerance, because each backward piece recomputes exactly its layer. A test
    compares the raw gradients in `lastStepGradients` with the whole-sequence
    ones; on the tiny model they agree exactly.
-3. Each piece returns only after everything it produced is evaluated, so no
+4. Each piece returns only after everything it produced is evaluated, so no
    lazy work spills into a serving step.
-4. The model is in eval mode whenever no piece is running, including while a
+5. The model is in eval mode whenever no piece is running, including while a
    micro-step is suspended.
-5. The binding is restored after every piece (`withBound`), so serving never
+6. The binding is restored after every piece (`withBound`), so serving never
    sees a traced array.
-6. While a micro-step is suspended, the adapter arrays and the counters are
+7. While a micro-step is suspended, the adapter arrays and the counters are
    unchanged.
-7. Same seed, examples and order give the same adapter, with or without serving
+8. Same seed, examples and order give the same adapter, with or without serving
    steps between pieces, because the trainer keeps all its state itself.
-8. `isFinished`, `microSteps`, `optimizerUpdates` and `isSuspended` are
+9. `isFinished`, `microSteps`, `optimizerUpdates` and `isSuspended` are
    lock-protected.
-9. The update is one piece with a yield point before it, so `longestPieceNanos`
-   covers every unit a request can wait behind.
+10. The update is one piece with a yield point before it, so `longestPieceNanos`
+    covers every unit a request can wait behind.
 
 ## Failure modes
 
@@ -131,6 +145,7 @@ flowchart TB
 | Concern | Symbol in `node/Sources/ULINode/Trainer.swift` |
 |---|---|
 | Tokenization and data order | `Trainer.init` |
+| Head rows and loss | `Trainer.runPiece` (head branch), `Trainer.lastHeadRows` for tests |
 | One step, resumable | `Trainer.advance`, `Trainer.Step` |
 | Fixed-length wrapper | `Trainer.microStep` |
 | The update piece | `Trainer.update`, `Trainer.kind(of:layers:total:)` |

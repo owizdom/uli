@@ -77,6 +77,8 @@ public final class Trainer: @unchecked Sendable {
         var cotangent: MLXArray?
         var grads: [String: MLXArray] = [:]
         var loss: Float = 0
+        /// Rows the head piece ran on.
+        var headRows = 0
         var total: Int
         var updated = false
 
@@ -93,11 +95,16 @@ public final class Trainer: @unchecked Sendable {
 
     private var current: Step?
     private var lastGradients: [String: MLXArray] = [:]
+    private var lastHeadRowCount = 0
 
     /// The raw adapter gradients of the last micro-step that ended: the sum over its backward
     /// pieces, before accumulation averaging and AdamW. Empty before the first micro-step and
     /// after one with no loss. Test-visible only (design 0003 tests, review R2-2).
     internal var lastStepGradients: [String: MLXArray] { lock.withLock { lastGradients } }
+
+    /// How many rows the head piece ran on in the last micro-step that ended. Test-visible only
+    /// (design 0003, amendment 11).
+    internal var lastHeadRows: Int { lock.withLock { lastHeadRowCount } }
 
     /// Runs pieces of the current micro-step (design 0003) until it ends, and
     /// returns its report, or until `shouldYield()` is true between two pieces,
@@ -214,21 +221,34 @@ public final class Trainer: @unchecked Sendable {
         } else if piece == layers + 1 {
             model.train(true)
             defer { model.train(false) }
-            let targets = MLXArray(Array(tokens.dropFirst()))
-            let mask = MLXArray(
-                (1 ..< tokens.count).map { $0 >= step.sequence.completionStart ? Float(1) : 0 })
-            let count = max(mask.sum().item(Float.self), 1)
-            let (values, gradients) = valueAndGrad(
-                { (p: [MLXArray]) -> [MLXArray] in
-                    let logits = lm.layerwiseHead(p[0])
-                    let ce = crossEntropy(
-                        logits: logits[0].asType(.float32), targets: targets, reduction: .none)
-                    return [(ce * mask).sum() / count]
-                },
-                argumentNumbers: [0])([step.hidden[layers]!])
-            eval(values + gradients)
-            step.loss = values[0].item(Float.self)
-            step.cotangent = gradients[0]
+            // Design 0003, amendment 11: only the positions whose next token is a completion
+            // token reach the final norm, the output head and the loss. Position p predicts
+            // token p + 1, so the rows are p in completionStart - 1 ..< count - 1.
+            let first = max(step.sequence.completionStart - 1, 0)
+            let rows = max(tokens.count - 1 - first, 0)
+            step.headRows = rows
+            let hiddenIn = step.hidden[layers]!
+            if rows == 0 {
+                // No completion token survived truncation: loss 0 and a zero cotangent.
+                step.loss = 0
+                step.cotangent = MLXArray.zeros(like: hiddenIn)
+                eval(step.cotangent!)
+            } else {
+                let positions = MLXArray(Array(first ..< tokens.count - 1).map { Int32($0) })
+                let targets = MLXArray(Array(tokens.dropFirst().suffix(rows)))
+                let (values, gradients) = valueAndGrad(
+                    { (p: [MLXArray]) -> [MLXArray] in
+                        let selected = take(p[0], positions, axis: 1)
+                        let logits = lm.layerwiseHead(selected)
+                        let ce = crossEntropy(
+                            logits: logits[0].asType(.float32), targets: targets, reduction: .mean)
+                        return [ce]
+                    },
+                    argumentNumbers: [0])([hiddenIn])
+                eval(values + gradients)
+                step.loss = values[0].item(Float.self)
+                step.cotangent = gradients[0]
+            }
             step.hidden[layers] = nil
         } else {
             let i = layers - 1 - (piece - layers - 2)
@@ -264,6 +284,7 @@ public final class Trainer: @unchecked Sendable {
         var updated = false
         try lock.withLock {
             lastGradients = grads
+            lastHeadRowCount = step.headRows
             if !grads.isEmpty {
                 for (key, g) in grads {
                     accumulated[key] = accumulated[key].map { $0 + g } ?? g
