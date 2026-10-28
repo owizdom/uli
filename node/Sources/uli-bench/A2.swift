@@ -104,6 +104,29 @@ func runA2(ctx: RunContext) async throws -> Int32 {
         if candidate, let adapter {
             let steps = scheduler.microStepReports.filter { $0.endNanos > armStart && $0.startNanos < windowEnd }
             result.reports = steps
+            do {
+                // One `piece` event per piece (design 0003, amendment 14). id is the micro-step's
+                // index in the scheduler's reports.
+                let all = scheduler.microStepReports
+                // The bench target does not link MLXLLM: layers come from the piece count,
+                // 2 * layers * 2 sublayers + 3 (Qwen3.5 has two sublayers).
+                let sublayers = 2
+                for r in steps where r.pieces > 3 {
+                    let layers = (r.pieces - 3) / (2 * sublayers)
+                    let step = UInt64(all.firstIndex(where: { $0.startNanos == r.startNanos }) ?? 0)
+                    for (n, ns) in r.pieceNanos.enumerated() {
+                        let info = Trainer.pieceInfo(
+                            of: n, layers: layers, sublayers: sublayers)
+                        ctx.log.append(
+                            "piece", id: step,
+                            values: [
+                                "index": Double(n), "kind": Double(pieceKindCode(info.kind)),
+                                "layer": Double(info.layer ?? -1), "part": Double(info.part ?? -1),
+                                "ns": Double(ns),
+                            ], at: r.endNanos)
+                    }
+                }
+            }
             result.pieceSeconds = steps.map { Double($0.longestPieceNanos) / 1e9 }
             result.computeSeconds = steps.map { Double($0.computeNanos) / 1e9 }
             result.spanSeconds = steps.map { Double($0.durationNanos) / 1e9 }
