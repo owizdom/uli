@@ -19,11 +19,11 @@ two training steps. So uli has its own step.
 ```mermaid
 flowchart TB
   Pick[next example from the epoch order] --> Embed[piece 0: embed]
-  Embed --> Fwd[pieces 1 to L: forward layer i, keep only its output]
-  Fwd --> Head[piece L+1: loss and cotangent of h L]
-  Head --> Bwd[pieces L+2 to 2L+1: backward layer i, L-1 down to 0]
-  Bwd -->|vjp over h i and layer i adapter arrays| Add[add layer gradients to the step]
-  Add --> End[piece 2L+2, the update: accumulate, AdamW, bank.replace]
+  Embed --> Fwd[pieces 1 to LS: forward sublayer part q of layer i, keep only its output]
+  Fwd --> Head[piece LS+1: loss and cotangent of the last hidden state]
+  Head --> Bwd[pieces LS+2 to 2LS+1: backward sublayer, last to first]
+  Bwd -->|vjp over the sublayer input and its adapter arrays| Add[add sublayer gradients to the step]
+  Add --> End[piece 2LS+2, the update: accumulate, AdamW, bank.replace]
   End --> Rep[report]
   Fwd -.->|shouldYield true| Susp[suspended, returns nil]
   Head -.-> Susp
@@ -37,11 +37,14 @@ flowchart TB
 2. The order of examples is a Fisher-Yates shuffle driven by a SplitMix64
    generator seeded from `seed` and the epoch number. It never touches MLX's
    global random state.
-3. `Trainer.advance` runs a micro-step as a state machine of 2L + 3 pieces for
-   L decoder layers (design 0003). The base model must conform to
+3. `Trainer.advance` runs a micro-step as a state machine of 2·L·S + 3 pieces for
+   L decoder layers of S sublayers each (design 0003, amendment 13). Qwen3.5 has S = 2:
+   part 0 is the mixer half `x + mixer(inputLayerNorm(x))`, part 1 is the MLP half
+   `h + mlp(postAttentionLayerNorm(h))` (`layerwiseSublayer`, patch `0002`); composing the
+   two equals `layerwiseLayer` bit for bit in eval, so a 32-layer model has 131 pieces. The base model must conform to
    `LayerwiseLanguageModel` (patch `0002`), or `advance` throws.
-   The piece at index 0 embeds the tokens. Pieces 1 to L run one layer each and
-   keep only that layer's output hidden state. The head piece selects, from the last hidden
+   The piece at index 0 embeds the tokens. Pieces 1 to L·S run one sublayer each, layer 0 part 0 first, and
+   keep only that sublayer's output hidden state. The head piece selects, from the last hidden
    state, the rows of the positions whose next token is a completion token
    (position p predicts token p + 1, so p from `completionStart - 1` to the
    second to last). Only those rows go through the final norm, the output head
@@ -49,12 +52,15 @@ flowchart TB
    (design 0003, amendment 11). The cotangent has the full shape and is zero
    at the unselected positions. With no completion token left, the head piece
    skips the head: loss 0 and a zero cotangent. The
-   next L pieces run from the last layer to the first: each recomputes layer i
+   next L·S pieces run from the last sublayer to the first: each recomputes that sublayer
    from its stored input inside an MLX `vjp` with respect to that input and
-   layer i's adapter arrays (keys with the prefix `layers.<i>.`), given the
+   its adapter arrays (part 0 owns the keys of `layers.<i>.` outside `mlp.`, part 1 owns
+   `layers.<i>.mlp.`; every key belongs to exactly one sublayer), given the
    cotangent of its output. The adapter gradients join the step's gradients and
-   the stored input is released. The last piece, index 2L + 2, is the update
-   described in item 7. A sequence under 2 tokens has no loss and runs the
+   the stored input is released. The last piece, index 2·L·S + 2, is the update
+   described in item 7. Each piece's time is recorded in `MicroStepReport.pieceNanos`, in piece
+   order, with the same `max(elapsed, 1)` as `computeNanos` (design 0003, amendment 14). Its maximum is
+   `longestPieceNanos`; `Trainer.pieceInfo(of:layers:sublayers:)` names the layer and part of an index. A sequence under 2 tokens has no loss and runs the
    update alone, one piece.
 4. Inside a piece, `withBound` binds the adapter arrays, and the piece sets
    training mode, which routes the Qwen3.5 gated-delta layers to their
@@ -148,7 +154,8 @@ flowchart TB
 | Head rows and loss | `Trainer.runPiece` (head branch), `Trainer.lastHeadRows` for tests |
 | One step, resumable | `Trainer.advance`, `Trainer.Step` |
 | Fixed-length wrapper | `Trainer.microStep` |
-| The update piece | `Trainer.update`, `Trainer.kind(of:layers:total:)` |
+| The update piece | `Trainer.update` |
+| Piece labels | `Trainer.pieceInfo(of:layers:sublayers:total:)`, `Trainer.pieceInfos(pieces:sublayers:)` |
 | Report fields | `MicroStepReport.computeNanos`, `MicroStepReport.longestPieceKind`, `Trainer.makeReport` |
 | Raw gradients for tests | `Trainer.lastStepGradients` |
 | Dropping a suspended step | `Trainer.discardSuspended` |

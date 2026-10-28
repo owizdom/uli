@@ -7,6 +7,19 @@ import MLXLMCommon
 import MLXNN
 import MLXOptimizers
 
+/// What one piece of a micro-step is (design 0003, amendment 13).
+public struct PieceInfo: Equatable, Sendable {
+    public var kind: String
+    public var layer: Int?
+    public var part: Int?
+
+    public init(kind: String, layer: Int? = nil, part: Int? = nil) {
+        self.kind = kind
+        self.layer = layer
+        self.part = part
+    }
+}
+
 /// Trains one adapter, one micro-step per call (design 0001, invariants 4 to 6).
 public final class Trainer: @unchecked Sendable {
     private struct Sequence {
@@ -66,13 +79,16 @@ public final class Trainer: @unchecked Sendable {
         let arrays: [String: MLXArray]
         let start: UInt64
         let layers: Int
+        let sublayers: Int
         /// Pieces done so far, and the index of the next one.
         var next = 0
         var longest: UInt64 = 0
         var longestKind = ""
+        var pieceNanos: [UInt64] = []
         /// Time spent running pieces, excluding suspended time.
         var compute: UInt64 = 0
-        /// `hidden[i]` is the input of layer i, `hidden[layers]` the output of the last layer.
+        /// `hidden[i * sublayers + p]` is the input of sublayer p of layer i;
+        /// `hidden[layers * sublayers]` is the output of the last layer.
         var hidden: [MLXArray?]
         var cotangent: MLXArray?
         var grads: [String: MLXArray] = [:]
@@ -82,14 +98,18 @@ public final class Trainer: @unchecked Sendable {
         var total: Int
         var updated = false
 
-        init(sequence: Sequence, arrays: [String: MLXArray], layers: Int, start: UInt64) {
+        init(
+            sequence: Sequence, arrays: [String: MLXArray], layers: Int, sublayers: Int,
+            start: UInt64
+        ) {
             self.sequence = sequence
             self.arrays = arrays
             self.layers = layers
+            self.sublayers = sublayers
             self.start = start
-            self.hidden = Array(repeating: nil, count: layers + 1)
+            self.hidden = Array(repeating: nil, count: layers * sublayers + 1)
             // The last piece is the update. A sequence under 2 tokens has no loss: the update alone.
-            self.total = sequence.tokens.count >= 2 ? 2 * layers + 3 : 1
+            self.total = sequence.tokens.count >= 2 ? 2 * layers * sublayers + 3 : 1
         }
     }
 
@@ -117,17 +137,23 @@ public final class Trainer: @unchecked Sendable {
             throw ULIError.unimplemented(
                 "Trainer.advance: the base model does not conform to LayerwiseLanguageModel")
         }
-        let step = try beginOrResume(layers: lm.layerwiseCount)
+        let step = try beginOrResume(
+            layers: lm.layerwiseCount, sublayers: lm.layerwiseSublayerCount)
         do {
             while true {
                 let began = DispatchTime.now().uptimeNanoseconds
                 try runPiece(step, lm)
                 let ended = DispatchTime.now().uptimeNanoseconds
-                if max(ended - began, 1) > step.longest {
-                    step.longest = max(ended - began, 1)
-                    step.longestKind = Self.kind(of: step.next, layers: step.layers, total: step.total)
+                let elapsed = max(ended - began, 1)
+                if elapsed > step.longest {
+                    step.longest = elapsed
+                    step.longestKind = Self.pieceInfo(
+                        of: step.next, layers: step.layers, sublayers: step.sublayers,
+                        total: step.total
+                    ).kind
                 }
-                step.compute += max(ended - began, 1)
+                step.pieceNanos.append(elapsed)
+                step.compute += elapsed
                 step.next += 1
                 if step.next >= step.total { break }
                 if shouldYield() { return nil }
@@ -159,7 +185,7 @@ public final class Trainer: @unchecked Sendable {
         return report
     }
 
-    private func beginOrResume(layers: Int) throws -> Step {
+    private func beginOrResume(layers: Int, sublayers: Int) throws -> Step {
         let start = DispatchTime.now().uptimeNanoseconds
         let existing: Step? = try lock.withLock {
             if let current { return current }
@@ -175,20 +201,51 @@ public final class Trainer: @unchecked Sendable {
             }
             return order[stepsDone % sequences.count]
         }
+        var owned = 0
+        for i in 0 ..< layers { for part in 0 ..< sublayers { owned += ownedKeys(layer: i, part: part).count } }
+        precondition(owned == keys.count, "every adapter key must belong to exactly one sublayer")
         let step = Step(
             sequence: sequences[index], arrays: try bank.arrays(of: adapter), layers: layers,
-            start: start)
+            sublayers: sublayers, start: start)
         lock.withLock { current = step }
         return step
     }
 
-    /// The kind of piece `index` of a micro-step with `total` pieces and `layers` layers.
-    static func kind(of index: Int, layers: Int, total: Int) -> String {
-        if index == total - 1 { return "update" }
-        if index == 0 { return "embed" }
-        if index <= layers { return "forward" }
-        if index == layers + 1 { return "head" }
-        return "backward"
+    /// What piece `index` of a micro-step is. With L layers and S sublayers the micro-step has
+    /// 2 * L * S + 3 pieces: embed, L * S forward, head, L * S backward in reverse order, update.
+    /// `total` is the piece count of this micro-step; it differs from 2 * L * S + 3 only for the
+    /// single-piece micro-step of a sequence with no loss, whose one piece is the update.
+    public static func pieceInfo(
+        of index: Int, layers: Int, sublayers: Int, total: Int? = nil
+    ) -> PieceInfo {
+        let n = layers * sublayers
+        if index == (total ?? (2 * n + 3)) - 1 { return PieceInfo(kind: "update") }
+        if index == 0 { return PieceInfo(kind: "embed") }
+        if index <= n {
+            let k = index - 1
+            return PieceInfo(kind: "forward", layer: k / sublayers, part: k % sublayers)
+        }
+        if index == n + 1 { return PieceInfo(kind: "head") }
+        let k = n - 1 - (index - n - 2)
+        return PieceInfo(kind: "backward", layer: k / sublayers, part: k % sublayers)
+    }
+
+    /// The label of every piece of a micro-step with `pieces` pieces, for a model with
+    /// `sublayers` sublayers per layer: one `update` for the single-piece micro-step of a sequence
+    /// with no loss, otherwise `pieceInfo` over 2 * L * S + 3 pieces.
+    public static func pieceInfos(pieces: Int, sublayers: Int) -> [PieceInfo] {
+        let layers = pieces > 3 ? (pieces - 3) / (2 * sublayers) : 0
+        return (0..<pieces).map { pieceInfo(of: $0, layers: layers, sublayers: sublayers, total: pieces) }
+    }
+
+    /// The adapter keys owned by sublayer `part` of layer `i`: part 0 owns the mixer
+    /// (`linear_attn.` or `self_attn.`), part 1 owns `mlp.`.
+    private func ownedKeys(layer i: Int, part: Int) -> [String] {
+        let prefix = "layers.\(i)."
+        return keys.filter { key in
+            guard key.hasPrefix(prefix) else { return false }
+            return key.dropFirst(prefix.count).hasPrefix("mlp.") == (part == 1)
+        }
     }
 
     /// One piece: embed, a forward layer, the head, a backward layer, or the update.
@@ -200,6 +257,8 @@ public final class Trainer: @unchecked Sendable {
         }
         let tokens = step.sequence.tokens
         let layers = step.layers
+        let subs = step.sublayers
+        let boundaries = layers * subs
         let model = base.model as Module
         let piece = step.next
         let bank = self.bank, adapter = self.adapter
@@ -209,16 +268,17 @@ public final class Trainer: @unchecked Sendable {
             let h = lm.layerwiseEmbed(input)
             eval(h)
             step.hidden[0] = h
-        } else if piece <= layers {
-            let i = piece - 1
+        } else if piece <= boundaries {
+            let k = piece - 1
+            let i = k / subs, part = k % subs
             model.train(true)
             defer { model.train(false) }
             let h = bank.withBound(adapter, arrays: step.arrays) {
-                lm.layerwiseLayer(i, step.hidden[i]!)
+                lm.layerwiseSublayer(i, part, step.hidden[k]!)
             }
             eval(h)
-            step.hidden[i + 1] = h
-        } else if piece == layers + 1 {
+            step.hidden[k + 1] = h
+        } else if piece == boundaries + 1 {
             model.train(true)
             defer { model.train(false) }
             // Design 0003, amendment 11: only the positions whose next token is a completion
@@ -227,7 +287,7 @@ public final class Trainer: @unchecked Sendable {
             let first = max(step.sequence.completionStart - 1, 0)
             let rows = max(tokens.count - 1 - first, 0)
             step.headRows = rows
-            let hiddenIn = step.hidden[layers]!
+            let hiddenIn = step.hidden[boundaries]!
             if rows == 0 {
                 // No completion token survived truncation: loss 0 and a zero cotangent.
                 step.loss = 0
@@ -249,29 +309,29 @@ public final class Trainer: @unchecked Sendable {
                 step.loss = values[0].item(Float.self)
                 step.cotangent = gradients[0]
             }
-            step.hidden[layers] = nil
+            step.hidden[boundaries] = nil
         } else {
-            let i = layers - 1 - (piece - layers - 2)
+            let k = boundaries - 1 - (piece - boundaries - 2)
+            let i = k / subs, part = k % subs
             model.train(true)
             defer { model.train(false) }
-            let prefix = "layers.\(i)."
-            let names = keys.filter { $0.hasPrefix(prefix) }
+            let names = ownedKeys(layer: i, part: part)
             let arrays = step.arrays
             let function: ([MLXArray]) -> [MLXArray] = { params in
                 var bound = arrays
                 for (name, value) in zip(names, params.dropFirst()) { bound[name] = value }
-                return [bank.withBound(adapter, arrays: bound) { lm.layerwiseLayer(i, params[0]) }]
+                return [bank.withBound(adapter, arrays: bound) { lm.layerwiseSublayer(i, part, params[0]) }]
             }
             let (_, vjps) = vjp(
-                function, primals: [step.hidden[i]!] + names.map { arrays[$0]! },
+                function, primals: [step.hidden[k]!] + names.map { arrays[$0]! },
                 cotangents: [step.cotangent!])
             eval(vjps)
             for (name, g) in zip(names, vjps.dropFirst()) {
                 step.grads[name] = step.grads[name].map { $0 + g } ?? g
             }
             step.cotangent = vjps[0]
-            step.hidden[i] = nil
-            if i == 0 { step.cotangent = nil }
+            step.hidden[k] = nil
+            if k == 0 { step.cotangent = nil }
         }
     }
 
@@ -331,7 +391,8 @@ public final class Trainer: @unchecked Sendable {
             loss: step.loss, tokens: step.sequence.tokens.count, optimizerUpdated: step.updated,
             durationNanos: span, startNanos: step.start, endNanos: end,
             pieces: step.total, longestPieceNanos: min(step.longest, span),
-            computeNanos: min(step.compute, span), longestPieceKind: step.longestKind)
+            computeNanos: min(step.compute, span), longestPieceKind: step.longestKind,
+            pieceNanos: step.pieceNanos)
     }
 
     // MARK: Deterministic shuffle

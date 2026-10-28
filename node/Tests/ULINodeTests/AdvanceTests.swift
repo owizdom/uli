@@ -1,7 +1,8 @@
 // Design 0003: layer-granular stepping through Trainer.advance(shouldYield:).
 //
-// A tiny model has 4 decoder layers, so one micro-step is 2 * 4 + 3 = 11
-// pieces: embed, 4 forward pieces, head, 4 backward pieces, update.
+// A tiny model has 4 decoder layers of 2 sublayers each, so one micro-step is
+// 2 * 4 * 2 + 3 = 19 pieces: embed, 8 forward pieces, head, 8 backward pieces, update
+// (design 0003, amendment 13).
 
 import Foundation
 import MLX
@@ -17,7 +18,8 @@ extension NodeSuite {
     struct AdvanceTests {
         static let rank4 = AdapterConfig(rank: 4)
         static let layers = 4
-        static let piecesPerMicroStep = 2 * layers + 3
+        static let sublayers = 2
+        static let piecesPerMicroStep = 2 * layers * sublayers + 3
 
         // MARK: Helpers
 
@@ -188,7 +190,7 @@ extension NodeSuite {
                 config: TrainingConfig(
                     maxTokens: 32, accumulation: 1, learningRate: 0.02, seed: 5, epochs: 1))
 
-            // Yield at the boundary before the update piece: the ask that follows the 10th piece.
+            // Yield at the boundary before the update piece: the ask that follows the 18th piece.
             var asks = 0
             let first = try trainer.advance(shouldYield: {
                 asks += 1
@@ -296,7 +298,7 @@ extension NodeSuite {
             }
 
             for (i, r) in reports.enumerated() {
-                #expect(r.pieces == 2 * count + 3, "report \(i): \(r.pieces) pieces")
+                #expect(r.pieces == 2 * count * Self.sublayers + 3, "report \(i): \(r.pieces) pieces")
                 #expect(r.longestPieceNanos > 0, "report \(i) has no longest piece")
                 #expect(r.longestPieceNanos <= r.durationNanos, "report \(i): piece longer than step")
             }
@@ -435,8 +437,8 @@ extension NodeSuite {
 
             // Yield after every third piece. shouldYield is asked once per piece boundary, so
             // the number of asks in a call that returned nil is the number of pieces it ran.
-            // 11 pieces: three calls of 3 pieces return nil, the fourth runs two pieces
-            // (one boundary before the update piece) and returns the report; the end of a
+            // 19 pieces: six calls of 3 pieces return nil, the seventh runs the update piece
+            // alone (no boundary to ask at) and returns the report; the end of a
             // micro-step is not a boundary to ask at.
             var asked = 0
             var nilCalls = 0
@@ -462,8 +464,8 @@ extension NodeSuite {
                 }
                 try #require(nilCalls <= Self.piecesPerMicroStep, "advance made no progress")
             }
-            #expect(nilCalls == 3, "yielded \(nilCalls) times")
-            #expect(asked == 10, "asked \(asked) times across the calls")
+            #expect(nilCalls == 6, "yielded \(nilCalls) times")
+            #expect(asked == 18, "asked \(asked) times across the calls")
             let done = try #require(report)
             #expect(done.pieces == Self.piecesPerMicroStep, "pieces \(done.pieces)")
             #expect(done.optimizerUpdated)

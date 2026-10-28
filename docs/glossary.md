@@ -1,6 +1,6 @@
 # Glossary
 
-> Last updated: 2026-10-27
+> Last updated: 2026-10-28
 
 One name per thing. Docs and code use these words with these meanings.
 
@@ -19,7 +19,7 @@ One name per thing. Docs and code use these words with these meanings.
 | co-resident training | Training that runs in the serving engine's own loop, on the same base weights the engine serves |
 | layer-granular stepping | A micro-step split into per-layer forward and backward pieces, with the queue checked between them |
 | pin | An exact upstream commit uli builds against |
-| piece | One unit of a micro-step under layer-granular stepping: embed, one forward layer, head, one backward layer, or update. A micro-step has 2L + 3 pieces for L layers |
+| piece | One unit of a micro-step under layer-granular stepping: embed, one forward sublayer (the mixer or the MLP half of a layer), head, one backward sublayer, or update. A micro-step has 2·L·S + 3 pieces for L layers of S sublayers (131 for Qwen3.5 at 32 layers) |
 | update piece | The last piece of a micro-step: gradient accumulation, the optimizer update every `accumulation` micro-steps, and `AdapterBank.replace` |
 | suspended | A micro-step between two `advance` calls; it holds its own state and changes nothing visible until its update piece |
 | longest piece | The longest single piece of a micro-step (`MicroStepReport.longestPieceNanos`); the most a request can wait behind training |
