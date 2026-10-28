@@ -154,7 +154,8 @@ flowchart TB
 | Head rows and loss | `Trainer.runPiece` (head branch), `Trainer.lastHeadRows` for tests |
 | One step, resumable | `Trainer.advance`, `Trainer.Step` |
 | Fixed-length wrapper | `Trainer.microStep` |
-| The update piece | `Trainer.update`, `Trainer.kind(of:layers:total:)` |
+| The update piece | `Trainer.update` |
+| Piece labels | `Trainer.pieceInfo(of:layers:sublayers:total:)`, `Trainer.pieceInfos(pieces:sublayers:)` |
 | Report fields | `MicroStepReport.computeNanos`, `MicroStepReport.longestPieceKind`, `Trainer.makeReport` |
 | Raw gradients for tests | `Trainer.lastStepGradients` |
 | Dropping a suspended step | `Trainer.discardSuspended` |

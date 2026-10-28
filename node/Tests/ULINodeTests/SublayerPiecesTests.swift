@@ -107,3 +107,27 @@ extension NodeSuite {
         }
     }
 }
+
+// Review finding F9-R1: every piece of every micro-step gets a label, including the single
+// update piece of a sequence with no loss (design 0003, amendment 14).
+@Suite struct PieceLabelsTests {
+    @Test func aSinglePieceMicroStepIsOneUpdate() {
+        #expect(Trainer.pieceInfos(pieces: 1, sublayers: 2) == [PieceInfo(kind: "update")])
+    }
+
+    @Test func aFullMicroStepMatchesPieceInfo() {
+        let labels = Trainer.pieceInfos(pieces: 19, sublayers: 2)
+        #expect(labels.count == 19)
+        for (n, label) in labels.enumerated() {
+            #expect(label == Trainer.pieceInfo(of: n, layers: 4, sublayers: 2))
+        }
+    }
+
+    @Test func aQwenSizedMicroStepHas131Labels() {
+        let labels = Trainer.pieceInfos(pieces: 131, sublayers: 2)
+        #expect(labels.count == 131)
+        #expect(labels.first == PieceInfo(kind: "embed"))
+        #expect(labels[65] == PieceInfo(kind: "head"))
+        #expect(labels.last == PieceInfo(kind: "update"))
+    }
+}

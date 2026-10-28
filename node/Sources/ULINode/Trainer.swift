@@ -230,6 +230,14 @@ public final class Trainer: @unchecked Sendable {
         return PieceInfo(kind: "backward", layer: k / sublayers, part: k % sublayers)
     }
 
+    /// The label of every piece of a micro-step with `pieces` pieces, for a model with
+    /// `sublayers` sublayers per layer: one `update` for the single-piece micro-step of a sequence
+    /// with no loss, otherwise `pieceInfo` over 2 * L * S + 3 pieces.
+    public static func pieceInfos(pieces: Int, sublayers: Int) -> [PieceInfo] {
+        let layers = pieces > 3 ? (pieces - 3) / (2 * sublayers) : 0
+        return (0..<pieces).map { pieceInfo(of: $0, layers: layers, sublayers: sublayers, total: pieces) }
+    }
+
     /// The adapter keys owned by sublayer `part` of layer `i`: part 0 owns the mixer
     /// (`linear_attn.` or `self_attn.`), part 1 owns `mlp.`.
     private func ownedKeys(layer i: Int, part: Int) -> [String] {
