@@ -356,4 +356,11 @@ milestone; log entries are never edited.
   pieces also spiked while free memory sat near 15 to 108 MB and 4.6 to 8.3 GB
   swapped out per arm. Next levers: split the gated-delta mixer further (time
   chunks), and run A2 with other applications closed.
+- Track F10 merged: learning-rate decay (`TrainingConfig.decayEpochs`,
+  `Trainer.learningRate`), `--decay-epochs`, `lr` per update in events, A1
+  saves the adapter beside its bundle. Tests written first could not compile
+  before the code (missing symbols); after it, 140 tests, 0 skipped. Review
+  round 1 (`claude-opus-5-5`): no in-scope finding; it traced the rate as
+  exactly 1e-4 through epoch 2 and 1e-4/2000 at the last update, with AdamW
+  reading the live rate.
 
