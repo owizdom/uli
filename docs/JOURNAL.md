@@ -11,7 +11,7 @@ milestone; log entries are never edited.
 |---|---|
 | Phase | M0 assessed: A3, A5, A6 met; A1, A2 not met; no kill criterion met |
 | Built | Bootstrap and patch 0001, node package with the M0 seam contract (stubs), Banking77 splits, 25 M0 tests, base model load, adapter layer and bank |
-| Next action | Approver decides on the [M0 go or no-go report](reports/2026-10-28-m0-go-no-go.md): head on completion positions plus a default cache cap, then an A1 tuning round |
+| Next action | Track F7: head on completion positions and a default 1 GiB cache cap (design 0003 amendments 11, 12); then A2, then A1 tuning round 1 (2 epochs) overnight |
 | Blockers | None |
 | Pins | d-inference `bab16fe8a`; `mlx-swift-lm` `aee6ebb6` plus patches `0001`, `0002`; `mlx-swift` `eedca444` (resolved by the pin; d-inference uses `4926d3d9`) |
 
@@ -244,3 +244,8 @@ milestone; log entries are never edited.
   head longest in 49 of 82 micro-steps (median 0.20 s). [Report](reports/2026-10-28-a2-cache-cap.md).
 - [M0 go or no-go](reports/2026-10-28-m0-go-no-go.md) written: continue, with
   named levers for A2's tail and A1's gain; no kill criterion met.
+- Approver decision on the go or no-go report: go. Levers 1 (head on completion
+  positions, default cache cap) then 2 (A1 tuning round 1). Round 1 changes only
+  the epoch count, 1 to 2; learning rate 1e-4, rank 8 and targets stay as they
+  were, so the round isolates one variable. It runs overnight.
+- Design 0003 amendments 11 and 12 recorded.

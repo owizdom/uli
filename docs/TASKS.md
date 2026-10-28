@@ -60,3 +60,10 @@ Constraint during any measurement run: no builds or test runs on the machine.
 | 6a | A1 learning run | Evidence bundle and report |
 | 6b | A2 re-run without and with `--cache-limit-mb`, with piece kinds | Evidence bundles and one report |
 | 6c | M0 go or no-go report against spec 0001 sections 7 and 8 | `docs/reports/` |
+
+## Wave 7: M0 levers
+
+| Step | Scope | Owned files |
+|---|---|---|
+| 7a, F7 | Head on completion positions, default cache cap, tests first | `node/Sources/ULINode/Trainer.swift`, `Scheduler.swift`, `node/Sources/uli-bench/**`, tests, trainer and scheduler pages |
+| 7b | A2 run, then A1 tuning round 1 (2 epochs) overnight | Evidence bundles and reports |

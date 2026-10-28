@@ -126,6 +126,17 @@ applies the final norm, then `lm_head`, or the tied embedding when there is no
     suspended discards it on the loop thread before the next unit, so
     amendment 5 holds when no piece is in flight.
 
+### 2026-10-28, from the M0 go or no-go report
+
+11. The head piece computes the final norm, output head and loss only at the
+    positions whose next token is a completion token. RMS norm and the output
+    head act on each position independently, so the loss and the gradient
+    with respect to the last hidden state are those of the full head.
+12. The node caps MLX's buffer cache at 1 GiB by default (`Memory.cacheLimit`),
+    set when the scheduler starts; a caller can pass another value or none.
+    The [cache-cap report](../reports/2026-10-28-a2-cache-cap.md) measured the
+    effect.
+
 ## Follow-on, not part of this design
 
 A gated-delta backward Metal kernel. The pinned kernel has no gradient, so
