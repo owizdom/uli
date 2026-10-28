@@ -75,6 +75,6 @@ Constraint during any measurement run: no builds or test runs on the machine.
 | Step | Scope | Owned files |
 |---|---|---|
 | 8a, F9 | Sublayer pieces and piece timing (design 0003 amendments 13 to 15), tests first; patch 0002 regenerated | `patches/mlx-swift-lm/0002-layerwise-language-model.patch`, `node/Sources/ULINode/Contract.swift`, `Trainer.swift`, `node/Sources/uli-bench/A2.swift`, node tests, trainer page |
-| 8b | Training-only piece profile, then A2 with F8 and F9 | Evidence bundles and report |
+| 8b | A2 with F8 and F9; its piece events are the piece profile | Evidence bundles and report |
 | 8c | If backward pieces still exceed 0.25 s: chunk the gated-delta backward by time, or a backward Metal kernel | A separate design |
 

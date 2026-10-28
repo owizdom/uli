@@ -295,4 +295,25 @@ milestone; log entries are never edited.
   the A1 binary was built. Builds unblocked after A1 ended.
 - `node/Sources/uli-bench/A1.swift` still calls the A1 threshold tentative in a
   comment; fixed on the F8 branch, which owns that file.
+- Track F8 merged at `7db5afd`: system-wide sample fields, per-arm system
+  summary, A1 misses (design 0002 amendments 4 to 8). Review round 1
+  (`claude-opus-5-5`): one in-scope finding, the per-arm swap-out count missed
+  the arm's edges; fixed in `8a4c63e` with `SystemWindowTests`, red first.
+  Round 2: no in-scope finding. Main after the merge: 118 tests, 0 skipped.
+- Track F9 merged at `7564ff7`: sublayer pieces and piece timing (design 0003
+  amendments 13 to 15). Its tests were written before the code but could not
+  be compiled while A1 trained, so they were never observed red; the reviewer
+  judged them strong enough to fail a wrong piece order or key partition. One
+  test expression timed out the type checker and was split (`eb4218c`). Review
+  round 1 (`claude-opus-5-5`): one in-scope finding, A2 gave no piece event to
+  a single-piece micro-step; fixed in `bc09706` with `PieceLabelsTests`, red
+  first. Round 2: no in-scope finding. F9 suite: 125 tests, 0 skipped.
+- F9 changed patch 0002, which had first been edited in the shared `vendor/`
+  checkout; `vendor/` was reset to main's patches before any measured build,
+  and F9 used its own vendor copy. After the merge, `scripts/bootstrap.sh`
+  re-applied 0001 and the new 0002 to main's `vendor/`.
+- Step 8b's separate training-only profile is folded into the next A2 run,
+  which now writes a `piece` event for every piece.
+- Approver decision pending: A1 tuning round 2 (3 epochs locally, or three
+  settings in parallel on rented Macs). Nothing starts until the approver asks.
 
