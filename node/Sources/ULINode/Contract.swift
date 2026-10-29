@@ -33,6 +33,15 @@ public enum ULIError: Error, Equatable, Sendable {
     case engineRefused(String)
     case cancelled
     case stopped
+    // Design 0005 section 8.
+    /// The message names the failed check.
+    case checkpoint(String)
+    /// The message reads `line N: <rule>`.
+    case dataset(String)
+    /// The message names the route and status, or the transport error.
+    case hub(String)
+    /// The declared function has no implementation yet.
+    case unimplemented
 }
 
 public struct AdapterID: Hashable, Sendable, CustomStringConvertible {
@@ -101,6 +110,8 @@ public struct TrainingConfig: Sendable, Equatable {
         self.decayEpochs = decayEpochs
     }
 }
+
+extension TrainingConfig: Codable {}
 
 public struct MicroStepReport: Sendable, Equatable {
     public var loss: Float
