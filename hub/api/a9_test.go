@@ -24,18 +24,18 @@ import (
 
 const apiKey = "test-key"
 
-type clock struct {
+type a9Clock struct {
 	mu sync.Mutex
 	t  time.Time
 }
 
-func (c *clock) Now() time.Time {
+func (c *a9Clock) Now() time.Time {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.t
 }
 
-func (c *clock) Advance(d time.Duration) {
+func (c *a9Clock) Advance(d time.Duration) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.t = c.t.Add(d)
@@ -44,7 +44,7 @@ func (c *clock) Advance(d time.Duration) {
 type env struct {
 	t   *testing.T
 	ts  *httptest.Server
-	clk *clock
+	clk *a9Clock
 	st  *store.Store
 }
 
@@ -54,7 +54,7 @@ func newEnv(t *testing.T) *env {
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
 	}
-	clk := &clock{t: time.Date(2026, 10, 30, 12, 0, 0, 0, time.UTC)}
+	clk := &a9Clock{t: time.Date(2026, 10, 30, 12, 0, 0, 0, time.UTC)}
 	ts := httptest.NewServer(api.New(st, apiKey, clk.Now, http.DefaultClient))
 	t.Cleanup(ts.Close)
 	return &env{t: t, ts: ts, clk: clk, st: st}
@@ -83,7 +83,7 @@ func (e *env) do(method, path string, body []byte, hdr map[string]string) (int, 
 	return resp.StatusCode, resp.Header, b
 }
 
-func errCode(b []byte) string {
+func a9ErrCode(b []byte) string {
 	var v struct {
 		Error struct {
 			Code string `json:"code"`
@@ -93,7 +93,7 @@ func errCode(b []byte) string {
 	return v.Error.Code
 }
 
-func dataset(rows int, system string) []byte {
+func a9Dataset(rows int, system string) []byte {
 	var sb strings.Builder
 	for i := 0; i < rows; i++ {
 		msgs := []map[string]string{}
@@ -110,14 +110,14 @@ func dataset(rows int, system string) []byte {
 	return []byte(sb.String())
 }
 
-func sum(b []byte) string {
+func a9Sum(b []byte) string {
 	h := sha256.Sum256(b)
 	return hex.EncodeToString(h[:])
 }
 
 func (e *env) createJob(name, base, system string) jobs.Job {
 	e.t.Helper()
-	status, _, body := e.do("POST", "/v1/jobs?name="+name+"&base="+base, dataset(8, system), nil)
+	status, _, body := e.do("POST", "/v1/jobs?name="+name+"&base="+base, a9Dataset(8, system), nil)
 	if status != 201 {
 		e.t.Fatalf("create job %s: status %d body %s", name, status, body)
 	}
@@ -170,15 +170,15 @@ func (e *env) putAdapter(jobID string, data []byte, sha string) (int, []byte) {
 	return status, body
 }
 
-type fakeNode struct {
+type a9FakeNode struct {
 	name string
 	srv  *httptest.Server
 	mu   sync.Mutex
 	got  [][]byte
 }
 
-func newFakeNode(t *testing.T, name string) *fakeNode {
-	f := &fakeNode{name: name}
+func newFakeNode(t *testing.T, name string) *a9FakeNode {
+	f := &a9FakeNode{name: name}
 	f.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
 		f.mu.Lock()
@@ -193,13 +193,13 @@ func newFakeNode(t *testing.T, name string) *fakeNode {
 	return f
 }
 
-func (f *fakeNode) count() int {
+func (f *a9FakeNode) count() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return len(f.got)
 }
 
-func (f *fakeNode) last() []byte {
+func (f *a9FakeNode) last() []byte {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if len(f.got) == 0 {
@@ -236,7 +236,7 @@ func answeredBy(t *testing.T, body []byte) string {
 	return v.Choices[0].Message.Content
 }
 
-func (e *env) trainAdapter(name, base string, node *fakeNode) {
+func (e *env) trainAdapter(name, base string, node *a9FakeNode) {
 	e.t.Helper()
 	j := e.createJob(name, base, "")
 	r := e.heartbeat(beat(node.name+"-trainer", base, node.srv.URL, 0))
@@ -244,14 +244,14 @@ func (e *env) trainAdapter(name, base string, node *fakeNode) {
 		e.t.Fatalf("trainer did not receive job %s: %+v", j.ID, r.Assign)
 	}
 	data := []byte("adapter-bytes-" + name)
-	if status, body := e.putAdapter(j.ID, data, sum(data)); status != 200 {
+	if status, body := e.putAdapter(j.ID, data, a9Sum(data)); status != 200 {
 		e.t.Fatalf("put adapter: %d %s", status, body)
 	}
 }
 
 func TestHR1(t *testing.T) {
 	e := newEnv(t)
-	status, _, body := e.do("POST", "/v1/jobs?name=banking&base=qwen", dataset(8, ""), nil)
+	status, _, body := e.do("POST", "/v1/jobs?name=banking&base=qwen", a9Dataset(8, ""), nil)
 	if status != 201 {
 		t.Fatalf("status %d body %s", status, body)
 	}
@@ -266,9 +266,9 @@ func TestHR1(t *testing.T) {
 
 func TestHR2(t *testing.T) {
 	e := newEnv(t)
-	bad := append(dataset(2, ""), []byte(`{"messages":[{"role":"user","content":"x"}]}`+"\n")...)
+	bad := append(a9Dataset(2, ""), []byte(`{"messages":[{"role":"user","content":"x"}]}`+"\n")...)
 	status, _, body := e.do("POST", "/v1/jobs?name=banking&base=qwen", bad, nil)
-	if status != 400 || errCode(body) != "invalid_dataset" {
+	if status != 400 || a9ErrCode(body) != "invalid_dataset" {
 		t.Fatalf("status %d body %s, want 400 invalid_dataset", status, body)
 	}
 	status, _, body = e.do("GET", "/v1/jobs", nil, nil)
@@ -341,17 +341,17 @@ func TestHR7(t *testing.T) {
 	j := e.createJob("banking", "qwen", "")
 	e.heartbeat(beat("n1", "qwen", "http://n1", 0))
 	status, _, ds := e.do("GET", "/v1/jobs/"+j.ID+"/dataset", nil, nil)
-	if status != 200 || sum(ds) != j.Dataset.SHA256 || j.Dataset.SHA256 == "" {
-		t.Fatalf("dataset status %d hash %s, job sha %s", status, sum(ds), j.Dataset.SHA256)
+	if status != 200 || a9Sum(ds) != j.Dataset.SHA256 || j.Dataset.SHA256 == "" {
+		t.Fatalf("dataset status %d hash %s, job sha %s", status, a9Sum(ds), j.Dataset.SHA256)
 	}
 	data := []byte("adapter-bytes")
-	if status, body := e.putAdapter(j.ID, data, sum(data)); status != 200 {
+	if status, body := e.putAdapter(j.ID, data, a9Sum(data)); status != 200 {
 		t.Fatalf("put adapter: %d %s", status, body)
 	}
 	status, hdr, got := e.do("GET", "/v1/adapters/banking", nil, nil)
 	done := e.getJob(j.ID)
-	if status != 200 || sum(got) != hdr.Get("Uli-Sha256") || done.Adapter == nil || sum(got) != done.Adapter.SHA256 {
-		t.Fatalf("adapter status %d hash %s header %s record %+v", status, sum(got), hdr.Get("Uli-Sha256"), done.Adapter)
+	if status != 200 || a9Sum(got) != hdr.Get("Uli-Sha256") || done.Adapter == nil || a9Sum(got) != done.Adapter.SHA256 {
+		t.Fatalf("adapter status %d hash %s header %s record %+v", status, a9Sum(got), hdr.Get("Uli-Sha256"), done.Adapter)
 	}
 }
 
@@ -360,8 +360,8 @@ func TestHR8(t *testing.T) {
 	j := e.createJob("banking", "qwen", "")
 	e.heartbeat(beat("n1", "qwen", "http://n1", 0))
 	data := []byte("adapter-bytes")
-	status, body := e.putAdapter(j.ID, data, sum([]byte("other")))
-	if status != 400 || errCode(body) != "checksum_mismatch" {
+	status, body := e.putAdapter(j.ID, data, a9Sum([]byte("other")))
+	if status != 400 || a9ErrCode(body) != "checksum_mismatch" {
 		t.Fatalf("put status %d body %s, want 400 checksum_mismatch", status, body)
 	}
 	if status, _, _ := e.do("GET", "/v1/adapters/banking", nil, nil); status != 404 {
@@ -406,7 +406,7 @@ func TestHR10(t *testing.T) {
 	}
 	for _, c := range cases {
 		status, _, body := e.chat(c.model)
-		if status != c.status || (c.code != "" && errCode(body) != c.code) {
+		if status != c.status || (c.code != "" && a9ErrCode(body) != c.code) {
 			t.Fatalf("%s: status %d body %s, want %d %s", c.model, status, body, c.status, c.code)
 		}
 	}
@@ -436,7 +436,7 @@ func TestHR12(t *testing.T) {
 	g, q := newFakeNode(t, "gnode"), newFakeNode(t, "qnode")
 	e.heartbeat(beat("gnode", "gemma", g.srv.URL, 0))
 	status, _, body := e.chat("qwen")
-	if status != 503 || errCode(body) != "no_node_for_model" {
+	if status != 503 || a9ErrCode(body) != "no_node_for_model" {
 		t.Fatalf("status %d body %s, want 503 no_node_for_model", status, body)
 	}
 	e.heartbeat(beat("qnode", "qwen", q.srv.URL, 0))
@@ -446,7 +446,7 @@ func TestHR12(t *testing.T) {
 	e.clk.Advance(11 * time.Second)
 	e.heartbeat(beat("gnode", "gemma", g.srv.URL, 0))
 	status, _, body = e.chat("qwen")
-	if status != 503 || errCode(body) != "no_node_for_model" {
+	if status != 503 || a9ErrCode(body) != "no_node_for_model" {
 		t.Fatalf("silent qwen node: status %d body %s, want 503", status, body)
 	}
 }
@@ -560,7 +560,7 @@ func TestHR18(t *testing.T) {
 	}
 	good, _ := json.Marshal(beat("n2", "qwen", "http://n2", 0))
 	status, _, body := e.do("POST", "/v1/nodes/n2/heartbeat", good, map[string]string{"Authorization": "Bearer wrong"})
-	if status != 401 || errCode(body) != "unauthorized" {
+	if status != 401 || a9ErrCode(body) != "unauthorized" {
 		t.Fatalf("wrong key: status %d body %s, want 401 unauthorized", status, body)
 	}
 	status, _, body = e.do("GET", "/v1/nodes", nil, nil)
