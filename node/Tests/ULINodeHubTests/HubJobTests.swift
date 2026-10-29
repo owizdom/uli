@@ -196,7 +196,7 @@ extension HubSuite {
                 let earlier = try Trainer(
                     base: rig.base, bank: rig.bank, adapter: id, examples: examples, config: training)
                 for _ in 0 ..< 4 { _ = try earlier.microStep() }
-                let checkpointFile = rig.root.appendingPathComponent("earlier.checkpoint")
+                let checkpointFile = rig.root.appendingPathComponent("earlier.safetensors")
                 try earlier.checkpoint(job: HubData.jobID).write(to: checkpointFile)
                 try rig.bank.remove(id)
                 let checkpointBytes = try Data(contentsOf: checkpointFile)
@@ -261,7 +261,7 @@ extension HubSuite {
                     throw FakeHubError(description: "hub unreachable")
                 }
 
-                await rig.drive(pauseMillis: 100, until: { rig.hub.acked })
+                await rig.drive(pauseMillis: 300, until: { rig.hub.acked })
 
                 let state = outage.value
                 #expect(state.thrown == 3, "the outage did not run")
