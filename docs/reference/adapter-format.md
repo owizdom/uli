@@ -25,6 +25,7 @@ The weights file is the file `AdapterBank.save` writes (`node/Sources/ULINode/Ad
 | `lora_a` shape | `[input dims, rank]` | `AdapterBank.validate` |
 | `lora_b` shape | `[rank, output dims]` | `AdapterBank.validate` |
 | Key set | Exactly the wrapped sites for the targets; no extra and no missing key | `AdapterBank.validate` |
+| Dtype | Every array float32 | `AdapterBank.validate` |
 | Values | Every value finite | `AdapterBank.validate` |
 
 ## Sidecar fields
