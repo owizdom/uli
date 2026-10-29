@@ -1,8 +1,8 @@
 # Test the node
 
-> Last updated: 2026-10-27
+> Last updated: 2026-10-29
 
-How to run the node's three test targets and read the result. Every run goes
+How to run the node's four test targets and read the result. Every run goes
 through `scripts/test-node.sh`, which also enforces the repository tripwire.
 
 ## Prerequisites
@@ -11,6 +11,15 @@ through `scripts/test-node.sh`, which also enforces the repository tripwire.
 2. For `ULIAcceptanceTests` only: the Qwen3.5-9B artifact in
    `~/.uli/models/Qwen3.5-9B-MLX-4bit-mtp`. Without it those tests fail; they
    never skip.
+3. For A4 in `ULIAcceptanceTests`: the A1 adapter file, by default
+   `runs/2026-10-28-a1-learning-2ac7bfcb.adapter.safetensors` under the
+   checkout's root. A worktree has no `runs/`, so point A4 at the file:
+
+   ```sh
+   ULI_A4_ADAPTER_X=/path/to/2026-10-28-a1-learning-2ac7bfcb.adapter.safetensors scripts/test-node.sh
+   ```
+
+   A missing file fails A4.
 
 ## Steps
 
@@ -38,9 +47,10 @@ when N is above zero, no line reports a skip, and `swift test` exits 0.
 
 | Target | Model | Covers |
 |---|---|---|
-| `ULINodeTests` | A tiny random Qwen3.5: 4 layers (3 gated-delta, 1 attention), hidden 128, 4-bit group 64, fixed seed | Patches `0001` and `0002`, design 0001 invariants 1 to 7, design 0003, review fixes F2 and F4, A5 and A6 at small scale |
-| `ULIAcceptanceTests` | The real artifact | A3 (memory) and A5 (20 prompts, 64 tokens) |
-| `ULIMeasureTests` | None | Evidence bundles, probes, sampler, statistics, schedule and verdicts (design 0002) |
+| `ULINodeTests` | A tiny random Qwen3.5: 4 layers (3 gated-delta, 1 attention), hidden 128, 4-bit group 64, fixed seed | Patches `0001` to `0003`, design 0001 invariants 1 to 7, design 0003, A5 and A6 at small scale; design 0004: per-row adapters, the adapter store, the EngineV2 driver, the training gate, A6 on EngineV2 (N1 to N32, N39, N40) |
+| `ULIAcceptanceTests` | The real artifact | A3 and A5 on the M0 loop; A4, A5v2, A5b and A3v2 on EngineV2 |
+| `ULIMeasureTests` | None | Evidence bundles, probes, sampler, statistics, schedule, verdicts and engine evidence (designs 0002 and 0004) |
+| `ULINodeHTTPTests` | The tiny model | `uli-node` routes, model naming and refusals (N33 to N38) |
 
 A1, A2 and A3's measured values come from `uli-bench` runs; see [Run a measurement](measure.md).
 
