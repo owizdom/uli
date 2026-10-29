@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"flag"
@@ -101,66 +100,6 @@ func hubKey(env Env, dir string) (string, error) {
 	return key, nil
 }
 
-// dataset is what the CLI learns from a local pass over a dataset file.
-type dataset struct {
-	rows   int
-	labels int
-	bad    []string
-}
-
-// checkDataset applies the row rules: an optional system message, one user, one assistant, non-empty user and assistant text.
-func checkDataset(data []byte) dataset {
-	lines := strings.Split(string(data), "\n")
-	if lines[len(lines)-1] == "" {
-		lines = lines[:len(lines)-1]
-	}
-	d := dataset{}
-	labels := map[string]bool{}
-	for i, l := range lines {
-		label, reason := checkRow(l)
-		if reason != "" {
-			d.bad = append(d.bad, fmt.Sprintf("line %d: %s", i+1, reason))
-			continue
-		}
-		d.rows++
-		labels[label] = true
-	}
-	d.labels = len(labels)
-	return d
-}
-
-func checkRow(line string) (label, reason string) {
-	var row struct {
-		Messages []struct {
-			Role    string `json:"role"`
-			Content any    `json:"content"`
-		} `json:"messages"`
-	}
-	if err := json.Unmarshal([]byte(line), &row); err != nil {
-		return "", "not a JSON object with messages"
-	}
-	m := row.Messages
-	if len(m) == 3 && m[0].Role == "system" {
-		m = m[1:]
-	} else if len(m) != 2 {
-		return "", "want an optional system message, one user and one assistant message"
-	}
-	if m[0].Role != "user" || m[1].Role != "assistant" {
-		return "", "want an optional system message, then user, then assistant"
-	}
-	for _, x := range row.Messages {
-		if _, ok := x.Content.(string); !ok {
-			return "", "content must be a string"
-		}
-	}
-	user, _ := m[0].Content.(string)
-	assistant, _ := m[1].Content.(string)
-	if user == "" || assistant == "" {
-		return "", "user and assistant content must not be empty"
-	}
-	return assistant, ""
-}
-
 // runSubmit validates a dataset locally, uploads it and reports the assignment.
 func runSubmit(env Env, args []string) error {
 	fs := flag.NewFlagSet("submit", flag.ContinueOnError)
@@ -189,19 +128,15 @@ func runSubmit(env Env, args []string) error {
 	if err != nil {
 		return err
 	}
-	d := checkDataset(data)
-	if len(d.bad) == 0 && d.rows == 0 {
-		d.bad = []string{"line 1: the file has no rows"}
-	}
-	if len(d.bad) > 0 {
-		for _, b := range d.bad[:min(len(d.bad), 10)] {
-			fmt.Fprintln(env.Stderr, b)
+	d, bad := jobs.ParseDataset(data)
+	if len(bad) > 0 {
+		for _, b := range bad[:min(len(bad), 10)] {
+			fmt.Fprintf(env.Stderr, "line %d: %s\n", b.Line, b.Reason)
 		}
-		return fmt.Errorf("%d bad rows in %s, nothing uploaded", len(d.bad), pos[0])
+		return fmt.Errorf("%d bad rows in %s, nothing uploaded", len(bad), pos[0])
 	}
-	sum := sha256.Sum256(data)
-	digest := hex.EncodeToString(sum[:])
-	fmt.Fprintf(env.Stdout, "dataset %s examples · %d labels · 0 bad rows · %s\n", thousands(d.rows), d.labels, byteSize(int64(len(data))))
+	digest := d.SHA256
+	fmt.Fprintf(env.Stdout, "dataset %s examples · %d labels · 0 bad rows · %s\n", thousands(d.Rows), d.Labels, byteSize(d.Bytes))
 
 	q := url.Values{"name": {*name}, "base": {*base}}
 	for k, v := range params {
