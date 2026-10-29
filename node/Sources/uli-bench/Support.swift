@@ -209,6 +209,8 @@ final class RunContext: @unchecked Sendable {
     /// Set by `startServing` when `--engine v2`.
     private(set) var engineScheduler: EngineScheduler?
     private(set) var engineConfig: EngineSchedulerConfig?
+    /// Set by `startServing`: the run trains under `mlxHeadroomOnlyGate` instead of the live gate.
+    private(set) var headroomOnlyGate = false
     private var poller: EnginePoller?
 
     init(args: BenchArgs, pre: Preflight) {
@@ -228,17 +230,36 @@ final class RunContext: @unchecked Sendable {
         return scheduler
     }
 
+    /// A training gate that refuses on MLX headroom alone, as `TrainingGate.live()` does, and
+    /// reads memory pressure normal, free memory unlimited and no swap-outs. For a run that checks
+    /// arithmetic, not gate policy: other apps raising system pressure must not stall it.
+    static func mlxHeadroomOnlyGate() -> TrainingGate {
+        TrainingGate(
+            minFreeBytes: 0,
+            now: { ProcessInfo.processInfo.systemUptime },
+            read: {
+                TrainingGate.Reading(
+                    mlxActive: Memory.activeMemory, mlxLimit: Memory.memoryLimit,
+                    pressure: 1, freeBytes: Int.max, swapouts: 0)
+            })
+    }
+
     /// Starts the serving loop the run's `--engine` names. On `v2` it also starts the poller that
-    /// writes the `gate_skip` and `idle` events. `store` is only used by `v2`.
-    func startServing(base: BaseModel, bank: AdapterBank, store: AdapterStore? = nil) throws -> any ServingScheduler {
+    /// writes the `gate_skip` and `idle` events. `store` is only used by `v2`. `headroomOnlyGate`
+    /// swaps `TrainingGate.live()` for `mlxHeadroomOnlyGate()` and is recorded in `engineConfig`.
+    func startServing(
+        base: BaseModel, bank: AdapterBank, store: AdapterStore? = nil, headroomOnlyGate: Bool = false
+    ) throws -> any ServingScheduler {
         guard args.engine == "v2" else { return startScheduler(base: base, bank: bank) }
         var config = EngineSchedulerConfig()
         if let limit = args.cacheLimitBytes { config.mlxCacheLimitBytes = limit }
-        let scheduler = try EngineScheduler(base: base, bank: bank, store: store, config: config, gate: .live())
+        let gate = headroomOnlyGate ? Self.mlxHeadroomOnlyGate() : TrainingGate.live()
+        let scheduler = try EngineScheduler(base: base, bank: bank, store: store, config: config, gate: gate)
         scheduler.start()
         effectiveCacheLimitBytes = Memory.cacheLimit
         engineScheduler = scheduler
         engineConfig = config
+        self.headroomOnlyGate = headroomOnlyGate
         poller = EnginePoller(scheduler: scheduler, log: log)
         poller?.start()
         return scheduler
@@ -256,10 +277,12 @@ final class RunContext: @unchecked Sendable {
             maxPrefillRowsPerStep: 1, prefixCache: false,
             mtpInactiveReason: "EngineScheduler builds EngineV2 with mtpDrafter nil",
             maxAdaptersPerBatch: c.maxAdaptersPerBatch,
-            gate: [
-                "headroomBytes": .int(Scheduler.defaultHeadroomBytes), "minFreeBytes": .int(0),
-                "swapQuietSeconds": .number(10),
-            ])
+            gate: headroomOnlyGate
+                ? EngineConfigRecord.headroomOnlyGate(headroomBytes: Scheduler.defaultHeadroomBytes)
+                : [
+                    "headroomBytes": .int(Scheduler.defaultHeadroomBytes), "minFreeBytes": .int(0),
+                    "swapQuietSeconds": .number(10),
+                ])
     }
 
     /// Writes the bundle. `fatal` marks the run invalid and exit code 2.

@@ -98,17 +98,33 @@ EngineV2, with the training gate `TrainingGate.live()`. Design 0004 section 8.1 
 negative zero differs from zero (`Equivalence.compare` in `node/Sources/ULIMeasure/Engine.swift`).
 The idle-call run stops after the requested micro-step and drops the next, partly done one, which
 changes neither the adapter nor the counters; `idle_run_micro_steps_past_requested` records any
-micro-step that finished anyway and fails the run if it is above 0. If the gate refuses training
-for 5 minutes in a row the run ends invalid. Run it on a quiet machine, because a memory
-pressure level above normal or recent swap-outs make the gate refuse.
+micro-step that finished anyway and fails the run if it is above 0. The idle-call pass trains under
+a gate that checks MLX headroom alone (`RunContext.mlxHeadroomOnlyGate` in
+`node/Sources/uli-bench/Support.swift`; design 0004 amendment 7), because the run compares
+arithmetic and not gate policy: system memory pressure from other apps would stall it without
+changing a bit. `metadata.json` records it as `engineConfig.gate.policy` `mlx-headroom-only`, with
+`headroomBytes` and no pressure, free-memory or swap threshold. If MLX headroom is short for 5
+minutes in a row the run ends invalid. Every other run keeps `TrainingGate.live()`.
+
+`a2-serving --engine v2` trains for a warm-up between its two serving warm-up requests and arm 0
+(`runTrainingWarmup` in `node/Sources/uli-bench/A2.swift`; section 10.6 of
+[design 0004](../design/0004-m1-adapter-serving-on-enginev2.md)). A throwaway adapter `a2-warmup`,
+made with the arms' adapter config and seed, trains on the arms' examples and training config through
+idle calls with no request in flight. The warm-up ends when a micro-step has applied one optimizer
+update, then detaches the trainer and removes the adapter. If no update completes within 300 s
+(`TrainingWarmup.timeoutSeconds`) the run ends at once with exit code 2 and the validity reason
+`run aborted: training warm-up: no optimizer update after N s (limit 300 s), M micro-steps`, where an update that ends after the limit does not count. The warm-up's micro-steps end
+before the first `arm_start`, so no arm summary or verdict counts them; they do appear as
+`micro_step_start` and `micro_step_end` events. `a2-serving --engine m0` has no warm-up and its
+evidence is unchanged.
 
 Evidence added on EngineV2 (design 0004 section 8.2):
 
 | File | Field |
 |---|---|
-| `metadata.json` | `engine` (`m0` or `enginev2`) and, on EngineV2, `engineConfig`: `backend`, `kvBytes`, `kvDType`, `maxConcurrentRequests`, `prefillChunkSize`, `maxPrefillRowsPerStep`, `prefixCache` (`off`), `mtpInactiveReason`, `maxAdaptersPerBatch` and the `gate` thresholds |
+| `metadata.json` | `engine` (`m0` or `enginev2`) and, on EngineV2, `engineConfig`: `backend`, `kvBytes`, `kvDType`, `maxConcurrentRequests`, `prefillChunkSize`, `maxPrefillRowsPerStep`, `prefixCache` (`off`), `mtpInactiveReason`, `maxAdaptersPerBatch` and the `gate` thresholds; `a1-equivalence` records `gate` as `policy` `mlx-headroom-only` and `headroomBytes` |
 | `events.jsonl.gz` | `gate_skip` events, one per change of refusal reason, with the reason in `reason` and `skips_total`, `idle_calls`, `pieces_run` in `values`. `idle` events, one per second at most, with the idle calls, pieces run and skips in that second. A piece that runs between two refusals clears the reason, so the next refusal logs again. The bench reads the node's counters every 250 ms (`EnginePoller`), so a reason that changes twice inside one reading logs once |
-| `summary.json` | `a2-serving` arms carry `engine`: `idle_calls`, `pieces_run`, `skips_by_reason`, `idle_fraction` (share of the arm with no request outstanding), `untargeted_forward_count` and `packed_prefill_groups`. Every EngineV2 run carries `engine_final_counters` |
+| `summary.json` | `a2-serving` results carry `training_warmup`: `micro_steps`, `optimizer_updates`, `seconds` (wall, from attach to detach), `longest_piece_seconds` and `longest_piece_kind` (the kind label), and `update_piece_seconds` (the longest `update` piece of any warm-up micro-step); the field is absent on `m0`. `a2-serving` arms carry `engine`: `idle_calls`, `pieces_run`, `skips_by_reason`, `idle_fraction` (share of the arm with no request outstanding), `untargeted_forward_count` and `packed_prefill_groups`. Every EngineV2 run carries `engine_final_counters` |
 | validity | A run with an untargeted forward or a packed prefill group is invalid (`Validity.evaluate`) |
 
 Not yet recorded: `engine_first_token_offset_ns` on request events. It comes from
@@ -146,7 +162,8 @@ Every file in the copied bundle matches its sha256 in `manifest.json`, and
 | `warning: git tree is dirty` | Uncommitted changes; commit or discard them and run again |
 | MLX aborts about a missing default metallib | Step 1's copy was skipped |
 | A2 latencies grow through each arm | The arrival rate exceeds what the node serves; lower `--rate` |
-| `a1-equivalence` ends with `idle-call training stalled` | The training gate refused for 5 minutes; `gate_skip` events name the reason (usually `pressure` or `swapping`); close other apps and run again |
+| `a2-serving --engine v2` ends with `run aborted: training warm-up: no optimizer update` | The warm-up trained for 300 s with no update; the `gate_skip` events name the reason the gate refused (usually `pressure` or `swapping`) |
+| `a1-equivalence` ends with `idle-call training stalled` | The gate refused for 5 minutes. It checks MLX headroom only, so the `gate_skip` events name `mlxHeadroom`; close other apps and run again |
 
 ## Related
 
