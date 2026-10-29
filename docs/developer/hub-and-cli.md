@@ -64,9 +64,9 @@ Every command except `hub` takes `--hub URL`, default `ULI_HUB` or `http://127.0
 | `uli status` | Prints the jobs table and the nodes table |
 | `uli chat MODEL` | Reads lines from stdin; `/base TEXT` asks the base model |
 | `uli cancel REF` | Cancels a job |
-| `uli eval MODEL FILE [--every 5] [--system-file F] [--record REF]` | Sends every n-th row greedily with `max_tokens` 32 and prints exact-match accuracy |
+| `uli eval MODEL FILE [--every 5] [--system-file F] [--answers FILE] [--record REF]` | Sends every n-th row greedily with `max_tokens` 32 and prints exact-match accuracy |
 
-`eval` grades with `Grade` in `hub/cli/commands.go`: it keeps the first line of the answer, trims it and compares it to the label exactly.
+`eval` grades with `Grade` in `hub/cli/commands.go`: it keeps the first line of the answer, trims it and compares it to the label exactly. A failed request counts as wrong and the run continues; the command then exits non-zero without recording. `--answers FILE` writes one JSON line per graded row with `index`, `query`, `expected`, `answer`, `correct` and, for a failed request, `error`.
 
 ## Verify
 
