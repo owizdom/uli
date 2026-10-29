@@ -125,7 +125,7 @@ public final class EngineScheduler: ServingScheduler, @unchecked Sendable {
     // Guarded by `lock`.
     private var records: [UInt64: Record] = [:]
     private var waiting: [Record] = []
-    /// Counted requests whose adapter must be loaded by the next idle call.
+    /// Counted requests whose adapter waits for a load at the next forward boundary or idle call.
     private var loading: [Record] = []
     private var trainerPinned: AdapterID?
     private var cachedEngineUntargeted = 0
@@ -506,8 +506,8 @@ public final class EngineScheduler: ServingScheduler, @unchecked Sendable {
 
     /// Pins the request's adapter and hands it to the engine (design 0004 sections 1.4 and 3.5).
     /// A resident adapter is pinned here. A non-resident one is loaded before the engine starts,
-    /// on the caller's thread, or else queued for the next idle call, which loads it on the
-    /// training thread. Loading never runs on the engine queue.
+    /// on the caller's thread, or else queued for the next forward boundary or idle call, which
+    /// loads it on the training thread (amendment 4). Loading never runs on the engine queue.
     private func admit(_ rec: Record) {
         guard let adapter = rec.request.adapter, let store else {
             handOver(rec)
