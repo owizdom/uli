@@ -765,6 +765,27 @@ for one before it submits, so the startup order cannot decide the result.
 Both changes are on `owizdom/f12-m1` (`0284df0`), and both tests still fail
 without the call sites.
 
+### 10.3 Amendment 3, 2026-10-29: exact adapter rows and no free-memory floor
+
+Approved by the approver after two measurements on the 9B model.
+
+1. Section 3.2 computed one adapter's low-rank term over all its rows at once.
+   A4 failed 4 of 4 runs: prompt 12 flipped at token 7 on a near tie (top-2
+   gap 0.125). A control with base rows only matched one-at-a-time serving
+   and upstream EngineV2 on all 20 prompts, so batching the base is exact and
+   the drift came from the grouped float32 matmul. Each adapter row's term
+   is now computed on its own `[1, L, in]` slice with the single-row
+   expression, so a row's output does not depend on its batch. A4 then
+   passed 20 of 20. Cost: decode with four requests on one adapter fell from
+   about 34 to 26 tokens per second. N9 asserts bit equality. A cheaper
+   batch-invariant layout is a follow-up, kept only if A4 still passes.
+2. Section 7 set a 1 GiB free-memory floor. Both passing A2 runs had 57 MB to
+   1.46 GB free with normal pressure and no swap-outs, so the floor would
+   have blocked training through healthy runs; A5v2 and A3v2 never trained
+   under it. The live gate now uses a floor of 0: MLX headroom, normal
+   pressure and no swap-outs in the last 10 s. The floor check stays in
+   `TrainingGate` for callers that set one.
+
 ## 11. Acceptance tests
 
 Fixtures. Tiny: `TinySupport.makeBase()` (a 4-bit `Qwen35TextModel`),
