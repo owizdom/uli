@@ -438,4 +438,13 @@ milestone; log entries are never edited.
   200-micro-step check that training through idle calls is bit-identical to
   the trainer alone (A1e), because the trainer's arithmetic, not its caller,
   produced the +17.4.
+- Track C2 (wave 9) merged at `8b7209a`: section 10 stubs, patch `0003`
+  skeleton (observer protocol, `EngineV2.init` parameter, counter, no call
+  sites), `uli-node` and `ULINodeHTTPTests` targets. Implementer
+  `claude-sonnet-5-5`; it could not run git, so the orchestrator committed.
+  The orchestrator added the `AdapterBank` row-binding stubs (design 0004
+  section 3.1, outside section 10, needed by N8 to N12) and an HTTP test
+  placeholder. Patches 0001 to 0003 apply in order to a clean pin
+  (`git apply` in a scratch worktree at `aee6ebb6`). `scripts/test-node.sh`:
+  140 tests, 0 skipped. Main's vendor re-bootstrapped with `0003`.
 

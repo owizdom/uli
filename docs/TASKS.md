@@ -96,7 +96,7 @@ bare track ID, because wave 4 already has a track named M1.
 
 | Step | Track | Scope | Owned files |
 |---|---|---|---|
-| 9a | C2 | Design 0004 section 10 as compiling stubs; patch `0003` with the protocol, the `EngineV2.init` parameter and the counter, and no call sites; `uli-node` and `ULINodeHTTPTests` targets; `ULINode` depends on `ULIMeasure` | `node/Sources/ULINode/Contract.swift`, new `node/Sources/ULINode/EngineScheduler.swift`, `TrainingGate.swift`, `AdapterStore.swift` (stubs only), `node/Sources/uli-node/main.swift` (stub), `node/Package.swift`, `patches/mlx-swift-lm/0003-engine-loop-observer.patch`, `scripts/bootstrap.sh` (patch list only) |
+| 9a | C2 | Done 2026-10-29, merged `8b7209a`. Design 0004 section 10 as compiling stubs; patch `0003` with the protocol, the `EngineV2.init` parameter and the counter, and no call sites; `uli-node` and `ULINodeHTTPTests` targets; `ULINode` depends on `ULIMeasure` | `node/Sources/ULINode/Contract.swift`, new `node/Sources/ULINode/EngineScheduler.swift`, `TrainingGate.swift`, `AdapterStore.swift` (stubs only), `node/Sources/uli-node/main.swift` (stub), `node/Package.swift`, `patches/mlx-swift-lm/0003-engine-loop-observer.patch`, `scripts/bootstrap.sh` (patch list only) |
 
 ### Wave 10: M1 failing tests
 
