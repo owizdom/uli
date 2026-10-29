@@ -67,7 +67,7 @@ The weights file is the file `AdapterBank.save` writes (`node/Sources/ULINode/Ad
 
 | Limit | Default | Behaviour | Code |
 |---|---|---|---|
-| `maxResident` | 4 | The least recently released unpinned adapter leaves memory; none unpinned throws `ULIError.adapterCacheFull` | `AdapterStore.acquire` |
+| `maxResident` | 5 | The least recently released unpinned adapter leaves memory; none unpinned throws `ULIError.adapterCacheFull` | `AdapterStore.acquire` |
 | `maxDiskBytes` | 4 GiB | Counts weights files. Least recently used `"hub"` adapters are removed to fit; `"local"` adapters are never removed, and an import that cannot fit throws `ULIError.adapterStoreFull` | `AdapterStore.makeRoom` |
 
 ## LoRAContainer export

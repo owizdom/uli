@@ -122,13 +122,16 @@ sequenceDiagram
    request fits the cap, `admit` pins its adapter. A resident adapter is pinned
    at once. A non-resident one is loaded on the caller's thread if the node has
    not started and the engine is empty, and otherwise waits in uli's `loading`
-   list until the next idle call loads it on the training thread
-   (`loadOne`, logged as `adapterLoad`). The request is then handed to the
-   engine from the drain queue, never from the idle call. A cap-blocked request
-   waits unpinned. `targetForwardWillBegin(rows:)` receives the request ids of
-   the forward in row order and only binds: it calls `AdapterBank.bindRows` with
-   the adapter of each row, or binds nothing when every row is base.
-   `targetForwardDidEnd()` clears the rows and reads `takeRowFault()`.
+   list. `loadOne` loads it on the training thread, logged as `adapterLoad`, at
+   the next idle call or at the next forward boundary, whichever comes first:
+   `targetForwardDidEnd` runs at most one load while the engine queue waits, so
+   continuous load cannot starve it (design 0004, amendment 4). The request is
+   then handed to the engine from the drain queue, never from an idle call or a
+   bracket. A cap-blocked request waits unpinned. `targetForwardWillBegin(rows:)`
+   receives the request ids of the forward in row order and only binds: it calls
+   `AdapterBank.bindRows` with the adapter of each row, or binds nothing when
+   every row is base. `targetForwardDidEnd()` clears the rows, reads
+   `takeRowFault()`, then runs the pending load.
 6. `engineDidBecomeIdle()` runs at most one training piece. It refuses when the
    node is stopping, no unfinished trainer is attached, any request is
    outstanding, or `TrainingGate.check()` returns a reason. A refused gate
@@ -150,7 +153,7 @@ sequenceDiagram
    record still live with `ULIError.stopped`, unpins their adapters and the
    trainer's, ends the training thread and drops any suspended micro-step.
    Construction refuses a store whose `maxResident` is below
-   `maxAdaptersPerBatch`.
+   `maxAdaptersPerBatch` plus 1, because the trainer pins one slot.
 
 ### TrainingGate
 

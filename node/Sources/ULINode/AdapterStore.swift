@@ -46,7 +46,7 @@ public final class AdapterStore: @unchecked Sendable {
 
     public init(
         directory: URL, bank: AdapterBank, base: BaseIdentity,
-        maxResident: Int = 4, maxDiskBytes: Int = 4 << 30
+        maxResident: Int = 5, maxDiskBytes: Int = 4 << 30
     ) throws {
         self.directory = directory
         self.bank = bank

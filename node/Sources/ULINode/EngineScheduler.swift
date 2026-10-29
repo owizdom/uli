@@ -155,6 +155,7 @@ public final class EngineScheduler: ServingScheduler, @unchecked Sendable {
     private var pieceHook: (@Sendable (Int) -> Void)?
     private var idleEndHook: (@Sendable () -> Void)?
     private var idleThread: Thread?
+    private var loadNanos: [UInt64] = []
     private var idleEngineCalls = 0
 
     // Training thread handoff.
@@ -177,9 +178,9 @@ public final class EngineScheduler: ServingScheduler, @unchecked Sendable {
             config.prefillChunkSize >= 1, config.kvBytes > 0
         else { throw ULIError.invalidConfig("EngineSchedulerConfig has a non-positive limit") }
 
-        if let store, store.residentLimit < config.maxAdaptersPerBatch {
+        if let store, store.residentLimit < config.maxAdaptersPerBatch + 1 {
             throw ULIError.invalidConfig(
-                "store maxResident \(store.residentLimit) is below maxAdaptersPerBatch \(config.maxAdaptersPerBatch)")
+                "store maxResident \(store.residentLimit) is below maxAdaptersPerBatch + 1 (\(config.maxAdaptersPerBatch + 1)): the trainer pins one slot")
         }
 
         let model: any LanguageModel
@@ -440,6 +441,9 @@ public final class EngineScheduler: ServingScheduler, @unchecked Sendable {
     private func noteEngineCall() {
         lock.withLock { if idleThread == Thread.current { idleEngineCalls += 1 } }
     }
+
+    /// Test seam: how long each queued adapter load took, in nanoseconds.
+    var loadDurationsNanos: [UInt64] { lock.withLock { loadNanos } }
 
     /// Test seam: EngineV2 calls made inside idle calls since construction.
     var engineCallsInIdle: Int { lock.withLock { idleEngineCalls } }
@@ -749,6 +753,10 @@ public final class EngineScheduler: ServingScheduler, @unchecked Sendable {
             ? rows.compactMap { records[$0] }.filter { $0.request.adapter != nil } : []
         lock.unlock()
         for rec in victims { fail(rec, ULIError.adapterRowMismatch) }
+        // Design 0004 amendment 4: a pending adapter load runs here, at the forward boundary,
+        // on the training thread while the engine queue waits. One load per boundary, so a
+        // continuously busy engine cannot starve it.
+        _ = loadOne()
     }
 
     // MARK: Observer: idle
@@ -847,9 +855,11 @@ public final class EngineScheduler: ServingScheduler, @unchecked Sendable {
         logLocked("adapterLoad", [rec.request.id])
         lock.unlock()
         nonisolated(unsafe) var failure: Error?
+        let began = DispatchTime.now().uptimeNanoseconds
         runOnTrainingThread {
             do { try store.acquire(adapter) } catch { failure = error }
         }
+        lock.withLock { loadNanos.append(DispatchTime.now().uptimeNanoseconds - began) }
         if let failure {
             complete(rec, .failure(failure))
         } else if markAcquired(rec) {
