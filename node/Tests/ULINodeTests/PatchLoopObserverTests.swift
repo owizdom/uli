@@ -175,9 +175,22 @@ extension NodeSuite {
             #expect(!idle.isEmpty, "engineDidBecomeIdle is called at all")
             for (i, call) in idle.enumerated() {
                 #expect(call.active == 0, "idle call \(i): activeRequests \(call.active)")
-                #expect(call.waiting == 0, "idle call \(i): waitingRequests \(call.waiting)")
             }
+            // Design 0004 amendment 2: before every request has reached the engine, a submit whose
+            // enqueue block has not run counts as waiting, and the node's observer, not the patch,
+            // refuses in that window (section 2.3). After all three ids appear in a bracket, an idle
+            // call must see nothing waiting.
             let entries = recorder.entries()
+            var seen = Set<CBv2RequestID>()
+            for entry in entries {
+                switch entry {
+                case .willBegin(let rows): seen.formUnion(rows)
+                case .idleBegin(let active, let waiting) where seen.count == 3:
+                    #expect(active == 0 && waiting == 0, "idle call after all enqueued: \(active) active, \(waiting) waiting")
+                default: break
+                }
+            }
+            #expect(seen.count == 3, "all three requests reached a forward")
             let markIndex = entries.firstIndex {
                 if case .mark("allFinished") = $0 { return true } else { return false }
             }
@@ -299,6 +312,11 @@ extension NodeSuite {
             let engine = try Self.makeEngine(base, observer: recorder)
             recorder.attach(engine)
             let elapsed = ElapsedBox()
+
+            // Design 0004 amendment 2: wait for an idle call before submitting, so one exists
+            // before the shutdown mark whatever the startup order.
+            let idled = await Tiny.waitUntil { !recorder.idleBegins.isEmpty }
+            try #require(idled, "the engine never went idle before the request")
 
             // shutdown() is called from the consumer at the 4th token, long before the 64th.
             let task = try Self.collect(
