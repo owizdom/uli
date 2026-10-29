@@ -855,8 +855,8 @@ pressure did not recover.
 A1e checks that training through idle calls computes what the trainer
 computes alone. The gate's policy is tested by N31 and N32. A1e's idle pass
 therefore uses a gate that checks only MLX headroom, built from
-`TrainingGate`'s public initializer, and its bundle records
-`"gate": "mlx-headroom-only"`. A2 and every other run keep
+`TrainingGate`'s public initializer, and its bundle's `engineConfig.gate`
+records `"policy": "mlx-headroom-only"`. A2 and every other run keep
 `TrainingGate.live()`.
 
 ## 11. Acceptance tests
