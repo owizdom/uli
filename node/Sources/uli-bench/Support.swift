@@ -21,7 +21,7 @@ struct BenchArgs {
     var seed: UInt64 = 0
     /// A2: minutes per arm. The design's value is 10; smaller values are smoke runs.
     var minutes: Double = 10
-    /// A2: Poisson arrival rate in requests per second (spec 0001 section 7: 0.2 on m0, 0.5 on v2 unless set).
+    /// A2: Poisson arrival rate in requests per second (spec 0001 section 7: 0.2 in M0 and M1).
     var rate: Double = 0.2
     /// A1: passes over the 2,000 training rows.
     var epochs: Int = 1
@@ -69,8 +69,6 @@ struct BenchArgs {
         if let s = flags["--epochs"] { guard let v = Int(s), v > 0 else { throw BenchError(usage) }; a.epochs = v }
         if let s = flags["--decay-epochs"] { guard let v = Int(s), v >= 0 else { throw BenchError(usage) }; a.decayEpochs = v }
         if let s = flags["--engine"] { guard ["m0", "v2"].contains(s) else { throw BenchError(usage) }; a.engine = s }
-        // Spec 0001 A2: 0.2 requests per second in M0, 0.5 from M1 on EngineV2.
-        if a.engine == "v2", flags["--rate"] == nil { a.rate = 0.5 }
         if let s = flags["--adapter"] { a.adapter = expand(s) }
         if let s = flags["--steps"] { guard let v = Int(s), v > 0 else { throw BenchError(usage) }; a.steps = v }
         switch run {

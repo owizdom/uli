@@ -39,7 +39,7 @@ evidence bundle into a report. The rules every run follows are in
    Replace `a3-memory` with `a1-learning` or `a2-serving`. The EngineV2 runs are in
    [Runs on EngineV2](#runs-on-enginev2) below. Optional flags:
    `--seed N`, `--epochs E` and `--decay-epochs D` (A1), `--minutes M` and `--rate R` (A2, default
-   0.2 requests per second on m0 and 0.5 on v2), `--cache-limit-mb N`. A2 runs under 10 minutes per arm are marked
+   0.2 requests per second, the spec rate for M0 and M1), `--cache-limit-mb N`. A2 runs under 10 minutes per arm are marked
    `smoke` in the summary.
 
    `--decay-epochs D` (an integer of at least 0, default 0) makes A1's learning rate fall
@@ -90,7 +90,7 @@ EngineV2, with the training gate `TrainingGate.live()`. Design 0004 section 8.1 
 |---|---|
 | `uli-bench a1-grade --engine v2 --adapter FILE` | Imports the saved adapter into a scratch `AdapterStore` as `banking77`, then grades the 500 held-out rows in windows of 8: the base with the label list, the adapter by name with the query only. Passes at adapter accuracy at least base plus 15 points. Records the adapter's sha256 as `adapter_sha256` |
 | `uli-bench a1-equivalence --engine v2 --steps 200` | Runs the first `--steps` micro-steps of A1's training twice from the same initial adapter (`--seed`, `--epochs`, `--decay-epochs` as for A1): by calling `Trainer.microStep` directly, then through `EngineScheduler` idle calls with no request. Passes only when every loss and every adapter array match bit for bit over at least 200 micro-steps, the design's bar; a shorter `--steps` run fails `steps_compared` |
-| `uli-bench a2-serving --engine v2 --rate 0.5` | The A2 procedure on EngineV2. `--minutes 2` is the pilot of two 2-minute arms per pair; `--minutes 10` is the full run |
+| `uli-bench a2-serving --engine v2` | The A2 procedure on EngineV2, at the spec rate of 0.2 requests per second. `--minutes 2` is the pilot of two 2-minute arms per pair; `--minutes 10` is the full run |
 | `uli-bench a3-memory --engine v2` | Serving only, then serving plus a trainer past one update, through `EngineScheduler` |
 
 `a1-grade` and `a1-equivalence` refuse `--engine m0`, and `a1-learning` refuses `--engine v2`.
