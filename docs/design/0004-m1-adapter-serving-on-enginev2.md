@@ -859,6 +859,25 @@ therefore uses a gate that checks only MLX headroom, built from
 records `"policy": "mlx-headroom-only"`. A2 and every other run keep
 `TrainingGate.live()`.
 
+### 10.8 Amendment 8, 2026-10-29: request timing, the A2 rate, and the engine's first-token field
+
+Review R3 found two sentences the code does not meet, and the A2 rate in
+sections 8.1 and 11.6 predates the approver's decision of 2026-10-29.
+
+1. `enqueuedNanos` is read at node submit, before the adapter cap queue and
+   any adapter load, not just before `EngineV2.submit` (section 1.4). An
+   adapter request's TTFT therefore includes the wait for a batch slot and
+   the load. A2's requests are base-only and never wait there, so no A2
+   number changes.
+2. Request events carry no `engine_first_token_offset_ns` (section 8.2),
+   because `EngineScheduler.usage(of:)` is internal. A TTFT anomaly cannot
+   be split into engine time and node time from the bundle. This is an M1
+   follow-up, not an M1 exit condition.
+3. A2 on EngineV2 runs at 0.2 requests per second, as spec 0001 now states
+   for M0 and M1. The pilot at 0.5 showed this Mac serves at most about
+   0.36 requests per second at A2's request size. Sections 8.1 and 11.6 read
+   0.2 wherever they say 0.5.
+
 ## 11. Acceptance tests
 
 Fixtures. Tiny: `TinySupport.makeBase()` (a 4-bit `Qwen35TextModel`),
