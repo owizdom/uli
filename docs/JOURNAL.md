@@ -494,4 +494,19 @@ milestone; log entries are never edited.
   `owizdom/m1-int` at `688c3ec` (tree identical to the reviewed and tested
   branch). Wave 11b done. Follow-ups listed in `docs/TASKS.md`. Paused for the
   approver before F15 and F16, at the approver's request.
+- Wave 11c. F15 (`uli-node` over `MLXLMServer`, `claude-sonnet-5-5`): N33 to
+  N38 green; a manual run on the 9B model imported the round-2 adapter and
+  served base, adapter, 404 and streamed requests. Review round 1
+  (`claude-opus-5-5`) found three places where section 6 asked for more than
+  the server library carries; the approver chose to amend the design
+  (amendment 5) with no new code, and three doc inaccuracies were fixed.
+  F16 (`uli-bench --engine m0|v2`, `a1-grade`, `a1-equivalence`, engine
+  evidence, `claude-sonnet-5-5`): 32 new ULIMeasure tests written first;
+  smoke runs on the 9B model wrote valid bundles, A1e over 8 micro-steps
+  bit-identical (8 losses, 304 arrays). Review round 1 (`claude-opus-5-5`):
+  every verdict path correct for correctly launched runs; two flag defaults
+  could let a mislaunched run pass, fixed (A1e's bar is 200 micro-steps, A2 on
+  v2 defaults to 0.5 requests per second); two evidence fields that change no
+  verdict logged as follow-ups. Both merged: `owizdom/m1-int` at `935145a`.
+  Wave 11 done.
 
