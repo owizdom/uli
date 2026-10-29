@@ -820,6 +820,28 @@ states what the node does, with no new code.
    node through `NodeEngine.streamChatCompletion`, so section 6's naming and
    refusal rules apply to all of them.
 
+### 10.6 Amendment 6, 2026-10-29: a training warm-up before A2's arms
+
+Approved by the approver after A2 at `80be01ea`. That run met four of five
+verdicts at 0.2 requests per second (first token p50 1.42 s, p99 9.19 s, 1.4
+optimizer updates per minute) and failed the longest-piece p99: 0.296 s
+against 0.25 s. Two pieces of 14,934 exceeded 0.25 s, both in the first 30 s
+of training in the process: the head piece of micro-step 2 (0.296 s, median
+0.063 s) and the first optimizer update (0.619 s, median 0.008 s). No request
+was in flight, memory pressure was normal and nothing was swapped out. The
+first update of a fresh trainer in arm 3 took 0.088 s, so the cost is paid
+once per process [INFERENCE: the first update allocates AdamW state and
+compiles the update kernels].
+
+A2 on EngineV2 therefore runs a training warm-up after its two serving
+warm-up requests and before arm 0: a throwaway adapter trains through idle
+calls, with no load, until one optimizer update completes, and is then
+detached and removed. Its micro-steps fall outside every arm window, so they
+enter no verdict. `summary.json` records them under `training_warmup`
+(micro-steps, updates, seconds, longest piece and its kind). A warm-up that
+reaches no update within 300 s makes the run invalid. A2 on the M0 engine is
+unchanged.
+
 ## 11. Acceptance tests
 
 Fixtures. Tiny: `TinySupport.makeBase()` (a 4-bit `Qwen35TextModel`),
