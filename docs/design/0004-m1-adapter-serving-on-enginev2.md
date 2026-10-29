@@ -786,6 +786,23 @@ Approved by the approver after two measurements on the 9B model.
    pressure and no swap-outs in the last 10 s. The floor check stays in
    `TrainingGate` for callers that set one.
 
+### 10.4 Amendment 4, 2026-10-29: adapter loads at a forward boundary
+
+Approved by the approver after F14 review round 2. Section 3.5 loaded a
+non-resident adapter only through an idle call. Under continuous base load the
+engine never goes idle: in a probe, 54 base requests finished while one
+adapter request waited, and it completed only after the base load stopped. A
+waiting load also held one of the four adapter slots.
+
+1. A pending load runs on the training thread at the next forward boundary,
+   after `targetForwardDidEnd`, while the engine queue waits, as a training
+   piece does. At most one load runs per boundary. An idle call still loads
+   when the engine is idle. A load is therefore bounded by one forward plus
+   one load, and the rows of that step pause for one load.
+2. An attached trainer pins its adapter (section 3.5), so `maxResident` must
+   be at least `maxAdaptersPerBatch` plus one. Section 5.2's construction check
+   refuses anything smaller.
+
 ## 11. Acceptance tests
 
 Fixtures. Tiny: `TinySupport.makeBase()` (a 4-bit `Qwen35TextModel`),
