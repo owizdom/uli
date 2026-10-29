@@ -236,6 +236,33 @@ extension NodeSuite {
             Self.expectAdapterFile(error, naming: "finite")
         }
 
+        @Test("N15f_float16ArraysNameDtype")
+        func n15f() throws {
+            let scratch = try Scratch()
+            let (srcBank, _) = try Self.source([("x", 1)], in: scratch.dir("src"))
+            let half = try srcBank.parameters(of: AdapterID("x")).mapValues { $0.asType(.float16) }
+            let file = scratch.dir("src").appendingPathComponent("half.safetensors")
+            try MLX.save(arrays: half, url: file)
+
+            let storeDir = scratch.dir("f")
+            let error = Self.failure {
+                let e = try Self.env(storeDir)
+                try e.store.importFile(file, id: AdapterID("x"), config: AdapterConfig())
+            }
+            Self.expectAdapterFile(error, naming: "dtype")
+            #expect(
+                !FileManager.default.fileExists(atPath: storeDir.appendingPathComponent("x").path),
+                "nothing may be stored for a rejected import")
+        }
+
+        @Test("N15g_missingWeightsNameSha256")
+        func n15g() throws {
+            let scratch = try Scratch()
+            let (storeDir, _) = try Self.seededStore(scratch, "g")
+            try FileManager.default.removeItem(at: Self.weightsURL(storeDir, "x"))
+            Self.expectAdapterFile(Self.acquireFresh(storeDir), naming: "sha256")
+        }
+
         @Test("N15e_traversalIDIsInvalid")
         func n15e() throws {
             let scratch = try Scratch()
