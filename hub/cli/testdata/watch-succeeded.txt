@@ -1,0 +1,8 @@
+  ✓ banking77 succeeded in 7h 08m
+
+  adapter    qwen3.5-9b:banking77 · 64 MB · stored on hub
+  held-out   91.2% exact match   (base with every label: 73.6%)
+  data       training files deleted from the node
+
+  try it     uli chat qwen3.5-9b:banking77
+  api        model "qwen3.5-9b:banking77" at /v1/chat/completions

@@ -1,0 +1,12 @@
+  banking77 · qwen3.5-9b · rank 8 · 3 epochs            training
+
+  progress   ████████████░░░░░░░░░░░░░░░░░░   41%   update 615 / 1,500
+  epoch      2 of 3
+  loss       2.78 █▇▇▆▅▅▄▄▃▂▂▁ 0.42
+  elapsed    2h 51m        eta  ~4h 10m
+  checkpoint update 600 · 3 min ago
+
+  node       macbook-pro · serving 0.2 req/s alongside training
+  gaps       42% idle → training · longest piece 0.15 s
+
+  ctrl-c leaves the job running · uli cancel banking77 stops it

@@ -1,0 +1,7 @@
+  JOB         BASE         STATE       PROGRESS          ADAPTER
+  banking77   qwen3.5-9b   succeeded   ██████████ 100%   qwen3.5-9b:banking77
+  support     qwen3.5-9b   training    ████░░░░░░  41%   eta ~5h
+  old         qwen3.5-9b   cancelled   ─                 data deleted
+
+  NODE          BASE         ADAPTERS CACHED   LOAD
+  macbook-pro   qwen3.5-9b   2 of 5            0.2 req/s · 42% idle → training
