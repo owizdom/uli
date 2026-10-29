@@ -14,7 +14,6 @@ import MLXNN
 // MARK: - Errors and names
 
 public enum ULIError: Error, Equatable, Sendable {
-    case unimplemented(String)
     case unknownAdapter(AdapterID)
     /// The adapter layer has not been installed into the model.
     case notInstalled

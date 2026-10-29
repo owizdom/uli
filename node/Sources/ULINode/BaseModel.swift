@@ -28,7 +28,7 @@ public final class BaseModel: @unchecked Sendable {
             from: directory, using: #huggingFaceTokenizerLoader())
         let loaded: BaseModel = try await container.perform { context in
             guard let model = context.model as? any LLMModel else {
-                throw ULIError.unimplemented("BaseModel.load: \(directory.path) is not an LLM")
+                throw ULIError.invalidConfig("BaseModel.load: \(directory.path) is not an LLM")
             }
             (model as Module).train(false)
             eval(model as Module)
@@ -39,7 +39,7 @@ public final class BaseModel: @unchecked Sendable {
         // The #huggingFaceTokenizerLoader macro expands to code that imports
         // Tokenizers (swift-transformers). node/Package.swift must list that
         // product on the ULINode target; until it does, loading is unavailable.
-        throw ULIError.unimplemented("BaseModel.load: ULINode does not link Tokenizers")
+        throw ULIError.invalidConfig("BaseModel.load: ULINode does not link Tokenizers")
         #endif
     }
 }

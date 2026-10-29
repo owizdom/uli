@@ -140,10 +140,10 @@ public final class AdapterBank: @unchecked Sendable {
             wanted[site.path + ".lora_b"] = [config.rank, site.outputDims]
         }
         guard Set(loaded.keys) == Set(wanted.keys) else {
-            throw ULIError.unimplemented("AdapterBank.load: keys in \(url.lastPathComponent) do not match this model")
+            throw ULIError.adapterFile("key set: keys in \(url.lastPathComponent) do not match this model")
         }
         for (key, shape) in wanted where loaded[key]!.shape != shape {
-            throw ULIError.unimplemented("AdapterBank.load: \(key) has shape \(loaded[key]!.shape), expected \(shape)")
+            throw ULIError.adapterFile("shape: \(key) has shape \(loaded[key]!.shape), expected \(shape)")
         }
         eval(Array(loaded.values))
         store(id, Entry(config: config, arrays: loaded))
@@ -214,7 +214,7 @@ public final class AdapterBank: @unchecked Sendable {
             guard Set(arrays.keys) == Set(entry.arrays.keys),
                 arrays.allSatisfy({ entry.arrays[$0.key]!.shape == $0.value.shape })
             else {
-                throw ULIError.unimplemented("AdapterBank.replace: keys or shapes differ")
+                throw ULIError.invalidConfig("AdapterBank.replace: keys or shapes differ")
             }
             entry.arrays = arrays
             entries[id] = entry
