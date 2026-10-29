@@ -912,3 +912,21 @@ public final class EngineScheduler: ServingScheduler, @unchecked Sendable {
         }
     }
 }
+
+// MARK: - Jobs on the training thread (design 0005 section 8)
+
+/// How a trainer's job ended on the scheduler.
+public enum JobEnd: Sendable, Equatable { case finished, failed(String) }
+
+extension EngineScheduler {
+    /// Runs `body` on the training thread at an idle call and returns its value or rethrows its error.
+    public func runOnIdle<T: Sendable>(_ body: @escaping @Sendable () throws -> T) async throws -> T {
+        throw ULIError.unimplemented
+    }
+
+    /// Requests outstanding plus waiting.
+    public var queueDepth: Int { fatalError("unimplemented") }
+
+    /// Nil while the trainer is attached and unfinished.
+    public func jobEnd(of trainer: Trainer) -> JobEnd? { fatalError("unimplemented") }
+}

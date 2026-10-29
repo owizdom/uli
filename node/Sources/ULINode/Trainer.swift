@@ -451,3 +451,20 @@ public final class Trainer: @unchecked Sendable {
         return out
     }
 }
+
+// MARK: - Checkpoints (design 0005 section 5)
+
+extension Trainer {
+    /// True when no micro-step of the current update has run, so `pending` is 0.
+    public var isAtUpdateBoundary: Bool { fatalError("unimplemented") }
+
+    /// Throws `ULIError.checkpoint("boundary")` between the micro-steps of one update.
+    public func checkpoint(job: String) throws -> TrainerCheckpoint {
+        throw ULIError.unimplemented
+    }
+
+    /// Valid before the first micro-step only.
+    public func restore(_ checkpoint: TrainerCheckpoint) throws {
+        throw ULIError.unimplemented
+    }
+}
