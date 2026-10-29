@@ -198,6 +198,9 @@ public final class AdapterStore: @unchecked Sendable {
             .write(to: directory.appendingPathComponent("adapter_config.json"), options: .atomic)
     }
 
+    /// The directory that holds one subdirectory per stored adapter.
+    public var storeDirectory: URL { directory }
+
     /// Adapters on disk, in id order.
     public var storedIDs: [AdapterID] {
         Self.storedNames(directory).sorted().map { AdapterID($0) }

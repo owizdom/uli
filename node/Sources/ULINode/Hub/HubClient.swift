@@ -103,17 +103,18 @@ public final class HubClient: HubTransport {
     public func download(job: String, file: HubJobFile, to url: URL) async throws {
         let request = makeRequest("GET", "/v1/jobs/\(job)/\(file.rawValue)", timeout: 300)
         do {
-            let (temporary, response) = try await session.download(for: request)
+            let (data, response) = try await session.data(for: request)
             guard let http = response as? HTTPURLResponse else {
                 throw ULIError.hub("GET \(request.url?.path ?? ""): not an HTTP response")
             }
-            guard http.statusCode == 200 else {
-                let body = (try? Data(contentsOf: temporary)) ?? Data()
-                try? FileManager.default.removeItem(at: temporary)
-                throw refusal(request, http, body)
-            }
+            guard http.statusCode == 200 else { throw refusal(request, http, data) }
             try? FileManager.default.removeItem(at: url)
-            try FileManager.default.moveItem(at: temporary, to: url)
+            guard
+                FileManager.default.createFile(
+                    atPath: url.path, contents: data, attributes: [.posixPermissions: 0o600])
+            else {
+                throw ULIError.hub("GET \(request.url?.path ?? ""): cannot write \(url.path)")
+            }
         } catch let error as ULIError {
             throw error
         } catch {

@@ -128,8 +128,8 @@ final class NodeEngine: MLXServerEngine, @unchecked Sendable {
 
     private func fetchWhileHeld(_ adapter: AdapterID, from hub: any HubTransport) async throws {
         if store.storedIDs.contains(adapter) { return }
-        let file = FileManager.default.temporaryDirectory
-            .appendingPathComponent("uli-fetch-\(UUID().uuidString).safetensors")
+        let file = store.storeDirectory
+            .appendingPathComponent(".fetch-\(UUID().uuidString).safetensors")
         defer { try? FileManager.default.removeItem(at: file) }
         func failed(_ reason: String) -> NodeHTTPError {
             NodeHTTPError(
