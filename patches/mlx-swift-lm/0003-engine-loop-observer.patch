@@ -1,0 +1,100 @@
+From: uli
+Subject: [PATCH] cbv2: loop observer protocol, init parameter and untargeted forward counter
+
+Adds the public CBv2LoopObserver protocol, a trailing loopObserver parameter
+on EngineV2.init (default nil) and EngineV2.untargetedForwardCount. No call
+sites yet: the loop does not call the observer or advance the counter. Upstream
+headers kept (docs/design/0004-m1-adapter-serving-on-enginev2.md, section 2).
+
+---
+diff --git a/Libraries/MLXLMCommon/ContinuousBatchingV2/EngineV2.swift b/Libraries/MLXLMCommon/ContinuousBatchingV2/EngineV2.swift
+--- a/Libraries/MLXLMCommon/ContinuousBatchingV2/EngineV2.swift
++++ b/Libraries/MLXLMCommon/ContinuousBatchingV2/EngineV2.swift
+@@ -208,6 +208,10 @@
+     /// Engine health (step watchdog): false while a step exceeds the
+     /// configured step timeout. Providers surface this in heartbeats.
+     public var isHealthy: Bool { loop.isHealthy }
++
++    /// Forwards that reached `checkedModelForward` outside a
++    /// `targetForwardWillBegin`/`DidEnd` bracket since construction.
++    public var untargetedForwardCount: Int { loop.untargetedForwardCount }
+     /// Fired (once per wedge, from the watchdog thread) when a step exceeds
+     /// the step timeout.
+     public var onStepWedge: (@Sendable (TimeInterval) -> Void)? {
+@@ -292,7 +296,8 @@
+         nativeCompletionTracking: Bool = false,
+         nativeExecutionContract: CBv2NativeExecutionContract? = nil,
+         automaticMiMoPrefill: Bool = false,
+-        miMoPrefillMemoryBudget: MiMoV26PrefillMemoryBudget? = nil
++        miMoPrefillMemoryBudget: MiMoV26PrefillMemoryBudget? = nil,
++        loopObserver: (any CBv2LoopObserver)? = nil
+     ) {
+         // Explicit SDK scheduler choices stay unchanged unless the native
+         // factory requests this optional default profile. Commit a wider copy
+@@ -1103,7 +1108,8 @@
+             nativeShutdownState: nativeState,
+             blockBatchBudget: blockBatchBudget,
+             rectangularDenseBudget: rectangularDenseBudget,
+-            nativeQuiescentCleanup: nativeCleanup)
++            nativeQuiescentCleanup: nativeCleanup,
++            loopObserver: loopObserver)
+         nativeState?.installEngine(self)
+         if nativePagedTarget, let binding = (backend as? PagedKVBackend)?.nativeModelBinding {
+             loop.configureNativePaged(binding: binding, retaining: self)
+diff --git a/Libraries/MLXLMCommon/ContinuousBatchingV2/EngineLoopV2.swift b/Libraries/MLXLMCommon/ContinuousBatchingV2/EngineLoopV2.swift
+--- a/Libraries/MLXLMCommon/ContinuousBatchingV2/EngineLoopV2.swift
++++ b/Libraries/MLXLMCommon/ContinuousBatchingV2/EngineLoopV2.swift
+@@ -1168,6 +1168,15 @@
+     /// production.
+     var hybridPublicationGatherForTesting: ((CBv2RequestID, Int) throws -> Void)?
+ 
++    /// The observer fixed at construction; nil when none was passed.
++    let loopObserver: (any CBv2LoopObserver)?
++
++    private var _untargetedForwardCount = 0
++
++    /// Forwards that reached `checkedModelForward` outside a
++    /// `targetForwardWillBegin`/`DidEnd` bracket (stateLock).
++    var untargetedForwardCount: Int { stateLock.withLock { _untargetedForwardCount } }
++
+     public var isHealthy: Bool {
+         let healthy = stateLock.withLock { _healthy }
+         return healthy && nativeShutdownState?.isIncomplete != true
+@@ -1196,8 +1205,10 @@
+         nativeShutdownState: CBv2NativeShutdownState? = nil,
+         blockBatchBudget: MiMoV26BlockBatchBudget? = nil,
+         rectangularDenseBudget: MiMoV26RectangularDenseBudget? = nil,
+-        nativeQuiescentCleanup: (@Sendable () -> Void)? = nil
++        nativeQuiescentCleanup: (@Sendable () -> Void)? = nil,
++        loopObserver: (any CBv2LoopObserver)? = nil
+     ) {
++        self.loopObserver = loopObserver
+         self.nativeShutdownState = nativeShutdownState
+         self.blockBatchBudget = blockBatchBudget
+         self.rectangularDenseBudget = rectangularDenseBudget
+diff --git a/Libraries/MLXLMCommon/ContinuousBatchingV2/CBv2LoopObserver.swift b/Libraries/MLXLMCommon/ContinuousBatchingV2/CBv2LoopObserver.swift
+new file mode 100644
+--- /dev/null
++++ b/Libraries/MLXLMCommon/ContinuousBatchingV2/CBv2LoopObserver.swift
+@@ -0,0 +1,21 @@
++// Copyright © 2026 Eigen Labs.
++//
++// ContinuousBatchingV2 — loop observer: lets a host run work in the engine's
++// idle branch and learn which requests make up each target forward's rows.
++
++import Foundation
++
++/// Observes the EngineV2 loop. Every call runs on the engine queue, in loop
++/// order, never concurrently with a step.
++public protocol CBv2LoopObserver: AnyObject, Sendable {
++    /// The loop is idle: no waiting or running request, no step in flight,
++    /// cancellations applied, not draining. Returns true when it ran work;
++    /// the loop then schedules its next step at once instead of after
++    /// `idleRecheckInterval`.
++    func engineDidBecomeIdle() -> Bool
++    /// A target forward is about to be built; `rows` are the requests of its
++    /// batch rows, in row order (row i of the forward's inputs is rows[i]).
++    func targetForwardWillBegin(rows: [CBv2RequestID])
++    /// That forward's graph is built. Called before any other forward begins.
++    func targetForwardDidEnd()
++}

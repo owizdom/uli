@@ -22,6 +22,18 @@ public enum ULIError: Error, Equatable, Sendable {
     case alreadyInstalled
     /// The trainer has consumed every example for every epoch.
     case jobFinished
+    // Design 0004 section 10.
+    case invalidConfig(String)
+    case invalidAdapterID(String)
+    /// The message names the failed check.
+    case adapterFile(String)
+    case adapterNotServable(AdapterID)
+    case adapterCacheFull
+    case adapterStoreFull
+    case adapterRowMismatch
+    case engineRefused(String)
+    case cancelled
+    case stopped
 }
 
 public struct AdapterID: Hashable, Sendable, CustomStringConvertible {
@@ -145,11 +157,17 @@ public struct InferenceRequest: Sendable, Equatable {
     public var maxTokens: Int
     public var adapter: AdapterID?
     public var stopTokens: Set<Int>
+    /// Sampling for `EngineScheduler`; the M0 `Scheduler` is greedy and ignores both.
+    public var temperature: Float
+    public var topP: Float
 
     public init(
         id: UInt64, promptTokens: [Int], maxTokens: Int,
-        adapter: AdapterID? = nil, stopTokens: Set<Int> = []
+        adapter: AdapterID? = nil, stopTokens: Set<Int> = [],
+        temperature: Float = 0, topP: Float = 1
     ) {
+        self.temperature = temperature
+        self.topP = topP
         self.id = id
         self.promptTokens = promptTokens
         self.maxTokens = maxTokens
@@ -172,3 +190,25 @@ public struct Completion: Sendable, Equatable {
         self.finishedNanos = finishedNanos
     }
 }
+
+// MARK: - Design 0004 section 10
+
+public enum GenerationEvent: Sendable {
+    case delta(tokens: [Int], text: String)
+    case finished(Completion, reason: String)
+}
+
+/// What `uli-bench` and the acceptance tests call on a serving loop: the M0
+/// `Scheduler` and `EngineScheduler` both conform.
+public protocol ServingScheduler: AnyObject, Sendable {
+    func start()
+    func stop() async
+    func submit(_ request: InferenceRequest) -> CompletionHandle
+    func attach(_ trainer: Trainer)
+    func detachJob()
+    func detachJobAndWait() async
+    var microStepReports: [MicroStepReport] { get }
+    var memorySkips: Int { get }
+}
+
+extension Scheduler: ServingScheduler {}

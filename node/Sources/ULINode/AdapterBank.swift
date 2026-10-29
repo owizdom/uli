@@ -192,3 +192,18 @@ public final class AdapterBank: @unchecked Sendable {
         }
     }
 }
+
+// Per-row binding for EngineV2 forwards (design 0004 section 3.1). Stubs until track F13.
+extension AdapterBank {
+    func bindRows(_ adapters: [AdapterID?]) throws {
+        throw ULIError.unimplemented("AdapterBank.bindRows")
+    }
+
+    func clearRows() {
+        fatalError("unimplemented: AdapterBank.clearRows")
+    }
+
+    func takeRowFault() -> Bool {
+        fatalError("unimplemented: AdapterBank.takeRowFault")
+    }
+}
