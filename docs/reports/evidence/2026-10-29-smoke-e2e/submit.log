@@ -1,0 +1,16 @@
+dataset 16 examples · 1 labels · 0 bad rows · 5 KB
+uploaded sha256 2701…ed57
+assigned node e2e-node · qwen3.5-9b resident · idle
+job smoke-tiny (j-10247073) queued → training
+dataset 2,000 examples · 77 labels · 0 bad rows · 724 KB
+uploaded sha256 27c2…76f6
+assigned node e2e-node · qwen3.5-9b resident · idle
+job smoke-b77 (j-3eee0bec) queued → training
+dataset 8 examples · 1 labels · 0 bad rows · 3 KB
+uploaded sha256 f8a7…568d
+job smoke-fail (j-fa8ece19) queued for a node holding qwen3.5-9b
+job smoke-b77 (j-3eee0bec) cancelled
+dataset 32 examples · 2 labels · 0 bad rows · 11 KB
+uploaded sha256 b507…a029
+assigned node e2e-node · qwen3.5-9b resident · idle
+job smoke-resume (j-d93c1e51) queued → training

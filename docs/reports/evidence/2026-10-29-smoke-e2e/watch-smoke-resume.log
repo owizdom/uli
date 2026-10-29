@@ -1,0 +1,666 @@
+  smoke-resume · qwen3.5-9b · rank 8 · 1 epochs         training
+
+  progress   ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░   0%   update 0 / 8
+  epoch      1 of 1
+  elapsed    0h 00m
+
+  node       e2e-node · serving 0.0 req/s alongside training
+  gaps       55% idle → training · longest piece 0.09 s
+
+  ctrl-c leaves the job running · uli cancel smoke-resume stops it
+
+  smoke-resume · qwen3.5-9b · rank 8 · 1 epochs         training
+
+  progress   ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░   3%   update 0 / 8
+  epoch      1 of 1
+  elapsed    0h 00m
+
+  node       e2e-node · serving 0.0 req/s alongside training
+  gaps       62% idle → training · longest piece 0.09 s
+
+  ctrl-c leaves the job running · uli cancel smoke-resume stops it
+
+  smoke-resume · qwen3.5-9b · rank 8 · 1 epochs         training
+
+  progress   █░░░░░░░░░░░░░░░░░░░░░░░░░░░░░   6%   update 0 / 8
+  epoch      1 of 1
+  elapsed    0h 00m
+
+  node       e2e-node · serving 0.0 req/s alongside training
+  gaps       69% idle → training · longest piece 0.09 s
+
+  ctrl-c leaves the job running · uli cancel smoke-resume stops it
+
+  smoke-resume · qwen3.5-9b · rank 8 · 1 epochs         training
+
+  progress   ██░░░░░░░░░░░░░░░░░░░░░░░░░░░░   9%   update 0 / 8
+  epoch      1 of 1
+  elapsed    0h 00m
+
+  node       e2e-node · serving 0.0 req/s alongside training
+  gaps       75% idle → training · longest piece 0.09 s
+
+  ctrl-c leaves the job running · uli cancel smoke-resume stops it
+
+  smoke-resume · qwen3.5-9b · rank 8 · 1 epochs         training
+
+  progress   ██░░░░░░░░░░░░░░░░░░░░░░░░░░░░   9%   update 0 / 8
+  epoch      1 of 1
+  elapsed    0h 00m
+
+  node       e2e-node · serving 0.0 req/s alongside training
+  gaps       69% idle → training · longest piece 0.09 s
+
+  ctrl-c leaves the job running · uli cancel smoke-resume stops it
+
+  smoke-resume · qwen3.5-9b · rank 8 · 1 epochs         training
+
+  progress   ███░░░░░░░░░░░░░░░░░░░░░░░░░░░   12%   update 1 / 8
+  epoch      1 of 1
+  loss       2.02 ▁ 2.02
+  elapsed    0h 00m
+
+  node       e2e-node · serving 0.0 req/s alongside training
+  gaps       70% idle → training · longest piece 0.09 s
+
+  ctrl-c leaves the job running · uli cancel smoke-resume stops it
+
+  smoke-resume · qwen3.5-9b · rank 8 · 1 epochs         training
+
+  progress   ████░░░░░░░░░░░░░░░░░░░░░░░░░░   16%   update 1 / 8
+  epoch      1 of 1
+  loss       2.02 ▁ 2.02
+  elapsed    0h 00m
+
+  node       e2e-node · serving 0.0 req/s alongside training
+  gaps       71% idle → training · longest piece 0.09 s
+
+  ctrl-c leaves the job running · uli cancel smoke-resume stops it
+
+  smoke-resume · qwen3.5-9b · rank 8 · 1 epochs         training
+
+  progress   █████░░░░░░░░░░░░░░░░░░░░░░░░░   19%   update 1 / 8
+  epoch      1 of 1
+  loss       2.02 ▁ 2.02
+  elapsed    0h 00m
+
+  node       e2e-node · serving 0.0 req/s alongside training
+  gaps       77% idle → training · longest piece 0.09 s
+
+  ctrl-c leaves the job running · uli cancel smoke-resume stops it
+
+  smoke-resume · qwen3.5-9b · rank 8 · 1 epochs         training
+
+  progress   █████░░░░░░░░░░░░░░░░░░░░░░░░░   19%   update 1 / 8
+  epoch      1 of 1
+  loss       2.02 ▁ 2.02
+  elapsed    0h 01m
+
+  node       e2e-node · serving 0.0 req/s alongside training
+  gaps       70% idle → training · longest piece 0.09 s
+
+  ctrl-c leaves the job running · uli cancel smoke-resume stops it
+
+  smoke-resume · qwen3.5-9b · rank 8 · 1 epochs         training
+
+  progress   ██████░░░░░░░░░░░░░░░░░░░░░░░░   22%   update 1 / 8
+  epoch      1 of 1
+  loss       2.02 ▁ 2.02
+  elapsed    0h 01m
+
+  node       e2e-node · serving 0.0 req/s alongside training
+  gaps       77% idle → training · longest piece 0.09 s
+
+  ctrl-c leaves the job running · uli cancel smoke-resume stops it
+
+  smoke-resume · qwen3.5-9b · rank 8 · 1 epochs         training
+
+  progress   ██████░░░░░░░░░░░░░░░░░░░░░░░░   22%   update 1 / 8
+  epoch      1 of 1
+  loss       2.02 ▁ 2.02
+  elapsed    0h 01m
+
+  node       e2e-node · serving 0.0 req/s alongside training
+  gaps       70% idle → training · longest piece 0.09 s
+
+  ctrl-c leaves the job running · uli cancel smoke-resume stops it
+
+  smoke-resume · qwen3.5-9b · rank 8 · 1 epochs         training
+
+  progress   ███████░░░░░░░░░░░░░░░░░░░░░░░   25%   update 2 / 8
+  epoch      1 of 1
+  loss       2.02 █▁ 1.32
+  elapsed    0h 01m
+  checkpoint update 2 · just now
+
+  node       e2e-node · serving 0.0 req/s alongside training
+  gaps       77% idle → training · longest piece 0.09 s
+
+  ctrl-c leaves the job running · uli cancel smoke-resume stops it
+
+  smoke-resume · qwen3.5-9b · rank 8 · 1 epochs         training
+
+  progress   ███████░░░░░░░░░░░░░░░░░░░░░░░   25%   update 2 / 8
+  epoch      1 of 1
+  loss       2.02 █▁ 1.32
+  elapsed    0h 01m
+  checkpoint update 2 · just now
+
+  node       e2e-node · serving 0.0 req/s alongside training
+  gaps       70% idle → training · longest piece 0.09 s
+
+  ctrl-c leaves the job running · uli cancel smoke-resume stops it
+
+  smoke-resume · qwen3.5-9b · rank 8 · 1 epochs         training
+
+  progress   ████████░░░░░░░░░░░░░░░░░░░░░░   28%   update 2 / 8
+  epoch      1 of 1
+  loss       2.02 █▁ 1.32
+  elapsed    0h 01m
+  checkpoint update 2 · just now
+
+  node       e2e-node · serving 0.0 req/s alongside training
+  gaps       76% idle → training · longest piece 0.09 s
+
+  ctrl-c leaves the job running · uli cancel smoke-resume stops it
+
+  smoke-resume · qwen3.5-9b · rank 8 · 1 epochs         training
+
+  progress   ████████░░░░░░░░░░░░░░░░░░░░░░   28%   update 2 / 8
+  epoch      1 of 1
+  loss       2.02 █▁ 1.32
+  elapsed    0h 01m
+  checkpoint update 2 · just now
+
+  node       e2e-node · serving 0.0 req/s alongside training
+  gaps       69% idle → training · longest piece 0.09 s
+
+  ctrl-c leaves the job running · uli cancel smoke-resume stops it
+
+  smoke-resume · qwen3.5-9b · rank 8 · 1 epochs         training
+
+  progress   █████████░░░░░░░░░░░░░░░░░░░░░   31%   update 2 / 8
+  epoch      1 of 1
+  loss       2.02 █▁ 1.32
+  elapsed    0h 01m
+  checkpoint update 2 · just now
+
+  node       e2e-node · serving 0.0 req/s alongside training
+  gaps       75% idle → training · longest piece 0.09 s
+
+  ctrl-c leaves the job running · uli cancel smoke-resume stops it
+
+  smoke-resume · qwen3.5-9b · rank 8 · 1 epochs         training
+
+  progress   █████████░░░░░░░░░░░░░░░░░░░░░   31%   update 2 / 8
+  epoch      1 of 1
+  loss       2.02 █▁ 1.32
+  elapsed    0h 01m
+  checkpoint update 2 · just now
+
+  node       e2e-node · serving 0.0 req/s alongside training
+  gaps       68% idle → training · longest piece 0.09 s
+
+  ctrl-c leaves the job running · uli cancel smoke-resume stops it
+
+  smoke-resume · qwen3.5-9b · rank 8 · 1 epochs         training
+
+  progress   ██████████░░░░░░░░░░░░░░░░░░░░   34%   update 2 / 8
+  epoch      1 of 1
+  loss       2.02 █▁ 1.32
+  elapsed    0h 01m
+  checkpoint update 2 · just now
+
+  node       e2e-node · serving 0.0 req/s alongside training
+  gaps       74% idle → training · longest piece 0.09 s
+
+  ctrl-c leaves the job running · uli cancel smoke-resume stops it
+
+  smoke-resume · qwen3.5-9b · rank 8 · 1 epochs         training
+
+  progress   ███████████░░░░░░░░░░░░░░░░░░░   38%   update 3 / 8
+  epoch      1 of 1
+  loss       2.02 █▅▁ 0.12
+  elapsed    0h 01m
+  checkpoint update 2 · just now
+
+  node       e2e-node · serving 0.0 req/s alongside training
+  gaps       80% idle → training · longest piece 0.09 s
+
+  ctrl-c leaves the job running · uli cancel smoke-resume stops it
+
+  smoke-resume · qwen3.5-9b · rank 8 · 1 epochs         training
+
+  progress   ███████████░░░░░░░░░░░░░░░░░░░   38%   update 3 / 8
+  epoch      1 of 1
+  loss       2.02 █▅▁ 0.12
+  elapsed    0h 01m
+  checkpoint update 2 · just now
+
+  node       e2e-node · serving 0.0 req/s alongside training
+  gaps       0% idle → training · longest piece 0.00 s
+
+  ctrl-c leaves the job running · uli cancel smoke-resume stops it
+
+  smoke-resume · qwen3.5-9b · rank 8 · 1 epochs         training
+
+  progress   ███████░░░░░░░░░░░░░░░░░░░░░░░   25%   update 2 / 8
+  epoch      1 of 1
+  loss       2.02 █▁ 1.32
+  elapsed    0h 01m
+  checkpoint update 2 · just now
+
+  node       e2e-node · serving 0.0 req/s alongside training
+  gaps       0% idle → training · longest piece 0.00 s
+
+  ctrl-c leaves the job running · uli cancel smoke-resume stops it
+
+  smoke-resume · qwen3.5-9b · rank 8 · 1 epochs         training
+
+  progress   ████████░░░░░░░░░░░░░░░░░░░░░░   28%   update 2 / 8
+  epoch      1 of 1
+  loss       2.02 █▁ 1.32
+  elapsed    0h 01m
+  checkpoint update 2 · just now
+
+  node       e2e-node · serving 0.0 req/s alongside training
+  gaps       8% idle → training · longest piece 0.19 s
+
+  ctrl-c leaves the job running · uli cancel smoke-resume stops it
+
+  smoke-resume · qwen3.5-9b · rank 8 · 1 epochs         training
+
+  progress   █████████░░░░░░░░░░░░░░░░░░░░░   31%   update 2 / 8
+  epoch      1 of 1
+  loss       2.02 █▁ 1.32
+  elapsed    0h 01m
+  checkpoint update 2 · just now
+
+  node       e2e-node · serving 0.0 req/s alongside training
+  gaps       17% idle → training · longest piece 0.26 s
+
+  ctrl-c leaves the job running · uli cancel smoke-resume stops it
+
+  smoke-resume · qwen3.5-9b · rank 8 · 1 epochs         training
+
+  progress   ██████████░░░░░░░░░░░░░░░░░░░░   34%   update 2 / 8
+  epoch      1 of 1
+  loss       2.02 █▁ 1.32
+  elapsed    0h 01m
+  checkpoint update 2 · just now
+
+  node       e2e-node · serving 0.0 req/s alongside training
+  gaps       23% idle → training · longest piece 0.26 s
+
+  ctrl-c leaves the job running · uli cancel smoke-resume stops it
+
+  smoke-resume · qwen3.5-9b · rank 8 · 1 epochs         training
+
+  progress   ██████████░░░░░░░░░░░░░░░░░░░░   34%   update 2 / 8
+  epoch      1 of 1
+  loss       2.02 █▁ 1.32
+  elapsed    0h 02m
+  checkpoint update 2 · just now
+
+  node       e2e-node · serving 0.0 req/s alongside training
+  gaps       23% idle → training · longest piece 0.26 s
+
+  ctrl-c leaves the job running · uli cancel smoke-resume stops it
+
+  smoke-resume · qwen3.5-9b · rank 8 · 1 epochs         training
+
+  progress   ███████████░░░░░░░░░░░░░░░░░░░   38%   update 3 / 8
+  epoch      1 of 1
+  loss       2.02 █▅▁ 0.12
+  elapsed    0h 02m
+  checkpoint update 2 · just now
+
+  node       e2e-node · serving 0.0 req/s alongside training
+  gaps       30% idle → training · longest piece 0.26 s
+
+  ctrl-c leaves the job running · uli cancel smoke-resume stops it
+
+  smoke-resume · qwen3.5-9b · rank 8 · 1 epochs         training
+
+  progress   ███████████░░░░░░░░░░░░░░░░░░░   38%   update 3 / 8
+  epoch      1 of 1
+  loss       2.02 █▅▁ 0.12
+  elapsed    0h 02m
+  checkpoint update 2 · 1 min ago
+
+  node       e2e-node · serving 0.0 req/s alongside training
+  gaps       30% idle → training · longest piece 0.26 s
+
+  ctrl-c leaves the job running · uli cancel smoke-resume stops it
+
+  smoke-resume · qwen3.5-9b · rank 8 · 1 epochs         training
+
+  progress   ████████████░░░░░░░░░░░░░░░░░░   41%   update 3 / 8
+  epoch      1 of 1
+  loss       2.02 █▅▁ 0.12
+  elapsed    0h 02m
+  checkpoint update 2 · 1 min ago
+
+  node       e2e-node · serving 0.0 req/s alongside training
+  gaps       36% idle → training · longest piece 0.26 s
+
+  ctrl-c leaves the job running · uli cancel smoke-resume stops it
+
+  smoke-resume · qwen3.5-9b · rank 8 · 1 epochs         training
+
+  progress   █████████████░░░░░░░░░░░░░░░░░   44%   update 3 / 8
+  epoch      1 of 1
+  loss       2.02 █▅▁ 0.12
+  elapsed    0h 02m
+  checkpoint update 2 · 1 min ago
+
+  node       e2e-node · serving 0.0 req/s alongside training
+  gaps       44% idle → training · longest piece 0.26 s
+
+  ctrl-c leaves the job running · uli cancel smoke-resume stops it
+
+  smoke-resume · qwen3.5-9b · rank 8 · 1 epochs         training
+
+  progress   ██████████████░░░░░░░░░░░░░░░░   47%   update 3 / 8
+  epoch      1 of 1
+  loss       2.02 █▅▁ 0.12
+  elapsed    0h 02m
+  checkpoint update 2 · 1 min ago
+
+  node       e2e-node · serving 0.0 req/s alongside training
+  gaps       51% idle → training · longest piece 0.26 s
+
+  ctrl-c leaves the job running · uli cancel smoke-resume stops it
+
+  smoke-resume · qwen3.5-9b · rank 8 · 1 epochs         training
+
+  progress   ███████████████░░░░░░░░░░░░░░░   50%   update 4 / 8
+  epoch      1 of 1
+  loss       2.02 █▆▁▁ 0.03
+  elapsed    0h 02m
+  checkpoint update 4 · just now
+
+  node       e2e-node · serving 0.0 req/s alongside training
+  gaps       58% idle → training · longest piece 0.26 s
+
+  ctrl-c leaves the job running · uli cancel smoke-resume stops it
+
+  smoke-resume · qwen3.5-9b · rank 8 · 1 epochs         training
+
+  progress   ███████████████░░░░░░░░░░░░░░░   53%   update 4 / 8
+  epoch      1 of 1
+  loss       2.02 █▆▁▁ 0.03
+  elapsed    0h 02m
+  checkpoint update 4 · just now
+
+  node       e2e-node · serving 0.0 req/s alongside training
+  gaps       64% idle → training · longest piece 0.26 s
+
+  ctrl-c leaves the job running · uli cancel smoke-resume stops it
+
+  smoke-resume · qwen3.5-9b · rank 8 · 1 epochs         training
+
+  progress   ████████████████░░░░░░░░░░░░░░   56%   update 4 / 8
+  epoch      1 of 1
+  loss       2.02 █▆▁▁ 0.03
+  elapsed    0h 02m
+  checkpoint update 4 · just now
+
+  node       e2e-node · serving 0.0 req/s alongside training
+  gaps       72% idle → training · longest piece 0.26 s
+
+  ctrl-c leaves the job running · uli cancel smoke-resume stops it
+
+  smoke-resume · qwen3.5-9b · rank 8 · 1 epochs         training
+
+  progress   █████████████████░░░░░░░░░░░░░   59%   update 4 / 8
+  epoch      1 of 1
+  loss       2.02 █▆▁▁ 0.03
+  elapsed    0h 02m
+  checkpoint update 4 · just now
+
+  node       e2e-node · serving 0.0 req/s alongside training
+  gaps       78% idle → training · longest piece 0.26 s
+
+  ctrl-c leaves the job running · uli cancel smoke-resume stops it
+
+  smoke-resume · qwen3.5-9b · rank 8 · 1 epochs         training
+
+  progress   ██████████████████░░░░░░░░░░░░   62%   update 5 / 8
+  epoch      1 of 1
+  loss       2.02 █▆▁▁▁ 0.00
+  elapsed    0h 02m
+  checkpoint update 4 · just now
+
+  node       e2e-node · serving 0.0 req/s alongside training
+  gaps       85% idle → training · longest piece 0.26 s
+
+  ctrl-c leaves the job running · uli cancel smoke-resume stops it
+
+  smoke-resume · qwen3.5-9b · rank 8 · 1 epochs         training
+
+  progress   ███████████████████░░░░░░░░░░░   66%   update 5 / 8
+  epoch      1 of 1
+  loss       2.02 █▆▁▁▁ 0.00
+  elapsed    0h 02m
+  checkpoint update 4 · just now
+
+  node       e2e-node · serving 0.0 req/s alongside training
+  gaps       92% idle → training · longest piece 0.26 s
+
+  ctrl-c leaves the job running · uli cancel smoke-resume stops it
+
+  smoke-resume · qwen3.5-9b · rank 8 · 1 epochs         training
+
+  progress   ████████████████████░░░░░░░░░░   69%   update 5 / 8
+  epoch      1 of 1
+  loss       2.02 █▆▁▁▁ 0.00
+  elapsed    0h 02m
+  checkpoint update 4 · just now
+
+  node       e2e-node · serving 0.0 req/s alongside training
+  gaps       100% idle → training · longest piece 0.26 s
+
+  ctrl-c leaves the job running · uli cancel smoke-resume stops it
+
+  smoke-resume · qwen3.5-9b · rank 8 · 1 epochs         training
+
+  progress   ████████████████████░░░░░░░░░░   69%   update 5 / 8
+  epoch      1 of 1
+  loss       2.02 █▆▁▁▁ 0.00
+  elapsed    0h 02m
+  checkpoint update 4 · just now
+
+  node       e2e-node · serving 0.0 req/s alongside training
+  gaps       92% idle → training · longest piece 0.26 s
+
+  ctrl-c leaves the job running · uli cancel smoke-resume stops it
+
+  smoke-resume · qwen3.5-9b · rank 8 · 1 epochs         training
+
+  progress   █████████████████████░░░░░░░░░   72%   update 5 / 8
+  epoch      1 of 1
+  loss       2.02 █▆▁▁▁ 0.00
+  elapsed    0h 02m
+  checkpoint update 4 · just now
+
+  node       e2e-node · serving 0.0 req/s alongside training
+  gaps       98% idle → training · longest piece 0.26 s
+
+  ctrl-c leaves the job running · uli cancel smoke-resume stops it
+
+  smoke-resume · qwen3.5-9b · rank 8 · 1 epochs         training
+
+  progress   ██████████████████████░░░░░░░░   75%   update 6 / 8
+  epoch      1 of 1
+  loss       2.02 █▆▁▁▁▁ 0.00
+  elapsed    0h 02m
+  checkpoint update 6 · just now
+
+  node       e2e-node · serving 0.0 req/s alongside training
+  gaps       95% idle → training · longest piece 0.11 s
+
+  ctrl-c leaves the job running · uli cancel smoke-resume stops it
+
+  smoke-resume · qwen3.5-9b · rank 8 · 1 epochs         training
+
+  progress   ███████████████████████░░░░░░░   78%   update 6 / 8
+  epoch      1 of 1
+  loss       2.02 █▆▁▁▁▁ 0.00
+  elapsed    0h 02m
+  checkpoint update 6 · just now
+
+  node       e2e-node · serving 0.0 req/s alongside training
+  gaps       95% idle → training · longest piece 0.11 s
+
+  ctrl-c leaves the job running · uli cancel smoke-resume stops it
+
+  smoke-resume · qwen3.5-9b · rank 8 · 1 epochs         training
+
+  progress   ███████████████████████░░░░░░░   78%   update 6 / 8
+  epoch      1 of 1
+  loss       2.02 █▆▁▁▁▁ 0.00
+  elapsed    0h 03m
+  checkpoint update 6 · just now
+
+  node       e2e-node · serving 0.0 req/s alongside training
+  gaps       95% idle → training · longest piece 0.11 s
+
+  ctrl-c leaves the job running · uli cancel smoke-resume stops it
+
+  smoke-resume · qwen3.5-9b · rank 8 · 1 epochs         training
+
+  progress   ████████████████████████░░░░░░   81%   update 6 / 8
+  epoch      1 of 1
+  loss       2.02 █▆▁▁▁▁ 0.00
+  elapsed    0h 03m
+  checkpoint update 6 · just now
+
+  node       e2e-node · serving 0.0 req/s alongside training
+  gaps       94% idle → training · longest piece 0.11 s
+
+  ctrl-c leaves the job running · uli cancel smoke-resume stops it
+
+  smoke-resume · qwen3.5-9b · rank 8 · 1 epochs         training
+
+  progress   █████████████████████████░░░░░   84%   update 6 / 8
+  epoch      1 of 1
+  loss       2.02 █▆▁▁▁▁ 0.00
+  elapsed    0h 03m
+  checkpoint update 6 · just now
+
+  node       e2e-node · serving 0.0 req/s alongside training
+  gaps       94% idle → training · longest piece 0.09 s
+
+  ctrl-c leaves the job running · uli cancel smoke-resume stops it
+
+  smoke-resume · qwen3.5-9b · rank 8 · 1 epochs         training
+
+  progress   ██████████████████████████░░░░   88%   update 7 / 8
+  epoch      1 of 1
+  loss       2.02 █▆▁▁▁▁▁ 0.01
+  elapsed    0h 03m        eta  ~0h
+  checkpoint update 6 · just now
+
+  node       e2e-node · serving 0.0 req/s alongside training
+  gaps       100% idle → training · longest piece 0.09 s
+
+  ctrl-c leaves the job running · uli cancel smoke-resume stops it
+
+  smoke-resume · qwen3.5-9b · rank 8 · 1 epochs         training
+
+  progress   ██████████████████████████░░░░   88%   update 7 / 8
+  epoch      1 of 1
+  loss       2.02 █▆▁▁▁▁▁ 0.01
+  elapsed    0h 03m        eta  ~0h
+  checkpoint update 6 · just now
+
+  node       e2e-node · serving 0.0 req/s alongside training
+  gaps       93% idle → training · longest piece 0.09 s
+
+  ctrl-c leaves the job running · uli cancel smoke-resume stops it
+
+  smoke-resume · qwen3.5-9b · rank 8 · 1 epochs         training
+
+  progress   ███████████████████████████░░░   91%   update 7 / 8
+  epoch      1 of 1
+  loss       2.02 █▆▁▁▁▁▁ 0.01
+  elapsed    0h 03m        eta  ~0h
+  checkpoint update 6 · just now
+
+  node       e2e-node · serving 0.0 req/s alongside training
+  gaps       99% idle → training · longest piece 0.09 s
+
+  ctrl-c leaves the job running · uli cancel smoke-resume stops it
+
+  smoke-resume · qwen3.5-9b · rank 8 · 1 epochs         training
+
+  progress   ███████████████████████████░░░   91%   update 7 / 8
+  epoch      1 of 1
+  loss       2.02 █▆▁▁▁▁▁ 0.01
+  elapsed    0h 03m        eta  ~0h
+  checkpoint update 6 · just now
+
+  node       e2e-node · serving 0.0 req/s alongside training
+  gaps       92% idle → training · longest piece 0.09 s
+
+  ctrl-c leaves the job running · uli cancel smoke-resume stops it
+
+  smoke-resume · qwen3.5-9b · rank 8 · 1 epochs         training
+
+  progress   ████████████████████████████░░   94%   update 7 / 8
+  epoch      1 of 1
+  loss       2.02 █▆▁▁▁▁▁ 0.01
+  elapsed    0h 03m        eta  ~0h
+  checkpoint update 6 · just now
+
+  node       e2e-node · serving 0.0 req/s alongside training
+  gaps       99% idle → training · longest piece 0.09 s
+
+  ctrl-c leaves the job running · uli cancel smoke-resume stops it
+
+  smoke-resume · qwen3.5-9b · rank 8 · 1 epochs         training
+
+  progress   ████████████████████████████░░   94%   update 7 / 8
+  epoch      1 of 1
+  loss       2.02 █▆▁▁▁▁▁ 0.01
+  elapsed    0h 03m        eta  ~0h
+  checkpoint update 6 · just now
+
+  node       e2e-node · serving 0.0 req/s alongside training
+  gaps       92% idle → training · longest piece 0.09 s
+
+  ctrl-c leaves the job running · uli cancel smoke-resume stops it
+
+  smoke-resume · qwen3.5-9b · rank 8 · 1 epochs         training
+
+  progress   █████████████████████████████░   97%   update 7 / 8
+  epoch      1 of 1
+  loss       2.02 █▆▁▁▁▁▁ 0.01
+  elapsed    0h 03m        eta  ~0h
+  checkpoint update 6 · just now
+
+  node       e2e-node · serving 0.0 req/s alongside training
+  gaps       98% idle → training · longest piece 0.09 s
+
+  ctrl-c leaves the job running · uli cancel smoke-resume stops it
+
+  smoke-resume · qwen3.5-9b · rank 8 · 1 epochs         training
+
+  progress   █████████████████████████████░   97%   update 7 / 8
+  epoch      1 of 1
+  loss       2.02 █▆▁▁▁▁▁ 0.01
+  elapsed    0h 03m        eta  ~0h
+  checkpoint update 6 · just now
+
+  node       e2e-node · serving 0.0 req/s alongside training
+  gaps       92% idle → training · longest piece 0.09 s
+
+  ctrl-c leaves the job running · uli cancel smoke-resume stops it
+
+  ✓ smoke-resume succeeded in 0h 03m
+
+  adapter    qwen3.5-9b:smoke-resume · 62 MB · stored on hub
+
+  try it     uli chat qwen3.5-9b:smoke-resume
+  api        model "qwen3.5-9b:smoke-resume" at /v1/chat/completions

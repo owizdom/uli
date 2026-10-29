@@ -1,0 +1,10 @@
+warning: 'mlx-swift-lm': found 1 file(s) which are unhandled; explicitly declare them as resources or exclude from the target
+    /Users/macbook/Desktop/code/uli-wt/m2-int/vendor/mlx-swift-lm/Libraries/MLXFoundationModels/README.md
+warning: 'mlx-swift-lm': found 1 file(s) which are unhandled; explicitly declare them as resources or exclude from the target
+    /Users/macbook/Desktop/code/uli-wt/m2-int/vendor/mlx-swift-lm/Libraries/MLXGuidedGeneration/README.md
+[0/1] Planning build
+Building for production...
+[0/2] Write swift-version--58304C5D6DBC2206.txt
+[2/3] Compiling HummingbirdCore Deprecations.swift
+[3/4] Compiling Hummingbird Application+ConfigReader.swift
+Build of product 'uli-node' complete! (17.39s)

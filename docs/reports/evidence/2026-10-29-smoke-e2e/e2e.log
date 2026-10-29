@@ -1,0 +1,12 @@
+18:36:54 e2e start: smoke, evidence /Users/macbook/Desktop/code/uli-wt/m2-int/docs/reports/evidence/2026-10-29-smoke-e2e
+18:36:54 build: uli-node (release) and uli
+18:37:14 to_chat: writing chat datasets beside the Banking77 data
+18:37:14 hub: starting on http://127.0.0.1:8080, store /Users/macbook/Desktop/code/uli-wt/m2-int/docs/reports/evidence/2026-10-29-smoke-e2e/.state/hub
+18:37:15 node: starting, base qwen3.5-9b
+18:38:39 S1 PASS state=succeeded lastCheckpoint=3 writes>0.25s=0 chat=200 dataDeleted=true
+18:39:31 S2 PASS state=cancelled losses=[2.1660146713256836 1.6707351505756378] A1 means=[2.166014671 1.670735151]
+18:39:31 S3 PASS state=failed error=dataset: sha256 differs from the assignment's
+18:40:28 kill -9 node pid 4051
+18:42:35 S4 PASS state=succeeded checkpoint=2 resumes=[{"at":"2026-10-29T20:40:46.097239+02:00","fromUpdates":2}] losses=8
+18:42:35 A10-live-smoke PASS every smoke job dataDeleted=true
+18:42:37 e2e: every verdict passed; evidence in /Users/macbook/Desktop/code/uli-wt/m2-int/docs/reports/evidence/2026-10-29-smoke-e2e

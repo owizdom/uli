@@ -1,0 +1,5 @@
+---- node start 2026-10-29T18:37:15Z
+2026-10-29T20:37:21+0200 info mlx-server: [HummingbirdCore] Server started and listening on 127.0.0.1:8081
+---- node start 2026-10-29T18:40:38Z
+2026-10-29T20:40:43+0200 info mlx-server: [HummingbirdCore] Server started and listening on 127.0.0.1:8081
+uli-node: serving qwen3.5-9b on http://127.0.0.1:8081
