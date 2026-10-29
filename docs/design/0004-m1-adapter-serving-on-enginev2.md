@@ -752,6 +752,19 @@ events carry no logprobs, and the count of forwards holding two or more
 adapters, because `EngineStats` has no such field. A4 asserts
 `maxDistinctAdaptersInForward` at least 2 instead.
 
+### 10.2 Amendment 2, 2026-10-29: N1 and N5 against section 2.3
+
+N1 as first written required `waitingRequests` 0 inside every idle call. That
+contradicts section 2.3: an idle call can race a submit whose enqueue block
+has not run, `engine.capacity()` counts that submit as waiting
+(`EngineV2.swift:61`), and the node's observer, not the patch, refuses in
+that window. N1 now requires `activeRequests` 0 in every idle call, and
+`waitingRequests` 0 in every idle call after all three requests have appeared
+in a bracket. N5 needs an idle call before the shutdown mark; it now waits
+for one before it submits, so the startup order cannot decide the result.
+Both changes are on `owizdom/f12-m1` (`0284df0`), and both tests still fail
+without the call sites.
+
 ## 11. Acceptance tests
 
 Fixtures. Tiny: `TinySupport.makeBase()` (a 4-bit `Qwen35TextModel`),
@@ -769,11 +782,11 @@ A recording observer logs every call, in order, with a lock.
 
 | Id | Input | Expected |
 |---|---|---|
-| N1 | Bare `EngineV2` with the recorder (returns false); submit prompts 0, 1, 2 at once, `maxTokens` 8; wait for all three to finish, then 50 ms | Inside every `engineDidBecomeIdle` call, `engine.capacity()` reads `activeRequests` 0 and `waitingRequests` 0; at least one idle call after the last finish |
+| N1 | Bare `EngineV2` with the recorder (returns false); submit prompts 0, 1, 2 at once, `maxTokens` 8; wait for all three to finish, then 50 ms | Inside every `engineDidBecomeIdle` call, `engine.capacity()` reads `activeRequests` 0, and `waitingRequests` 0 once all three requests have appeared in a bracket (amendment 2); at least one idle call after the last finish |
 | N2 | Same run | Every `targetForwardWillBegin` has non-empty, duplicate-free rows drawn from the three ids; each id appears in at least 8 and at most 9 brackets (one prefill forward, 7 decode forwards, at most one chained forward more); at least one bracket has 3 rows |
 | N3 | Same run | Calls alternate strictly: each `WillBegin` is followed by its `DidEnd` before any other `WillBegin` or idle call |
 | N4 | Recorder whose first idle call sleeps 200 ms and returns true; the test submits request R from another thread 50 ms into that call | The first call after that idle call returns is `targetForwardWillBegin` with R in its rows, not another idle call |
-| N5 | Submit one request with `maxTokens` 64; call `shutdown()` when its 4th token arrives | No idle call starts after `shutdown()` was called; `shutdown()` returns within 10 s |
+| N5 | Wait for an idle call (amendment 2), then submit one request with `maxTokens` 64; call `shutdown()` when its 4th token arrives | No idle call starts after `shutdown()` was called; `shutdown()` returns within 10 s |
 | N6 | Runs N1 and N2 plus one 40-token prompt (3 prefill chunks) | `engine.untargetedForwardCount` is 0 |
 | N7 | Prompts 0 to 2 at once, greedy, `maxTokens` 8, on an engine with no observer and on one with the recorder | Identical tokens for every prompt |
 
