@@ -1,7 +1,14 @@
-// Track C2 stubs. Design 0004 sections 1 and 10; implementers replace bodies, never signatures.
+// Design 0004 sections 1 to 3: the EngineV2 driver, the loop observer that trains in the
+// gaps, per-request adapter rows and the fail-closed paths. Track F14.
+//
+// Written from the package's MIT benchmark driver (BenchCBv2Core, `makeV2Engine`) and the
+// public EngineV2 API. Nothing here reads or copies Layr-Labs/d-inference.
 
 import Foundation
+import MLX
+import MLXLLM
 import MLXLMCommon
+import MLXNN
 
 public struct EngineSchedulerConfig: Sendable {
     public var kvBytes: Int
@@ -50,48 +57,858 @@ public struct EngineStats: Sendable, Equatable {
     }
 }
 
+/// The node's serving loop on EngineV2. Requests go to the engine; one training piece runs per
+/// idle call of the engine loop, on uli's own training thread, while the engine queue waits.
 public final class EngineScheduler: ServingScheduler, @unchecked Sendable {
+    // MARK: Types
+
+    private typealias Outcome = Result<(Completion, String), Error>
+
+    private struct Sink: Sendable {
+        let delta: @Sendable ([Int], String) -> Void
+        let finish: @Sendable (Outcome) -> Void
+    }
+
+    /// One request from `submit` to its end. Fields other than the consumer-only ones are
+    /// guarded by the scheduler's lock.
+    private final class Record: @unchecked Sendable {
+        let request: InferenceRequest
+        let enqueued: UInt64
+        let sink: Sink
+        var failure: Error?
+        /// Holds a cap slot (`adapterCounts`).
+        var counted = false
+        /// Given to EngineV2.
+        var handedOver = false
+        var acquired = false
+        var done = false
+        // Consumer task only.
+        var tokens: [Int] = []
+        var sawStop = false
+        var firstToken: UInt64 = 0
+
+        init(request: InferenceRequest, enqueued: UInt64, sink: Sink) {
+            self.request = request
+            self.enqueued = enqueued
+            self.sink = sink
+        }
+    }
+
+    /// The engine's view of the node. Holds the scheduler weakly: the scheduler owns the engine.
+    private final class Observer: CBv2LoopObserver, @unchecked Sendable {
+        private let lock = NSLock()
+        private weak var owner: EngineScheduler?
+        func attach(_ owner: EngineScheduler) { lock.withLock { self.owner = owner } }
+        private var current: EngineScheduler? { lock.withLock { owner } }
+
+        func engineDidBecomeIdle() -> Bool { current?.idle() ?? false }
+        func targetForwardWillBegin(rows: [CBv2RequestID]) { current?.willBegin(rows) }
+        func targetForwardDidEnd() { current?.didEnd() }
+    }
+
+    private final class PieceResult: @unchecked Sendable {
+        var report: MicroStepReport?
+        var error: Error?
+    }
+
+    // MARK: State
+
+    private let base: BaseModel
+    private let bank: AdapterBank
+    private let store: AdapterStore?
+    private let config: EngineSchedulerConfig
+    private let gate: TrainingGate
+    private let engine: EngineV2
+    private let observer: Observer
+
+    private let lock = NSLock()
+    // Guarded by `lock`.
+    private var records: [UInt64: Record] = [:]
+    private var waiting: [Record] = []
+    /// Counted requests whose adapter waits for a load at the next forward boundary or idle call.
+    private var loading: [Record] = []
+    private var trainerPinned: AdapterID?
+    private var cachedEngineUntargeted = 0
+    private var adapterCounts: [AdapterID: Int] = [:]
+    private var outstanding = 0
+    private var trainer: Trainer?
+    private var trainerAdapter: AdapterID?
+    private var discards: [Trainer] = []
+    private var reports: [MicroStepReport] = []
+    private var detachWaiters: [CheckedContinuation<Void, Never>] = []
+    private var trainingInFlight = false
+    private var started = false
+    private var stopRequested = false
+    private var stopped = false
+    private var adapterRequestsDisabled = false
+    private var forcedUntargeted = 0
+    private var nextGateCheck = 0.0
+    private var currentRows: [UInt64] = []
+    private var log: [(kind: String, ids: [UInt64])] = []
+    private var usages: [UInt64: CBv2Usage] = [:]
+    private var usageOrder: [UInt64] = []
+    private var skipCounts: [TrainingGate.Reason: Int] = [:]
+    private var idleCallCount = 0
+    private var piecesRunCount = 0
+    private var forwardCount = 0
+    private var widestForward = 0
+    private var pieceHook: (@Sendable (Int) -> Void)?
+    private var idleEndHook: (@Sendable () -> Void)?
+    private var idleThread: Thread?
+    private var loadNanos: [UInt64] = []
+    private var idleEngineCalls = 0
+
+    // Training thread handoff.
+    private let pieceStart = DispatchSemaphore(value: 0)
+    private let pieceDone = DispatchSemaphore(value: 0)
+    private var pieceWork: (@Sendable () -> Void)?
+    private let threadGroup = DispatchGroup()
+    private let drainQueue = DispatchQueue(label: "uli.engine.drain")
+
+    private static let logCap = 500_000
+    private static let usageCap = 4096
+
+    // MARK: Construction
+
     public init(
         base: BaseModel, bank: AdapterBank, store: AdapterStore?,
         config: EngineSchedulerConfig = .init(), gate: TrainingGate
     ) throws {
-        throw ULIError.unimplemented("EngineScheduler.init")
+        guard config.maxAdaptersPerBatch >= 1, config.maxConcurrentRequests >= 1,
+            config.prefillChunkSize >= 1, config.kvBytes > 0
+        else { throw ULIError.invalidConfig("EngineSchedulerConfig has a non-positive limit") }
+
+        if let store, store.residentLimit < config.maxAdaptersPerBatch + 1 {
+            throw ULIError.invalidConfig(
+                "store maxResident \(store.residentLimit) is below maxAdaptersPerBatch + 1 (\(config.maxAdaptersPerBatch + 1)): the trainer pins one slot")
+        }
+
+        let model: any LanguageModel
+        let kinds: [CBv2LayerKind]
+        let caches: [any CBv2AttendingLayerCache]
+        if let m = base.model as? Qwen35Model {
+            model = m
+            kinds = m.cbv2LayerKinds
+            caches = m.newCacheV2 { CBv2LayerCache(layerIndex: $0, kind: $1) }
+        } else if let m = base.model as? Qwen35TextModel {
+            model = m
+            kinds = m.cbv2LayerKinds
+            caches = m.newCacheV2 { CBv2LayerCache(layerIndex: $0, kind: $1) }
+        } else {
+            throw ULIError.invalidConfig(
+                "EngineScheduler needs a Qwen35Model or Qwen35TextModel, got \(type(of: base.model))")
+        }
+
+        var scheduling = CBv2SchedulerConfig(
+            maxConcurrentRequests: config.maxConcurrentRequests,
+            maxBatchedTokensPerStep: 2048,
+            prefillChunkSize: config.prefillChunkSize,
+            maxWaiting: config.maxWaiting,
+            enablePrefixCache: false)
+        scheduling.maxPrefillRowsPerStep = 1
+
+        let observer = Observer()
+        self.engine = EngineV2(
+            model: CBv2SteppableLanguageModelAdapter(model),
+            layerKinds: kinds,
+            backend: CBv2ContiguousKVBackend(
+                config: .init(bytesCapacity: config.kvBytes, kvDType: .bfloat16)),
+            cacheProvider: CBv2LayerCacheBank(caches: caches),
+            sampler: CBv2DefaultSampler(),
+            detokenizerFactory: CBv2TextDetokenizerFactory(tokenizer: base.tokenizer),
+            schedulerConfig: scheduling,
+            loopConfig: CBv2EngineLoopConfig(),
+            mtpDrafter: nil,
+            mtpConfig: CBv2MTPConfig(),
+            loopObserver: observer)
+        self.observer = observer
+        self.base = base
+        self.bank = bank
+        self.store = store
+        self.config = config
+        self.gate = gate
+        observer.attach(self)
     }
 
-    public func start() { fatalError("unimplemented: EngineScheduler.start") }
-    public func stop() async { fatalError("unimplemented: EngineScheduler.stop") }
+    // MARK: ServingScheduler
+
+    public func start() {
+        lock.lock()
+        if started || stopRequested { lock.unlock(); return }
+        started = true
+        lock.unlock()
+        if let limit = config.mlxCacheLimitBytes { Memory.cacheLimit = limit }
+        (base.model as Module).train(false)
+        threadGroup.enter()
+        let thread = Thread { [self] in
+            trainingLoop()
+            threadGroup.leave()
+        }
+        thread.name = "uli.engine.train"
+        thread.stackSize = 16 << 20
+        thread.start()
+    }
+
+    public func stop() async {
+        lock.withLock { stopRequested = true }
+        await engine.shutdown()
+        let (all, wasStarted) = lock.withLock { () -> ([Record], Bool) in
+            stopped = true
+            return (Array(records.values), started)
+        }
+        for rec in all { complete(rec, .failure(ULIError.stopped)) }
+        if wasStarted {
+            lock.withLock { pieceWork = nil }
+            pieceStart.signal()
+            await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
+                threadGroup.notify(queue: .global()) { c.resume() }
+            }
+        }
+        // The engine is shut down, so whatever the training thread left suspended is dropped
+        // here and every `detachJobAndWait` caller wakes.
+        let (dropped, waiters) = lock.withLock { () -> ([Trainer], [CheckedContinuation<Void, Never>]) in
+            let dropped = discards + (trainer.map { [$0] } ?? [])
+            discards = []
+            trainer = nil
+            trainerAdapter = nil
+            let waiters = detachWaiters
+            detachWaiters = []
+            return (dropped, waiters)
+        }
+        releaseTrainerPin()
+        for t in dropped { t.discardSuspended() }
+        for w in waiters { w.resume() }
+    }
+
     public func submit(_ request: InferenceRequest) -> CompletionHandle {
-        fatalError("unimplemented: EngineScheduler.submit")
+        let handle = CompletionHandle()
+        let sink = Sink(
+            delta: { _, _ in },
+            finish: { outcome in
+                switch outcome {
+                case .success(let (completion, _)): handle.fulfil(.success(completion))
+                case .failure(let error): handle.fulfil(.failure(error))
+                }
+            })
+        enqueue(request, sink)
+        return handle
     }
-    public func attach(_ trainer: Trainer) { fatalError("unimplemented: EngineScheduler.attach") }
-    public func detachJob() { fatalError("unimplemented: EngineScheduler.detachJob") }
-    public func detachJobAndWait() async { fatalError("unimplemented: EngineScheduler.detachJobAndWait") }
-    public var microStepReports: [MicroStepReport] {
-        fatalError("unimplemented: EngineScheduler.microStepReports")
+
+    public func attach(_ trainer: Trainer) {
+        let adapter = Self.adapterID(of: trainer)
+        // The trainer's adapter stays resident while it trains: pin it if the store holds it.
+        let pinned: AdapterID? = adapter.flatMap { store?.pinIfResident($0) == true ? $0 : nil }
+        lock.lock()
+        if let old = self.trainer, old !== trainer { discards.append(old) }
+        self.trainer = trainer
+        trainerAdapter = adapter
+        let old = trainerPinned
+        trainerPinned = pinned
+        lock.unlock()
+        if let old { store?.release(old) }
     }
-    public var memorySkips: Int { fatalError("unimplemented: EngineScheduler.memorySkips") }
+
+    public func detachJob() {
+        lock.lock()
+        if let old = trainer { discards.append(old) }
+        trainer = nil
+        trainerAdapter = nil
+        lock.unlock()
+        releaseTrainerPin()
+    }
+
+    public func detachJobAndWait() async {
+        await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
+            lock.lock()
+            if let old = trainer { discards.append(old) }
+            trainer = nil
+            trainerAdapter = nil
+            let pinned = trainerPinned
+            trainerPinned = nil
+            if let pinned { store?.release(pinned) }
+            if !started || stopped {
+                // No engine thread can touch the trainer: drop its micro-step here.
+                let dropped = discards
+                discards = []
+                lock.unlock()
+                for t in dropped { t.discardSuspended() }
+                c.resume()
+            } else if trainingInFlight || !discards.isEmpty {
+                // The next idle call or forward, or the end of the piece, drops the micro-step.
+                detachWaiters.append(c)
+                lock.unlock()
+            } else {
+                lock.unlock()
+                c.resume()
+            }
+        }
+    }
+
+    public var microStepReports: [MicroStepReport] { lock.withLock { reports } }
+
+    /// Idle calls the gate refused because of MLX memory headroom.
+    public var memorySkips: Int { lock.withLock { skipCounts[.mlxHeadroom, default: 0] } }
+
+    // MARK: Streaming and control
 
     public func stream(_ request: InferenceRequest) -> AsyncThrowingStream<GenerationEvent, Error> {
-        AsyncThrowingStream { $0.finish(throwing: ULIError.unimplemented("EngineScheduler.stream")) }
+        AsyncThrowingStream { continuation in
+            let id = request.id
+            let sink = Sink(
+                delta: { tokens, text in continuation.yield(.delta(tokens: tokens, text: text)) },
+                finish: { outcome in
+                    switch outcome {
+                    case .success(let (completion, reason)):
+                        continuation.yield(.finished(completion, reason: reason))
+                        continuation.finish()
+                    case .failure(let error):
+                        continuation.finish(throwing: error)
+                    }
+                })
+            continuation.onTermination = { [weak self] termination in
+                if case .cancelled = termination { self?.cancel(id) }
+            }
+            enqueue(request, sink)
+        }
     }
-    public func cancel(_ id: UInt64) { fatalError("unimplemented: EngineScheduler.cancel") }
-    public var gateSkips: [TrainingGate.Reason: Int] {
-        fatalError("unimplemented: EngineScheduler.gateSkips")
-    }
-    public var stats: EngineStats { fatalError("unimplemented: EngineScheduler.stats") }
 
-    // Internal test seams (design 0004 section 11.3). Stubs return empty values so a red run
-    // fails on expectations instead of crashing; track F14 implements them.
-    var eventLog: [(kind: String, ids: [UInt64])] { [] }
+    /// Cancels a live request at the engine's next step boundary; its handle fails with
+    /// `ULIError.cancelled`. A request still waiting in uli's own queue fails at once.
+    public func cancel(_ id: UInt64) {
+        lock.lock()
+        guard let rec = records[id], !rec.done else { lock.unlock(); return }
+        if rec.failure == nil { rec.failure = ULIError.cancelled }
+        let queued = !rec.handedOver
+        lock.unlock()
+        if queued {
+            complete(rec, .failure(ULIError.cancelled))
+        } else {
+            cancelAtEngine(id)
+        }
+    }
+
+    public var gateSkips: [TrainingGate.Reason: Int] { lock.withLock { skipCounts } }
+
+    public var stats: EngineStats {
+        let untargeted = effectiveUntargeted()
+        let packed = engine.packedPrefillActivity().groupsExecuted
+        return lock.withLock {
+            EngineStats(
+                idleCalls: idleCallCount, piecesRun: piecesRunCount, forwards: forwardCount,
+                maxDistinctAdaptersInForward: widestForward, untargetedForwards: untargeted,
+                packedPrefillGroups: packed)
+        }
+    }
+
+    // MARK: Internal test seams (design 0004 section 11.3)
+
+    var eventLog: [(kind: String, ids: [UInt64])] { lock.withLock { log } }
+
     var testPieceHook: (@Sendable (Int) -> Void)? {
-        get { nil }
-        set {}
+        get { lock.withLock { pieceHook } }
+        set { lock.withLock { pieceHook = newValue } }
     }
+
     var testIdleEndHook: (@Sendable () -> Void)? {
-        get { nil }
-        set {}
+        get { lock.withLock { idleEndHook } }
+        set { lock.withLock { idleEndHook = newValue } }
     }
-    func testForceUntargetedForwards(_ n: Int) {}
-    func mtpMetricsSnapshot() -> CBv2MTPMetrics? { nil }
-    func usage(of id: UInt64) -> CBv2Usage? { nil }
+
+    /// Makes the node behave as if `EngineV2.untargetedForwardCount` were at least `n`.
+    func testForceUntargetedForwards(_ n: Int) { lock.withLock { forcedUntargeted = n } }
+
+    func mtpMetricsSnapshot() -> CBv2MTPMetrics? { engine.mtpMetricsSnapshot() }
+
+    func usage(of id: UInt64) -> CBv2Usage? { lock.withLock { usages[id] } }
+
+    // MARK: Submission
+
+    private func effectiveUntargeted() -> Int {
+        noteEngineCall()
+        let engineCount = engine.untargetedForwardCount
+        return lock.withLock {
+            cachedEngineUntargeted = max(cachedEngineUntargeted, engineCount)
+            return max(cachedEngineUntargeted, forcedUntargeted)
+        }
+    }
+
+    /// The idle call's view: the node's own readings only, no EngineV2 call.
+    private func idleUntargeted() -> Int {
+        lock.withLock { max(cachedEngineUntargeted, forcedUntargeted) }
+    }
+
+    /// Counts an EngineV2 call made from inside an idle call (design 0004 section 2.5 forbids it).
+    private func noteEngineCall() {
+        lock.withLock { if idleThread == Thread.current { idleEngineCalls += 1 } }
+    }
+
+    /// Test seam: how long each queued adapter load took, in nanoseconds.
+    var loadDurationsNanos: [UInt64] { lock.withLock { loadNanos } }
+
+    /// Test seam: EngineV2 calls made inside idle calls since construction.
+    var engineCallsInIdle: Int { lock.withLock { idleEngineCalls } }
+
+    private static func adapterID(of trainer: Trainer) -> AdapterID? {
+        trainer.adapterID
+    }
+
+    private func logLocked(_ kind: String, _ ids: [UInt64] = []) {
+        log.append((kind: kind, ids: ids))
+        if log.count > Self.logCap { log.removeFirst(Self.logCap / 5) }
+    }
+
+    private func fits(_ rec: Record) -> Bool {
+        guard let adapter = rec.request.adapter else { return true }
+        return adapterCounts[adapter, default: 0] > 0
+            || adapterCounts.count < config.maxAdaptersPerBatch
+    }
+
+    private func register(_ rec: Record) {
+        rec.counted = true
+        if let adapter = rec.request.adapter { adapterCounts[adapter, default: 0] += 1 }
+    }
+
+    private func enqueue(_ request: InferenceRequest, _ sink: Sink) {
+        let rec = Record(
+            request: request, enqueued: DispatchTime.now().uptimeNanoseconds, sink: sink)
+        if request.adapter != nil, effectiveUntargeted() > 0 { failAdapterRequestsClosed() }
+
+        lock.lock()
+        let refusal: Error? = {
+            if stopRequested { return ULIError.stopped }
+            if records[request.id] != nil {
+                return ULIError.engineRefused("request id \(request.id) is already live")
+            }
+            guard let adapter = request.adapter else { return nil }
+            if adapterRequestsDisabled { return ULIError.adapterRowMismatch }
+            if adapter == trainerAdapter { return ULIError.adapterNotServable(adapter) }
+            if let store {
+                do { _ = try AdapterStore.validate(adapter.raw) } catch { return error }
+                if !store.storedIDs.contains(adapter) { return ULIError.unknownAdapter(adapter) }
+            } else if !bank.adapterIDs.contains(adapter) {
+                return ULIError.unknownAdapter(adapter)
+            }
+            return nil
+        }()
+        if let refusal {
+            lock.unlock()
+            sink.finish(.failure(refusal))
+            return
+        }
+        records[request.id] = rec
+        outstanding += 1
+        logLocked("submit", [request.id])
+        let now = fits(rec)
+        if now { register(rec) } else { waiting.append(rec) }
+        lock.unlock()
+        if now { admit(rec) }
+    }
+
+    /// Pins the request's adapter and hands it to the engine (design 0004 sections 1.4 and 3.5).
+    /// A resident adapter is pinned here. A non-resident one is loaded before the engine starts,
+    /// on the caller's thread, or else queued for the next forward boundary or idle call, which
+    /// loads it on the training thread (amendment 4). Loading never runs on the engine queue.
+    private func admit(_ rec: Record) {
+        guard let adapter = rec.request.adapter, let store else {
+            handOver(rec)
+            return
+        }
+        if store.pinIfResident(adapter) {
+            if markAcquired(rec) { handOver(rec) }
+            return
+        }
+        lock.lock()
+        let quiet = !started && !records.values.contains { $0 !== rec && $0.handedOver && !$0.done }
+        if !quiet { loading.append(rec) }
+        lock.unlock()
+        guard quiet else { return }
+        do {
+            lock.withLock { logLocked("adapterLoad", [rec.request.id]) }
+            try store.acquire(adapter)
+            if markAcquired(rec) { handOver(rec) }
+        } catch {
+            complete(rec, .failure(error))
+        }
+    }
+
+    /// Records a pin the store holds for `rec`. A request that already ended gives it back.
+    private func markAcquired(_ rec: Record) -> Bool {
+        let ended = lock.withLock { () -> Bool in
+            if rec.done { return true }
+            rec.acquired = true
+            return false
+        }
+        if ended, let adapter = rec.request.adapter { store?.release(adapter) }
+        return !ended
+    }
+
+    /// Cancels at the engine, off the idle call: the idle call may not use EngineV2 (section 2.5).
+    private func cancelAtEngine(_ id: UInt64) {
+        let inIdle = lock.withLock { idleThread == Thread.current }
+        if inIdle {
+            drainQueue.async { [self] in engine.cancel(CBv2RequestID(id)) }
+        } else {
+            noteEngineCall()
+            engine.cancel(CBv2RequestID(id))
+        }
+    }
+
+    /// Gives a registered request to EngineV2, or ends it when it asks for no tokens.
+    private func handOver(_ rec: Record) {
+        let request = rec.request
+        if lock.withLock({ rec.done }) { return }
+        if request.maxTokens <= 0 {
+            let now = DispatchTime.now().uptimeNanoseconds
+            complete(
+                rec,
+                .success(
+                    (
+                        Completion(
+                            tokens: [], enqueuedNanos: rec.enqueued, firstTokenNanos: now,
+                            finishedNanos: now), "length"
+                    )))
+            return
+        }
+        let wire = CBv2Request(
+            id: CBv2RequestID(request.id), promptTokens: request.promptTokens,
+            sampling: CBv2SamplingParams(temperature: request.temperature, topP: request.topP),
+            maxTokens: request.maxTokens, stopTokens: request.stopTokens,
+            prefixCacheEnabled: false)
+        do {
+            lock.withLock { rec.handedOver = true }
+            let events = try engine.submit(wire)
+            Task.detached { [self] in await consume(rec, events) }
+            // Failed or ended while it was being handed over: have the engine drop it.
+            if lock.withLock({ rec.done || rec.failure != nil }) { cancelAtEngine(request.id) }
+        } catch {
+            complete(rec, .failure(ULIError.engineRefused("\(error)")))
+        }
+    }
+
+    private func consume(_ rec: Record, _ events: AsyncStream<CBv2Event>) async {
+        let id = rec.request.id
+        for await event in events {
+            switch event {
+            case let .delta(text, tokens, _):
+                var kept: [Int] = []
+                if !rec.sawStop {
+                    for token in tokens {
+                        if rec.request.stopTokens.contains(token) {
+                            rec.sawStop = true
+                            break
+                        }
+                        kept.append(token)
+                    }
+                }
+                if !tokens.isEmpty, rec.firstToken == 0 {
+                    rec.firstToken = DispatchTime.now().uptimeNanoseconds
+                    lock.withLock { logLocked("firstToken", [id]) }
+                }
+                rec.tokens += kept
+                if !kept.isEmpty || !text.isEmpty, lock.withLock({ rec.failure == nil && !rec.done }) {
+                    rec.sink.delta(kept, text)
+                }
+            case let .finished(reason, usage):
+                lock.withLock {
+                    usages[id] = usage
+                    usageOrder.append(id)
+                    if usageOrder.count > Self.usageCap {
+                        usages[usageOrder.removeFirst()] = nil
+                    }
+                }
+                let now = DispatchTime.now().uptimeNanoseconds
+                let completion = Completion(
+                    tokens: rec.tokens, enqueuedNanos: rec.enqueued,
+                    firstTokenNanos: rec.firstToken == 0 ? now : rec.firstToken,
+                    finishedNanos: now)
+                switch reason {
+                case .stop: complete(rec, .success((completion, "stop")))
+                case .length: complete(rec, .success((completion, "length")))
+                case .cancelled: complete(rec, .failure(ULIError.cancelled))
+                case .error(let message): complete(rec, .failure(ULIError.engineRefused(message)))
+                case .terminal(_, let message):
+                    complete(rec, .failure(ULIError.engineRefused(message)))
+                }
+                return
+            }
+        }
+        complete(rec, .failure(ULIError.engineRefused("the engine ended the stream early")))
+    }
+
+    /// Ends a request once. A recorded failure wins over the engine's outcome, and a stopped
+    /// node reports `stopped` for anything the shutdown cut short.
+    private func complete(_ rec: Record, _ outcome: Outcome) {
+        lock.lock()
+        if rec.done { lock.unlock(); return }
+        rec.done = true
+        records[rec.request.id] = nil
+        waiting.removeAll { $0 === rec }
+        loading.removeAll { $0 === rec }
+        outstanding -= 1
+        logLocked("finish", [rec.request.id])
+        if rec.counted, let adapter = rec.request.adapter {
+            let left = adapterCounts[adapter, default: 1] - 1
+            adapterCounts[adapter] = left > 0 ? left : nil
+        }
+        let release = rec.acquired
+        var final = outcome
+        if let failure = rec.failure {
+            final = .failure(failure)
+        } else if case .failure = outcome, stopRequested {
+            final = .failure(ULIError.stopped)
+        }
+        lock.unlock()
+        if release, let adapter = rec.request.adapter { store?.release(adapter) }
+        rec.sink.finish(final)
+        drainQueue.async { [self] in drainWaiting() }
+    }
+
+    /// Hands queued requests to the engine, oldest first, while their adapters fit the cap.
+    private func drainWaiting() {
+        while true {
+            lock.lock()
+            guard !stopRequested, let index = waiting.firstIndex(where: fits) else {
+                lock.unlock()
+                return
+            }
+            let rec = waiting.remove(at: index)
+            register(rec)
+            lock.unlock()
+            admit(rec)
+        }
+    }
+
+    // MARK: Failing closed (section 3.6)
+
+    /// Marks a request failed and asks the engine to drop it at the next step boundary.
+    private func fail(_ rec: Record, _ error: Error) {
+        lock.lock()
+        if rec.done { lock.unlock(); return }
+        if rec.failure == nil { rec.failure = error }
+        let queued = !rec.handedOver
+        lock.unlock()
+        if queued {
+            complete(rec, .failure(error))
+        } else {
+            cancelAtEngine(rec.request.id)
+        }
+    }
+
+    /// After an unbracketed forward the node serves no adapter request until restart.
+    private func failAdapterRequestsClosed() {
+        lock.lock()
+        adapterRequestsDisabled = true
+        let victims = records.values.filter { $0.request.adapter != nil && !$0.done }
+        lock.unlock()
+        for rec in victims { fail(rec, ULIError.adapterRowMismatch) }
+    }
+
+    // MARK: Observer: forwards
+
+    fileprivate func willBegin(_ rows: [CBv2RequestID]) {
+        processDiscards()
+        let ids = rows.map(\.raw)
+        if effectiveUntargeted() > 0, !lock.withLock({ adapterRequestsDisabled }) {
+            failAdapterRequestsClosed()
+        }
+        lock.lock()
+        forwardCount += 1
+        currentRows = ids
+        logLocked("forwardBegin", ids)
+        let found = ids.map { records[$0] }
+        lock.unlock()
+
+        var adapters: [AdapterID?] = []
+        for rec in found {
+            guard let rec, let adapter = rec.request.adapter,
+                lock.withLock({ rec.failure == nil })
+            else {
+                adapters.append(nil)
+                continue
+            }
+            adapters.append(adapter)
+        }
+
+        let distinct = Set(adapters.compactMap { $0 }).count
+        lock.withLock { widestForward = max(widestForward, distinct) }
+        guard distinct > 0 else { return }
+        do {
+            try bank.bindRows(adapters)
+        } catch {
+            for (index, adapter) in adapters.enumerated() where adapter != nil {
+                if let rec = found[index] { fail(rec, error) }
+            }
+        }
+    }
+
+    fileprivate func didEnd() {
+        let faulted = bank.takeRowFault()
+        bank.clearRows()
+        lock.lock()
+        let rows = currentRows
+        currentRows = []
+        logLocked("forwardEnd", rows)
+        let victims =
+            faulted
+            ? rows.compactMap { records[$0] }.filter { $0.request.adapter != nil } : []
+        lock.unlock()
+        for rec in victims { fail(rec, ULIError.adapterRowMismatch) }
+        // Design 0004 amendment 4: a pending adapter load runs here, at the forward boundary,
+        // on the training thread while the engine queue waits. One load per boundary, so a
+        // continuously busy engine cannot starve it.
+        _ = loadOne()
+    }
+
+    // MARK: Observer: idle
+
+    fileprivate func idle() -> Bool {
+        lock.withLock { idleThread = Thread.current }
+        defer { lock.withLock { idleThread = nil } }
+        let ranWork = idleBody()
+        let hook = lock.withLock { idleEndHook }
+        hook?()
+        return ranWork
+    }
+
+    /// Runs at most one training piece. Refuses, without running anything, when the node is
+    /// stopping, has no unfinished trainer, has any outstanding request, or the gate says no.
+    private func idleBody() -> Bool {
+        processDiscards()
+        if idleUntargeted() > 0, !lock.withLock({ adapterRequestsDisabled }) {
+            failAdapterRequestsClosed()
+        }
+        if loadOne() { return true }
+        lock.lock()
+        guard started, !stopRequested, let t = trainer, !t.isFinished else {
+            lock.unlock()
+            return false
+        }
+        idleCallCount += 1
+        if outstanding > 0 || ProcessInfo.processInfo.systemUptime < nextGateCheck {
+            lock.unlock()
+            return false
+        }
+        lock.unlock()
+
+        let reason = gate.check()
+
+        lock.lock()
+        if let reason {
+            skipCounts[reason, default: 0] += 1
+            nextGateCheck = ProcessInfo.processInfo.systemUptime + 0.05
+            lock.unlock()
+            return false
+        }
+        guard !stopRequested, outstanding == 0, trainer === t else {
+            lock.unlock()
+            return false
+        }
+        trainingInFlight = true
+        piecesRunCount += 1
+        let index = piecesRunCount
+        logLocked("pieceStart")
+        let hook = pieceHook
+        lock.unlock()
+
+        let result = PieceResult()
+        nonisolated(unsafe) let model = base.model as Module
+        runOnTrainingThread {
+            hook?(index)
+            do {
+                result.report = try t.advance(shouldYield: { true })
+            } catch {
+                result.error = error
+            }
+            model.train(false)
+        }
+
+        lock.lock()
+        trainingInFlight = false
+        logLocked("pieceEnd")
+        if let report = result.report { reports.append(report) }
+        if result.error != nil {
+            // `jobFinished` or a failed step: either way this job is done.
+            if trainer === t {
+                trainer = nil
+                trainerAdapter = nil
+            }
+            discards.append(t)
+        }
+        let jobEnded = result.error != nil || t.isFinished
+        lock.unlock()
+        if jobEnded { releaseTrainerPin(ifTrainer: t) }
+        processDiscards()
+        return true
+    }
+
+    /// Loads one queued adapter on the training thread, then lets the drain queue hand its
+    /// request to the engine (the idle call may not call EngineV2). True when it ran work.
+    private func loadOne() -> Bool {
+        lock.lock()
+        guard started, !stopRequested, let rec = loading.first(where: { !$0.done }),
+            let adapter = rec.request.adapter, let store
+        else {
+            lock.unlock()
+            return false
+        }
+        loading.removeAll { $0 === rec }
+        logLocked("adapterLoad", [rec.request.id])
+        lock.unlock()
+        nonisolated(unsafe) var failure: Error?
+        let began = DispatchTime.now().uptimeNanoseconds
+        runOnTrainingThread {
+            do { try store.acquire(adapter) } catch { failure = error }
+        }
+        lock.withLock { loadNanos.append(DispatchTime.now().uptimeNanoseconds - began) }
+        if let failure {
+            complete(rec, .failure(failure))
+        } else if markAcquired(rec) {
+            drainQueue.async { [self] in handOver(rec) }
+        }
+        return true
+    }
+
+    /// Gives back the pin held on the attached trainer's adapter.
+    private func releaseTrainerPin(ifTrainer t: Trainer? = nil) {
+        let adapter: AdapterID? = lock.withLock {
+            if let t, let current = trainer, current !== t { return nil }
+            defer { trainerPinned = nil }
+            return trainerPinned
+        }
+        if let adapter { store?.release(adapter) }
+    }
+
+    /// Drops the suspended micro-steps of detached or replaced trainers, then wakes
+    /// `detachJobAndWait` callers. Runs on the engine queue or just after a piece.
+    private func processDiscards() {
+        lock.lock()
+        if discards.isEmpty, detachWaiters.isEmpty { lock.unlock(); return }
+        let dropped = discards
+        discards = []
+        lock.unlock()
+        for t in dropped { t.discardSuspended() }
+        lock.lock()
+        let waiters = trainingInFlight || !discards.isEmpty ? [] : detachWaiters
+        if !waiters.isEmpty { detachWaiters = [] }
+        lock.unlock()
+        for w in waiters { w.resume() }
+    }
+
+    // MARK: Training thread
+
+    private func runOnTrainingThread(_ work: @escaping @Sendable () -> Void) {
+        lock.withLock { pieceWork = work }
+        pieceStart.signal()
+        pieceDone.wait()
+    }
+
+    private func trainingLoop() {
+        while true {
+            pieceStart.wait()
+            guard let work = lock.withLock({ pieceWork }) else { return }
+            work()
+            lock.withLock { pieceWork = nil }
+            pieceDone.signal()
+        }
+    }
 }

@@ -31,6 +31,8 @@ public final class Trainer: @unchecked Sendable {
     private let base: BaseModel
     private let bank: AdapterBank
     private let adapter: AdapterID
+    /// The adapter this trainer updates; serving refuses it while the job runs (design 0004 section 3.5).
+    var adapterID: AdapterID { adapter }
     private let config: TrainingConfig
     private let sequences: [Sequence]
     private let keys: [String]

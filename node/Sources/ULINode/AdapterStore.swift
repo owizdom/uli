@@ -46,7 +46,7 @@ public final class AdapterStore: @unchecked Sendable {
 
     public init(
         directory: URL, bank: AdapterBank, base: BaseIdentity,
-        maxResident: Int = 4, maxDiskBytes: Int = 4 << 30
+        maxResident: Int = 5, maxDiskBytes: Int = 4 << 30
     ) throws {
         self.directory = directory
         self.bank = bank
@@ -205,6 +205,24 @@ public final class AdapterStore: @unchecked Sendable {
 
     /// Adapters in memory, least recently released first.
     public var residentIDs: [AdapterID] { lock.withLock { resident } }
+
+    // MARK: Internal seams for EngineScheduler
+
+    /// The in-memory adapter cap this store was built with.
+    var residentLimit: Int { maxResident }
+
+    /// Pins `id` only if it is already resident, so no array is loaded. True when pinned.
+    func pinIfResident(_ id: AdapterID) -> Bool {
+        lock.withLock {
+            guard resident.contains(id) else { return false }
+            pins[id, default: 0] += 1
+            touch(id)
+            return true
+        }
+    }
+
+    /// Adapters with at least one outstanding pin.
+    var pinnedIDs: [AdapterID] { lock.withLock { pins.filter { $0.value > 0 }.keys.sorted { $0.raw < $1.raw } } }
 
     // MARK: Private
 

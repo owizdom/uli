@@ -137,7 +137,9 @@ extension NodeSuite {
             for r in [0, 1, 3] {
                 let expected = Self.singleRow(y: y, x: x, row: r, a: a, b: b)
                 let diff = Tiny.maxAbsDiff(Self.row(out, r), expected)
-                #expect(diff <= 1e-5, "row \(r) differs from the single-row formula by \(diff)")
+                // Design 0004 amendment 3: rows sharing an adapter match the single-row formula bit
+                // for bit, so a row's output does not depend on which rows share its batch (A4).
+                #expect(diff == 0, "row \(r) differs from the single-row formula by \(diff)")
                 #expect(
                     Tiny.maxAbsDiff(Self.row(out, r), Self.row(y, r)) > 1e-6,
                     "row \(r) must carry the adapter term")

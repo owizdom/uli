@@ -18,7 +18,6 @@ final class AdapterBinding: @unchecked Sendable {
     struct RowGroup {
         var arrays: [String: MLXArray]
         var scale: Float
-        var rows: MLXArray
     }
 
     /// Per-row binding for one EngineV2 forward (design 0004 section 3.1).
@@ -26,10 +25,8 @@ final class AdapterBinding: @unchecked Sendable {
         /// Number of rows the forward's batch must have.
         var count: Int
         var groups: [RowGroup]
-        /// Rows with no adapter; empty when every row has one.
-        var baseRows: MLXArray?
-        /// Maps the concatenation of the groups' rows then the base rows back to row order.
-        var restore: MLXArray?
+        /// Index into `groups` for each row, -1 for a base row.
+        var rowGroup: [Int] = []
     }
 
     private let lock = NSLock()
@@ -81,28 +78,27 @@ private func addLowRank(
             return y
         }
         if rows.groups.isEmpty { return y }
-        if rows.groups.count == 1, rows.baseRows == nil {
-            let group = rows.groups[0]
-            guard let z = lowRankTerm(
-                x, arrays: group.arrays, scale: group.scale, path: path, dtype: y.dtype)
-            else { return y }
-            return y + z
-        }
+        // Each adapter row gets its low-rank term on its own [1, L, in] slice, so its rounding
+        // does not depend on how many rows share the adapter. Base rows append `y` untouched.
         var pieces: [MLXArray] = []
-        for group in rows.groups {
-            let yk = y.take(group.rows, axis: 0)
+        for i in 0 ..< rows.count {
+            let yi = y[i ..< (i + 1)]
+            let g = rows.rowGroup[i]
+            if g < 0 {
+                pieces.append(yi)
+                continue
+            }
+            let group = rows.groups[g]
             if let z = lowRankTerm(
-                x.take(group.rows, axis: 0), arrays: group.arrays, scale: group.scale,
-                path: path, dtype: y.dtype)
+                x[i ..< (i + 1)], arrays: group.arrays, scale: group.scale, path: path,
+                dtype: y.dtype)
             {
-                pieces.append(yk + z)
+                pieces.append(yi + z)
             } else {
-                pieces.append(yk)
+                pieces.append(yi)
             }
         }
-        if let baseRows = rows.baseRows { pieces.append(y.take(baseRows, axis: 0)) }
-        guard let restore = rows.restore else { return y }
-        return concatenated(pieces, axis: 0).take(restore, axis: 0)
+        return concatenated(pieces, axis: 0)
     }
     guard let bound = binding.bound,
         let z = lowRankTerm(x, arrays: bound.arrays, scale: bound.scale, path: path, dtype: y.dtype)
