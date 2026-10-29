@@ -447,4 +447,15 @@ milestone; log entries are never edited.
   placeholder. Patches 0001 to 0003 apply in order to a clean pin
   (`git apply` in a scratch worktree at `aee6ebb6`). `scripts/test-node.sh`:
   140 tests, 0 skipped. Main's vendor re-bootstrapped with `0003`.
+- Wave 10 written by five test-writers (`claude-sonnet-5-5`) in one worktree
+  without compiling; the orchestrator compiled once, fixed a missing import
+  and a sendable capture in T7's file, and added the seams the tests needed
+  (design 0004 section 10.1). Red run on `owizdom/t5-t9-m1-tests` at
+  `fd9bdda`: 192 tests, 0 skipped; all 140 existing tests pass; 51 of the 52
+  new tests fail, 36 on `unimplemented` and the rest on expectations (no idle
+  calls, no brackets, refusing gate); `N31_anUnavailableReadingIsUnreadable`
+  passes against the refusing gate stub and must pass again against the real
+  gate. A4 fails here on its missing adapter file, which exists under main's
+  `runs/`. A first run crashed on the `TrainingGate.live()` stub; it now
+  refuses instead. The tests stay off `main` until wave 11 makes them green.
 

@@ -105,11 +105,11 @@ Five test-writer tracks in parallel, after 9a. Each test fails on
 
 | Track | Scope | Owned files |
 |---|---|---|
-| T5 | N1 to N7, patch `0003` | New `node/Tests/ULINodeTests/PatchLoopObserverTests.swift` |
-| T6 | N8 to N18, rows, store, format, export | New `node/Tests/ULINodeTests/AdapterRowsTests.swift`, `AdapterStoreTests.swift` |
-| T7 | N19 to N32, driver and gate, A6 on EngineV2 | New `node/Tests/ULINodeTests/EngineSchedulerTests.swift`, `TrainingGateTests.swift`, `EngineTinySupport.swift` |
-| T8 | A4, A5v2, A5b, A3v2 on the real model | New `node/Tests/ULIAcceptanceTests/AcceptanceV2Tests.swift`, `AcceptanceV2Support.swift` |
-| T9 | N33 to N38, HTTP | `node/Tests/ULINodeHTTPTests/**` |
+| T5 | Done 2026-10-29 on `owizdom/t5-t9-m1-tests` (`fd9bdda`). N1 to N7, patch `0003` | New `node/Tests/ULINodeTests/PatchLoopObserverTests.swift` |
+| T6 | Done 2026-10-29 on `owizdom/t5-t9-m1-tests` (`fd9bdda`). N8 to N18, rows, store, format, export | New `node/Tests/ULINodeTests/AdapterRowsTests.swift`, `AdapterStoreTests.swift` |
+| T7 | Done 2026-10-29 on `owizdom/t5-t9-m1-tests` (`fd9bdda`). N19 to N32, driver and gate, A6 on EngineV2 | New `node/Tests/ULINodeTests/EngineSchedulerTests.swift`, `TrainingGateTests.swift`, `EngineTinySupport.swift` |
+| T8 | Done 2026-10-29 on `owizdom/t5-t9-m1-tests` (`fd9bdda`). A4, A5v2, A5b, A3v2 on the real model | New `node/Tests/ULIAcceptanceTests/AcceptanceV2Tests.swift`, `AcceptanceV2Support.swift` |
+| T9 | Done 2026-10-29 on `owizdom/t5-t9-m1-tests` (`fd9bdda`). N33 to N38, HTTP | `node/Tests/ULINodeHTTPTests/**` |
 
 ### Wave 11: M1 implementation
 

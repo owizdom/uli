@@ -731,6 +731,27 @@ Changes to contracts already shipped, each deliberate:
 5. `ULIError.invalidConfig` appears in design 0003's status line for the
    parked F11 work; M1 adds it with a `String` payload, and F11 adopts it.
 
+### 10.1 Amendment 1, 2026-10-29: seams the wave 10 tests needed
+
+The test-writers found seams that sections 3, 6 and 11 rely on but section 10
+did not list. They were added as stubs on `owizdom/t5-t9-m1-tests` (`fa6fdd0`)
+before the red run. Implementers fill their bodies; signatures do not change.
+
+| Seam | Where | Used by |
+|---|---|---|
+| `bindRows(_:) throws`, `clearRows()`, `takeRowFault() -> Bool`, `hasBinding: Bool` | `AdapterBank`, internal | N8 to N12, N25 |
+| `eventLog`, `testPieceHook`, `testIdleEndHook`, `testForceUntargetedForwards(_:)`, `mtpMetricsSnapshot()`, `usage(of:)` | `EngineScheduler`, internal | N19 to N30 |
+| `NodeOptions.parse(_:) throws -> NodeOptions` with `host`; `NodeEngine: MLXServerEngine`, `init(scheduler:store:base:baseID:)` | `uli-node`, internal, reached by `@testable import uli_node` | N33 to N38 |
+| `uli-node` depends on `MLXLMServer`, `MLXLMCommon`, `Hummingbird`; `ULINodeHTTPTests` on `uli-node`, `MLXLMServer`, `Hummingbird`, `HummingbirdTesting`; `ULIAcceptanceTests` on `MLXLLM` | `node/Package.swift` | T8, T9 |
+
+Stubs that the red run reaches return refusing or empty values instead of
+stopping the process: `TrainingGate.live()` and `check()` refuse with
+`unreadable`, and the `EngineScheduler` test seams are empty. Two A4
+diagnostics are not tested: the node's top-2 logprobs, because requests and
+events carry no logprobs, and the count of forwards holding two or more
+adapters, because `EngineStats` has no such field. A4 asserts
+`maxDistinctAdaptersInForward` at least 2 instead.
+
 ## 11. Acceptance tests
 
 Fixtures. Tiny: `TinySupport.makeBase()` (a 4-bit `Qwen35TextModel`),
