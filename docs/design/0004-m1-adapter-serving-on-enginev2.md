@@ -803,6 +803,23 @@ waiting load also held one of the four adapter slots.
    be at least `maxAdaptersPerBatch` plus one. Section 5.2's construction check
    refuses anything smaller, and the store's default `maxResident` is 5.
 
+### 10.5 Amendment 5, 2026-10-29: the HTTP surface follows the server library
+
+Approved by the approver after F15 review round 1, which found three places
+where section 6 asked for more than `MLXLMServer` can carry. The design now
+states what the node does, with no new code.
+
+1. `logprobs` is unsupported and has no effect. The library's
+   `OpenAIChatCompletionRequest` has no logprobs field, so the decoder drops
+   it before the node sees it; refusing it would need a library patch.
+2. `seed` is honored only at `temperature` 0, where it changes nothing.
+   With `temperature` above 0 a request carrying `seed` is refused with 400,
+   because `InferenceRequest` carries no seed.
+3. The library's utility routes (`/tokenize`, `/detokenize`,
+   `/apply-template`) answer. Every route that generates text reaches the
+   node through `NodeEngine.streamChatCompletion`, so section 6's naming and
+   refusal rules apply to all of them.
+
 ## 11. Acceptance tests
 
 Fixtures. Tiny: `TinySupport.makeBase()` (a 4-bit `Qwen35TextModel`),
