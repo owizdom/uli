@@ -31,10 +31,12 @@ public final class TrainingGate: @unchecked Sendable {
     ) {}
 
     public static func live() -> TrainingGate {
-        fatalError("unimplemented: TrainingGate.live")
+        // Stub: a gate that refuses (see `check`); track F14 reads the system probes.
+        TrainingGate(now: { 0 }, read: { Reading(mlxActive: 0, mlxLimit: 0) })
     }
 
     public func check() -> Reason? {
-        fatalError("unimplemented: TrainingGate.check")
+        // Stub refuses instead of crashing, so the red run fails on expectations (track F14).
+        .unreadable
     }
 }

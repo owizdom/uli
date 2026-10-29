@@ -1,6 +1,7 @@
 // Track C2 stubs. Design 0004 sections 1 and 10; implementers replace bodies, never signatures.
 
 import Foundation
+import MLXLMCommon
 
 public struct EngineSchedulerConfig: Sendable {
     public var kvBytes: Int
@@ -78,4 +79,19 @@ public final class EngineScheduler: ServingScheduler, @unchecked Sendable {
         fatalError("unimplemented: EngineScheduler.gateSkips")
     }
     public var stats: EngineStats { fatalError("unimplemented: EngineScheduler.stats") }
+
+    // Internal test seams (design 0004 section 11.3). Stubs return empty values so a red run
+    // fails on expectations instead of crashing; track F14 implements them.
+    var eventLog: [(kind: String, ids: [UInt64])] { [] }
+    var testPieceHook: (@Sendable (Int) -> Void)? {
+        get { nil }
+        set {}
+    }
+    var testIdleEndHook: (@Sendable () -> Void)? {
+        get { nil }
+        set {}
+    }
+    func testForceUntargetedForwards(_ n: Int) {}
+    func mtpMetricsSnapshot() -> CBv2MTPMetrics? { nil }
+    func usage(of id: UInt64) -> CBv2Usage? { nil }
 }

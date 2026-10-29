@@ -206,4 +206,6 @@ extension AdapterBank {
     func takeRowFault() -> Bool {
         fatalError("unimplemented: AdapterBank.takeRowFault")
     }
+
+    var hasBinding: Bool { false }
 }
