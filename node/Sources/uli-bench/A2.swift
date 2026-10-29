@@ -29,6 +29,40 @@ private struct ArmResult {
     var engine: EngineArmSummary?
 }
 
+/// Trains a throwaway adapter through idle calls, with no request in flight, until one optimizer
+/// update completes or `TrainingWarmup.timeoutSeconds` pass, then detaches the trainer and removes
+/// the adapter. The micro-steps fall before arm 0, outside every arm window.
+private func runTrainingWarmup(
+    ctx: RunContext, scheduler: any ServingScheduler, bank: AdapterBank, base: BaseModel,
+    examples: [TrainingExample], adapterConfig: AdapterConfig, trainingConfig: TrainingConfig
+) async throws -> TrainingWarmup {
+    let id = AdapterID("a2-warmup")
+    try bank.create(id, config: adapterConfig, seed: ctx.args.seed)
+    let trainer = try Trainer(base: base, bank: bank, adapter: id, examples: examples, config: trainingConfig)
+    let reportsBefore = scheduler.microStepReports.count
+    let t0 = ContinuousClock.now
+    scheduler.attach(trainer)
+    while ContinuousClock.now - t0 < .seconds(TrainingWarmup.timeoutSeconds),
+        !scheduler.microStepReports.dropFirst(reportsBefore).contains(where: \.optimizerUpdated)
+    {
+        await sleepSeconds(0.25)
+    }
+    await scheduler.detachJobAndWait()
+    let elapsed = ContinuousClock.now - t0
+    let steps = scheduler.microStepReports.dropFirst(reportsBefore).map { r in
+        // Two sublayers per layer (Qwen3.5), as for the arms' `piece` events.
+        let kinds = Trainer.pieceInfos(pieces: r.pieces, sublayers: 2).map(\.kind)
+        let update = zip(kinds, r.pieceNanos).filter { $0.0 == "update" }.map(\.1).max() ?? 0
+        return TrainingWarmup.Step(
+            optimizerUpdated: r.optimizerUpdated, longestPieceNanos: r.longestPieceNanos,
+            longestPieceKind: r.longestPieceKind, updatePieceNanos: update)
+    }
+    try bank.setActive(nil)
+    try bank.remove(id)
+    return TrainingWarmup(
+        steps: steps, seconds: Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) / 1e18)
+}
+
 func runA2(ctx: RunContext) async throws -> Int32 {
     let data = try Banking77.load(ctx.args.data)
     let base = try await BaseModel.load(directory: ctx.args.model)
@@ -42,11 +76,32 @@ func runA2(ctx: RunContext) async throws -> Int32 {
     let loadPrompts = try fixedLengthPrompts(
         tokenizer: base.tokenizer, rows: data.train, count: promptCount, tokens: 200, seed: ctx.args.seed)
     let examples = try prompts.trainingExamples(data.train)
+    let adapterConfig = AdapterConfig()
+    // Epochs large enough that the job outlasts the arm.
+    let trainingConfig = TrainingConfig(seed: ctx.args.seed, epochs: 1000)
 
     // Two warm-up requests outside the bundle's request events, so kernels are compiled.
     for i in 0..<2 {
         _ = try await scheduler.submit(
             InferenceRequest(id: UInt64.max - UInt64(i), promptTokens: loadPrompts[i], maxTokens: 64)).value()
+    }
+
+    // On EngineV2 the first training in a process also pays one-time costs, so a throwaway
+    // trainer runs one optimizer update before arm 0 (design 0004 section 10.6).
+    var trainingWarmup: TrainingWarmup?
+    if ctx.args.engine == "v2" {
+        let warmup = try await runTrainingWarmup(
+            ctx: ctx, scheduler: scheduler, bank: bank, base: base, examples: examples,
+            adapterConfig: adapterConfig, trainingConfig: trainingConfig)
+        print(
+            "a2: training warm-up micro_steps=\(warmup.microSteps) updates=\(warmup.optimizerUpdates) "
+                + "seconds=\(warmup.seconds)")
+        if let reason = warmup.invalidReason {
+            recordMicroSteps(ctx.log, scheduler.microStepReports)
+            await scheduler.stop()
+            return try ctx.finish(results: ["training_warmup": warmup.json], verdicts: [], fatal: reason)
+        }
+        trainingWarmup = warmup
     }
 
     // Arms alternate baseline, candidate, baseline, candidate. A pair shares one arrival
@@ -61,11 +116,9 @@ func runA2(ctx: RunContext) async throws -> Int32 {
         var adapter: AdapterID?
         if candidate {
             let id = AdapterID("a2-arm\(index)")
-            try bank.create(id, config: AdapterConfig(), seed: ctx.args.seed)
-            // Epochs large enough that the job outlasts the arm.
+            try bank.create(id, config: adapterConfig, seed: ctx.args.seed)
             trainer = try Trainer(
-                base: base, bank: bank, adapter: id, examples: examples,
-                config: TrainingConfig(seed: ctx.args.seed, epochs: 1000))
+                base: base, bank: bank, adapter: id, examples: examples, config: trainingConfig)
             adapter = id
         }
         let countersAtStart = ctx.engineCounters()
@@ -218,5 +271,6 @@ func runA2(ctx: RunContext) async throws -> Int32 {
     ]
     var out = results
     out["smoke"] = .bool(ctx.args.minutes < 10)
+    if let trainingWarmup { out["training_warmup"] = trainingWarmup.json }
     return try ctx.finish(results: out, verdicts: verdicts)
 }

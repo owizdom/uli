@@ -55,8 +55,10 @@ func runA1Equivalence(ctx: RunContext) async throws -> Int32 {
     let directArrays = snapshot(try bank.parameters(of: direct))
     print("a1-equivalence: direct run done, \(directLosses.count) losses")
 
-    // Run 2: the same trainer code, driven by EngineScheduler idle calls with no request.
-    let scheduler = try ctx.startServing(base: base, bank: bank)
+    // Run 2: the same trainer code, driven by EngineScheduler idle calls with no request. The gate
+    // checks MLX headroom only: this run compares arithmetic, and system memory pressure from other
+    // apps would stall the idle calls without touching it.
+    let scheduler = try ctx.startServing(base: base, bank: bank, headroomOnlyGate: true)
     ctx.sampler.start()
     let idleTrainer = try Trainer(base: base, bank: bank, adapter: idle, examples: examples, config: config)
     scheduler.attach(idleTrainer)
