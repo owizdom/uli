@@ -314,8 +314,16 @@ wait_job() {
     done
 }
 
+# A succeeded job turns final when its adapter lands; the node reports the deletion on its next heartbeat, so this
+# waits on dataDeleted itself rather than on the job's state.
 wait_deleted() {
-    wait_job "$1" '.dataDeleted == true' 120 || return 1
+    local start
+    start=$(date +%s)
+    while :; do
+        if [ "$(job_json "$1" | jq -r .dataDeleted)" = "true" ]; then return 0; fi
+        if [ $(($(date +%s) - start)) -ge 120 ]; then return 1; fi
+        sleep "$POLL"
+    done
 }
 
 jobs_dir_empty() {
@@ -420,8 +428,8 @@ smoke_run() {
     jobs_dir_empty || verdict S2-jobs-dir 1 "node jobs directory not empty"
 
     local want
-    want=$(zcat < "$A1_EVENTS" | jq -c 'select(.kind == "micro_step_end") | .values.loss' | head -n 8 \
-        | awk 'NR <= 4 { a += $1 } NR > 4 { b += $1 } END { printf "%.9f %.9f", a / 4, b / 4 }')
+    want=$(zcat < "$A1_EVENTS" | jq -c 'select(.kind == "micro_step_end") | .values.loss' \
+        | awk 'NR <= 4 { a += $1 } NR > 4 && NR <= 8 { b += $1 } END { printf "%.9f %.9f", a / 4, b / 4 }')
     n=1
     local l0 l1 w0 w1
     l0=$(jq -r '.losses[0]' "$LOG_DIR/smoke-b77.json")
