@@ -98,6 +98,16 @@ public struct Verdict: Codable, Equatable, Sendable {
                 pass: value.map { $0 <= threshold } ?? false)
     }
 
+    /// `limit` is computed from other measurements and may be unknown (nil or not finite, for
+    /// example a p99 over no micro-steps). An unknown limit fails the verdict with no value, so the
+    /// summary still encodes.
+    public static func atMost(_ name: String, value: Double?, limit: Double?) -> Verdict {
+        guard let limit, limit.isFinite else {
+            return Verdict(name: name, value: nil, threshold: 0, comparison: "<=", pass: false)
+        }
+        return atMost(name, value: value, threshold: limit)
+    }
+
     public static func atLeast(_ name: String, value: Double?, threshold: Double) -> Verdict {
         Verdict(name: name, value: value, threshold: threshold, comparison: ">=",
                 pass: value.map { $0 >= threshold } ?? false)

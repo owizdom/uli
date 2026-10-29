@@ -13,11 +13,18 @@ public struct RunMetadata: Codable, Equatable, Sendable {
     /// Machine state (power source, low-power mode, thermal state) at start and end.
     public var machineStart: MachineInfo
     public var machineEnd: MachineInfo
+    /// `"m0"` or `"enginev2"` (design 0004 section 8.2); nil in bundles written before M1.
+    public var engine: String?
+    /// The EngineV2 driver's settings for the run; nil for `m0`.
+    public var engineConfig: [String: JSONNode]?
 
     public init(
         run: String, arguments: [String], startedAt: Date, endedAt: Date, exitCode: Int, source: SourceInfo,
-        model: ModelInfo, machineStart: MachineInfo, machineEnd: MachineInfo
+        model: ModelInfo, machineStart: MachineInfo, machineEnd: MachineInfo,
+        engine: String? = nil, engineConfig: [String: JSONNode]? = nil
     ) {
+        self.engine = engine
+        self.engineConfig = engineConfig
         self.run = run
         self.arguments = arguments
         self.startedAt = startedAt
