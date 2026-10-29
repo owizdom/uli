@@ -131,12 +131,12 @@ Constraint during any measurement run: no builds or test runs on the machine.
 
 | Step | Track | Scope | Writes |
 |---|---|---|---|
-| 12a | R3 | Independent read-only review of waves 9 to 11 against spec 0001 (G7, G8, section 4.7) and design 0004, in scope per the review gate | Findings to the orchestrator; fixes go to a new F track with a regression test |
-| 12b | | `scripts/test-node.sh` full run, including `ULIAcceptanceTests` (A4, A5v2, A5b, A3v2) | Run log with SHA in the journal |
-| 12c | | A2 pilot on EngineV2: two 2-minute arms at 0.5 requests per second (design 0004, open question 1) | Evidence bundle; the approver decides before 12d |
-| 12d | | A3 and A2 on EngineV2, other applications closed, free memory recorded | Evidence bundles and one report |
-| 12e | | A1 on EngineV2: grade the saved round-2 adapter (`a1-grade`) and the 200-micro-step equivalence check (`a1-equivalence`), design 0004 section 8.1 | Evidence bundles and report |
-| 12f | | M1 close against spec 0001 section 6 | `docs/reports/` |
+| 12a, done | R3 | Independent read-only review of waves 9 to 11 against spec 0001 (G7, G8, section 4.7) and design 0004, in scope per the review gate | Findings to the orchestrator; fixes go to a new F track with a regression test |
+| 12b, done | | `scripts/test-node.sh` full run, including `ULIAcceptanceTests` (A4, A5v2, A5b, A3v2) | Run log with SHA in the journal |
+| 12c, done | | A2 pilot on EngineV2: two 2-minute arms at 0.5 requests per second (design 0004, open question 1) | Evidence bundle; the approver decides before 12d |
+| 12d, done | | A3 and A2 on EngineV2, other applications closed, free memory recorded | Evidence bundles and one report |
+| 12e, done | | A1 on EngineV2: grade the saved round-2 adapter (`a1-grade`) and the 200-micro-step equivalence check (`a1-equivalence`), design 0004 section 8.1 | Evidence bundles and report |
+| 12f, done | | M1 close against spec 0001 section 6 | `docs/reports/` |
 
 ### M1 follow-ups (not blocking; logged from reviews)
 

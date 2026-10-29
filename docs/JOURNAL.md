@@ -1,6 +1,6 @@
 # Journal
 
-> Last updated: 2026-10-28
+> Last updated: 2026-10-29
 
 Snapshot first, then an append-only log. The snapshot is rewritten at every
 milestone; log entries are never edited.
@@ -9,11 +9,11 @@ milestone; log entries are never edited.
 
 | Field | Value |
 |---|---|
-| Phase | M0 closed 2026-10-28: A1, A2, A3, A5, A6 all pass on the 16 GiB M1 Pro ([M0 close](reports/2026-10-28-m0-close.md)); F11 parked |
-| Built | Bootstrap and patch 0001, node package with the M0 seam contract (stubs), Banking77 splits, 25 M0 tests, base model load, adapter layer and bank |
-| Next action | Approver starts M1 (EngineV2 driver, per-request adapters, HTTP; exit A4 and M0 tests on EngineV2) |
+| Phase | M1 closed 2026-10-29: A1 to A6 pass on EngineV2 on the 16 GiB M1 Pro ([M1 close](reports/2026-10-29-m1-close.md)); M0 closed 2026-10-28; F11 parked |
+| Built | M0 core; M1 on EngineV2: patch `0003` loop observer, `EngineScheduler` with per-row adapters and training in idle calls, `TrainingGate`, `AdapterStore`, `uli-node` HTTP, `uli-bench --engine v2`; 248 tests |
+| Next action | Approver starts M2, the hub (jobs, store, routing, CLI, checkpoint resume; exit A7 to A10) |
 | Blockers | None |
-| Pins | d-inference `bab16fe8a`; `mlx-swift-lm` `aee6ebb6` plus patches `0001`, `0002`; `mlx-swift` `eedca444` (resolved by the pin; d-inference uses `4926d3d9`) |
+| Pins | d-inference `bab16fe8a`; `mlx-swift-lm` `aee6ebb6` plus patches `0001`, `0002`, `0003`; `mlx-swift` `eedca444` (resolved by the pin; d-inference uses `4926d3d9`) |
 
 ## Log
 
@@ -533,4 +533,20 @@ milestone; log entries are never edited.
 - Cleanup asked for by the approver: stale stub and track-label comments
   rewritten in source and tests; M0-era `ULIError.unimplemented` uses for real
   failures renamed to `adapterFile` and `invalidConfig`, the case removed.
-
+- A2 on EngineV2 at 0.2 requests per second (`80be01e`): four of five
+  verdicts pass; longest piece p99 0.296 s fails on two first-in-process
+  pieces. The approver added a training warm-up (design 0004 amendment 6).
+  A1 grade at `80be01e`: adapter 91.2% against base 73.6%, +17.6, pass. A1e
+  at `80be01e` invalid: other applications drove memory pressure to warning
+  and the live gate refused every piece; A1e now gates on MLX headroom only
+  (amendment 7). Track F17 built both, reviewed clean in round 2, merged
+  `dc237b5`.
+- Final runs at `dc237b5`, clean tree, AC power, other applications closed:
+  A2 passes all five verdicts (longest piece p99 0.145 s, TTFT p50 1.41 s, p99
+  8.87 s, 1.3 updates per minute in the slowest arm, 0 untargeted forwards);
+  A1e passes (200 of 200 losses, 304 of 304 arrays bit-identical); A3 passes
+  (peak added 0.296 GB). `scripts/test-node.sh` at `dc237b5` with
+  `ULI_A4_ADAPTER_X` set: 248 tests in 47 suites, 0 skipped, all pass (554 s),
+  including A4, A5v2, A5b and A3v2. R3's findings 2 and 3 written into the
+  design as amendment 8. `owizdom/m1-int` merged into `main`. M1 closed:
+  [M1 close](reports/2026-10-29-m1-close.md).

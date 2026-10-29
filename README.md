@@ -6,17 +6,18 @@ The name comes from uli, the Igbo art of drawing designs on skin and walls with 
 
 ## Status
 
-Milestone M0, the single-Mac core of [spec 0001](docs/specs/0001-uli-v1.md), passes every acceptance test on Qwen3.5-9B (4-bit) on a 16 GB M1 Pro. M1, adapter serving, starts on the approver's word.
+Milestones M0 and M1 of [spec 0001](docs/specs/0001-uli-v1.md) pass every acceptance test on Qwen3.5-9B (4-bit) on a 16 GB M1 Pro. M1 moved the node onto EngineV2, the continuous-batching engine, with several adapters served side by side in one batch while a job trains in the gaps. M2, the hub, starts on the approver's word.
 
-| Acceptance test | State | Evidence |
+| Acceptance test | State on EngineV2 | Evidence |
 |---|---|---|
-| A3, training adds little memory and never copies the base | Pass: peak added 0.28 GB on the closing code | [M0 close report](docs/reports/2026-10-28-m0-close.md) |
-| A5, base requests unchanged while a job trains | Pass on the real model | [Journal](docs/JOURNAL.md) |
+| A1, an adapter trained in the gaps learns a real task | Pass: 91.2% from the query alone against the base's 73.6% with every label, +17.6 against +15; training through idle calls is bit-identical to training alone over 200 micro-steps | [M1 close report](docs/reports/2026-10-29-m1-close.md) |
+| A2, training adds at most one piece of wait under load | Pass at 0.2 requests per second: longest piece p99 0.145 s against 0.25 s; at least 1.3 optimizer updates per minute against 1.0 | [M1 close report](docs/reports/2026-10-29-m1-close.md) |
+| A3, training adds little memory and never copies the base | Pass: peak added 0.30 GB against 1.0 GB | [M1 close report](docs/reports/2026-10-29-m1-close.md) |
+| A4, mixed-adapter batches match upstream LoRA | Pass: 20 of 20 prompts, first 64 tokens identical | `scripts/test-node.sh` |
+| A5, base requests unchanged while a job trains | Pass on the real model, alone and beside adapter rows | `scripts/test-node.sh` |
 | A6, serving between training pieces leaves training unchanged | Pass on the tiny test model | `scripts/test-node.sh` |
-| A2, training adds at most one piece of wait under load | Pass on a Mac without memory pressure: longest piece p99 0.136 s against 0.25 s, 0 of 12,052 pieces over 0.25 s; update rate 1.0 and 1.1 per minute in two runs. Under heavy memory pressure the p99 was 0.83 s | [A2 quiet-machine report](docs/reports/2026-10-28-a2-quiet-machine.md), [repeat](docs/reports/2026-10-28-a2-quiet-repeat.md) |
-| A1, an adapter trained in the gaps learns a real task | Pass: 3 epochs with learning-rate decay reached 91.2% against the base's 73.8%, +17.4 against the locked +15 | [A1 round 2 report](docs/reports/2026-10-28-a1-three-epochs-decay.md) |
 
-The current assessment is the [M0 close report](docs/reports/2026-10-28-m0-close.md). The research behind the project is in [the 2026-10-27 gap and prior-art report](docs/reports/2026-10-27-darkbloom-gap-and-prior-art.md); the current step is in [the journal](docs/JOURNAL.md).
+The current assessment is the [M1 close report](docs/reports/2026-10-29-m1-close.md); M0's is the [M0 close report](docs/reports/2026-10-28-m0-close.md). The research behind the project is in [the 2026-10-27 gap and prior-art report](docs/reports/2026-10-27-darkbloom-gap-and-prior-art.md); the current step is in [the journal](docs/JOURNAL.md).
 
 ## Layout
 

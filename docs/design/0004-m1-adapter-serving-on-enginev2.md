@@ -2,7 +2,7 @@
 
 > Last updated: 2026-10-29
 
-Status: Approved by the approver, 2026-10-29, with these answers to section 14's questions: A2 runs a pilot first; A1 is graded on the saved round-2 adapter plus a 200-micro-step equivalence check instead of an overnight retrain (section 8.1); the training floor starts at 1 GiB free and is revisited after the pilot. No test or code exists for it yet.
+Status: Approved by the approver, 2026-10-29, and implemented; M1 closed the same day ([M1 close](../reports/2026-10-29-m1-close.md)). Section 10 records eight amendments made during M1. The approver's answers to section 14's questions: A2 runs a pilot first; A1 is graded on the saved round-2 adapter plus a 200-micro-step equivalence check instead of an overnight retrain (section 8.1); the training floor started at 1 GiB free and was dropped (amendment 3).
 
 How the uli node moves from its M0 loop to Darkbloom's production engine,
 EngineV2, and serves several adapters side by side while it trains in the
