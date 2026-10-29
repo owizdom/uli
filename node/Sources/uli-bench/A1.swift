@@ -5,7 +5,7 @@ import MLX
 import ULIMeasure
 import ULINode
 
-private struct Graded {
+struct Graded {
     var correct = 0
     var total = 0
     var failed = 0
@@ -14,34 +14,42 @@ private struct Graded {
     var accuracy: Double { total == 0 ? 0 : Double(correct) / Double(total) }
 }
 
-private func missesJSON(_ g: Graded) -> JSONNode {
+func missesJSON(_ g: Graded) -> JSONNode {
     .array(g.misses.map { .object(["row": .int($0.row), "label": .string($0.label), "answer": .string($0.answer)]) })
 }
 
-private func gradePass(
-    ctx: RunContext, scheduler: Scheduler, prompts: A1Prompts, rows: [Row], adapter: AdapterID?,
-    idBase: UInt64, promptTokens: (String) throws -> [Int]
+/// Grades `rows`. `window` submits that many rows at a time and waits for them before the next
+/// window (a1-grade uses 8); nil submits all rows at once, as a1-learning does.
+func gradePass(
+    ctx: RunContext, scheduler: any ServingScheduler, prompts: A1Prompts, rows: [Row], adapter: AdapterID?,
+    idBase: UInt64, window: Int? = nil, promptTokens: (String) throws -> [Int]
 ) async throws -> Graded {
-    var handles: [(Int, CompletionHandle)] = []
-    for (i, r) in rows.enumerated() {
-        let req = InferenceRequest(
-            id: idBase + UInt64(i), promptTokens: try promptTokens(r.text), maxTokens: prompts.maxNewTokens,
-            adapter: adapter, stopTokens: prompts.stopTokens)
-        handles.append((i, scheduler.submit(req)))
-    }
     var g = Graded()
-    for (i, h) in handles {
-        let id = idBase + UInt64(i)
-        g.total += 1
-        do {
-            let c = try await h.value()
-            recordCompletion(ctx.log, id: id, adapter: adapter, tokens: c.tokens.count, c)
-            let answer = prompts.answer(c.tokens)
-            if answer == rows[i].label { g.correct += 1 } else { g.misses.append((i, rows[i].label, answer)) }
-        } catch {
-            recordFailure(ctx.log, id: id, adapter: adapter, error: error)
-            g.failed += 1
+    let step = max(1, window ?? rows.count)
+    var lo = 0
+    while lo < rows.count {
+        let hi = min(rows.count, lo + step)
+        var handles: [(Int, CompletionHandle)] = []
+        for i in lo..<hi {
+            let req = InferenceRequest(
+                id: idBase + UInt64(i), promptTokens: try promptTokens(rows[i].text), maxTokens: prompts.maxNewTokens,
+                adapter: adapter, stopTokens: prompts.stopTokens)
+            handles.append((i, scheduler.submit(req)))
         }
+        for (i, h) in handles {
+            let id = idBase + UInt64(i)
+            g.total += 1
+            do {
+                let c = try await h.value()
+                recordCompletion(ctx.log, id: id, adapter: adapter, tokens: c.tokens.count, c)
+                let answer = prompts.answer(c.tokens)
+                if answer == rows[i].label { g.correct += 1 } else { g.misses.append((i, rows[i].label, answer)) }
+            } catch {
+                recordFailure(ctx.log, id: id, adapter: adapter, error: error)
+                g.failed += 1
+            }
+        }
+        lo = hi
     }
     return g
 }

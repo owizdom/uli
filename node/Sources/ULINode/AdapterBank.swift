@@ -26,6 +26,8 @@ public final class AdapterBank: @unchecked Sendable {
     private let lock = NSLock()
     private let binding = AdapterBinding()
     private let sites: [Site]
+    private let root: Module
+    private let layerCount: Int
     private var entries: [AdapterID: Entry] = [:]
     private var order: [AdapterID] = []
     private var activeID: AdapterID?
@@ -60,6 +62,8 @@ public final class AdapterBank: @unchecked Sendable {
         }
         root.invalidateCompiledTraces()
         self.sites = sites
+        self.root = root
+        self.layerCount = base.model.loraLayers.count
     }
 
     public var adapterIDs: [AdapterID] { lock.withLock { order } }
@@ -136,13 +140,50 @@ public final class AdapterBank: @unchecked Sendable {
             wanted[site.path + ".lora_b"] = [config.rank, site.outputDims]
         }
         guard Set(loaded.keys) == Set(wanted.keys) else {
-            throw ULIError.unimplemented("AdapterBank.load: keys in \(url.lastPathComponent) do not match this model")
+            throw ULIError.adapterFile("key set: keys in \(url.lastPathComponent) do not match this model")
         }
         for (key, shape) in wanted where loaded[key]!.shape != shape {
-            throw ULIError.unimplemented("AdapterBank.load: \(key) has shape \(loaded[key]!.shape), expected \(shape)")
+            throw ULIError.adapterFile("shape: \(key) has shape \(loaded[key]!.shape), expected \(shape)")
         }
         eval(Array(loaded.values))
         store(id, Entry(config: config, arrays: loaded))
+    }
+
+    // MARK: Internal seam for AdapterStore
+
+    /// Checks a file's arrays against this model's sites and `config`. Throws
+    /// `ULIError.adapterFile` with the failed check in its message: `key set`, `shape`,
+    /// `dtype`, then `finite`.
+    func validate(_ arrays: [String: MLXArray], config: AdapterConfig) throws {
+        var wanted: [String: [Int]] = [:]
+        for site in sites where config.targets.contains(site.target) {
+            wanted[site.path + ".lora_a"] = [site.inputDims, config.rank]
+            wanted[site.path + ".lora_b"] = [config.rank, site.outputDims]
+        }
+        guard Set(arrays.keys) == Set(wanted.keys) else {
+            throw ULIError.adapterFile("key set does not match this model")
+        }
+        for (key, shape) in wanted.sorted(by: { $0.key < $1.key }) where arrays[key]!.shape != shape {
+            throw ULIError.adapterFile(
+                "\(key) has shape \(arrays[key]!.shape), expected shape \(shape)")
+        }
+        for (key, array) in arrays.sorted(by: { $0.key < $1.key }) where array.dtype != .float32 {
+            throw ULIError.adapterFile("\(key) has dtype \(array.dtype), expected dtype float32")
+        }
+        for (key, array) in arrays.sorted(by: { $0.key < $1.key }) {
+            let ok = (abs(array.asType(.float32)) .< Float.infinity).all().item(Bool.self)
+            if !ok { throw ULIError.adapterFile("\(key) holds values that are not finite") }
+        }
+    }
+
+    /// Each wrapped layer's key from the model root (`namedModules()` path), by site path,
+    /// plus the decoder layer count, for the `LoRAContainer` export.
+    func exportLayout() -> (modulePaths: [String: String], layerCount: Int) {
+        var paths: [String: String] = [:]
+        for (name, module) in root.namedModules() {
+            if let layer = module as? AdapterLayerProtocol { paths[layer.adapterPath] = name }
+        }
+        return (paths, layerCount)
     }
 
     // MARK: Internal seam for Trainer and Scheduler
@@ -173,7 +214,7 @@ public final class AdapterBank: @unchecked Sendable {
             guard Set(arrays.keys) == Set(entry.arrays.keys),
                 arrays.allSatisfy({ entry.arrays[$0.key]!.shape == $0.value.shape })
             else {
-                throw ULIError.unimplemented("AdapterBank.replace: keys or shapes differ")
+                throw ULIError.invalidConfig("AdapterBank.replace: keys or shapes differ")
             }
             entry.arrays = arrays
             entries[id] = entry
@@ -193,17 +234,35 @@ public final class AdapterBank: @unchecked Sendable {
     }
 }
 
-// Per-row binding for EngineV2 forwards (design 0004 section 3.1). Stubs until track F13.
+// Per-row binding for EngineV2 forwards (design 0004 section 3.1).
 extension AdapterBank {
+    /// Binds `adapters[i]` to row i of the next forward's batch, `nil` meaning the base
+    /// model. Resolves each distinct adapter once and records each row's adapter here, so
+    /// the wrapped layers only read the binding. Throws `unknownAdapter` and leaves the
+    /// previous row binding in place.
     func bindRows(_ adapters: [AdapterID?]) throws {
-        throw ULIError.unimplemented("AdapterBank.bindRows")
+        let resolved: [(AdapterID, Entry)] = try lock.withLock {
+            var seen: [AdapterID] = []
+            for case let id? in adapters where !seen.contains(id) { seen.append(id) }
+            return try seen.map { id in
+                guard let entry = entries[id] else { throw ULIError.unknownAdapter(id) }
+                return (id, entry)
+            }
+        }
+        var groups: [AdapterBinding.RowGroup] = []
+        var rowGroup = [Int](repeating: -1, count: adapters.count)
+        for (gi, (id, entry)) in resolved.enumerated() {
+            for r in adapters.indices where adapters[r] == id { rowGroup[r] = gi }
+            groups.append(.init(arrays: entry.arrays, scale: entry.config.scale))
+        }
+        binding.rows = .init(count: adapters.count, groups: groups, rowGroup: rowGroup)
     }
 
-    func clearRows() {
-        fatalError("unimplemented: AdapterBank.clearRows")
-    }
+    /// Removes the row binding. The single binding, if any, applies again.
+    func clearRows() { binding.rows = nil }
 
-    func takeRowFault() -> Bool {
-        fatalError("unimplemented: AdapterBank.takeRowFault")
-    }
+    /// True once after a wrapped layer saw a batch whose size differs from the bound rows.
+    func takeRowFault() -> Bool { binding.takeFault() }
+
+    var hasBinding: Bool { binding.rows != nil || binding.bound != nil }
 }

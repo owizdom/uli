@@ -221,8 +221,14 @@ public struct Event: Codable, Equatable, Sendable {
     public var id: UInt64?
     public var adapter: String?
     public var values: [String: Double]?
+    /// Why the training gate refused (`gate_skip` events); nil elsewhere.
+    public var reason: String?
 
-    public init(tNanos: UInt64, kind: String, id: UInt64? = nil, adapter: String? = nil, values: [String: Double]? = nil) {
+    public init(
+        tNanos: UInt64, kind: String, id: UInt64? = nil, adapter: String? = nil, values: [String: Double]? = nil,
+        reason: String? = nil
+    ) {
+        self.reason = reason
         self.tNanos = tNanos
         self.kind = kind
         self.id = id
@@ -294,9 +300,21 @@ public enum Validity {
         return missing
     }
 
-    public static func evaluate(samples: [Sample], gaps: [SamplerGap], events: [Event]) -> ValidityReport {
+    /// `engine` is the EngineV2 counters at the end of the run, nil on `m0`: a run with any
+    /// untargeted forward or packed prefill group cannot back a claim (design 0004 section 8.2).
+    public static func evaluate(
+        samples: [Sample], gaps: [SamplerGap], events: [Event], engine: EngineCounters? = nil
+    ) -> ValidityReport {
         let missing = missingEvents(events)
         var reasons: [String] = []
+        if let engine {
+            if engine.untargetedForwards > 0 {
+                reasons.append("untargeted forwards: \(engine.untargetedForwards)")
+            }
+            if engine.packedPrefillGroups > 0 {
+                reasons.append("packed prefill groups: \(engine.packedPrefillGroups)")
+            }
+        }
         if !gaps.isEmpty {
             reasons.append("sampler gaps above 1 s: \(gaps.count)")
         }

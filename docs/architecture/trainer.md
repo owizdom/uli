@@ -149,7 +149,7 @@ flowchart TB
 |---|---|
 | The adapter is not in the bank | `init` throws `ULIError.unknownAdapter` |
 | Every epoch consumed | `advance` and `microStep` throw `ULIError.jobFinished` |
-| The base model has no per-layer entry points | `advance` throws `ULIError.unimplemented` |
+| The base model has no per-layer entry points | `advance` throws `ULIError.invalidConfig` |
 | A piece throws | The suspended micro-step is dropped and the error propagates |
 | A completion fully truncated away | Loss 0 and zero gradient for that micro-step |
 | A sequence under 2 tokens | One piece, the update, with loss 0 and zero gradient |

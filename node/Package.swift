@@ -23,6 +23,8 @@ let package = Package(
         // The tokenizer behind #huggingFaceTokenizerLoader, at the version
         // mlx-swift-lm resolves at its pin.
         .package(url: "https://github.com/huggingface/swift-transformers.git", exact: "1.3.3"),
+        // The HTTP server library behind MLXLMServer, at the version uli's lock file holds.
+        .package(url: "https://github.com/hummingbird-project/hummingbird.git", from: "2.23.0"),
     ],
     targets: [
         .target(
@@ -47,11 +49,14 @@ let package = Package(
                 "ULINode", "ULIMeasure",
                 .product(name: "MLXLMCommon", package: "mlx-swift-lm"),
             ]),
-        // The HTTP server (design 0004 section 6). MLXLMServer is added by track F15.
+        // The HTTP server (design 0004 section 6).
         .executableTarget(
             name: "uli-node",
             dependencies: [
                 "ULINode", "ULIMeasure",
+                .product(name: "MLXLMServer", package: "mlx-swift-lm"),
+                .product(name: "MLXLMCommon", package: "mlx-swift-lm"),
+                .product(name: "Hummingbird", package: "hummingbird"),
             ]),
         // Fast tests on a tiny random Qwen3.5. Run through scripts/test-node.sh.
         .testTarget(
@@ -69,6 +74,7 @@ let package = Package(
             name: "ULIAcceptanceTests",
             dependencies: [
                 "ULINode",
+                .product(name: "MLXLLM", package: "mlx-swift-lm"),
                 .product(name: "MLXLMCommon", package: "mlx-swift-lm"),
                 .product(name: "MLX", package: "mlx-swift"),
             ]),
@@ -77,6 +83,10 @@ let package = Package(
             name: "ULINodeHTTPTests",
             dependencies: [
                 "ULINode",
+                "uli-node",
+                .product(name: "MLXLMServer", package: "mlx-swift-lm"),
+                .product(name: "Hummingbird", package: "hummingbird"),
+                .product(name: "HummingbirdTesting", package: "hummingbird"),
                 .product(name: "MLXLLM", package: "mlx-swift-lm"),
                 .product(name: "MLXLMCommon", package: "mlx-swift-lm"),
                 .product(name: "MLX", package: "mlx-swift"),

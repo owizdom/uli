@@ -1,7 +1,12 @@
 # Reference
 
-> Last updated: 2026-10-27
+> Last updated: 2026-10-29
 
 Exact formats, APIs and defaults, every row citing code. Pages land with the
 code they describe: the adapter format at M0, the node and hub APIs at M1 and
 M2, as planned in [spec 0001](../specs/0001-uli-v1.md).
+
+## Pages
+
+- [Adapter file format](adapter-format.md): store layout, sidecar fields, load checks, export.
+- [Node API](node-api.md): `uli-node` routes, request fields, model naming, status codes.

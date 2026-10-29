@@ -14,12 +14,43 @@ final class AdapterBinding: @unchecked Sendable {
         var scale: Float
     }
 
+    /// One distinct adapter in a row binding: its arrays, scale, and the rows it owns.
+    struct RowGroup {
+        var arrays: [String: MLXArray]
+        var scale: Float
+    }
+
+    /// Per-row binding for one EngineV2 forward (design 0004 section 3.1).
+    struct Rows {
+        /// Number of rows the forward's batch must have.
+        var count: Int
+        var groups: [RowGroup]
+        /// Index into `groups` for each row, -1 for a base row.
+        var rowGroup: [Int] = []
+    }
+
     private let lock = NSLock()
     private var current: Bound?
+    private var currentRows: Rows?
+    private var faulted = false
 
     var bound: Bound? {
         get { lock.withLock { current } }
         set { lock.withLock { current = newValue } }
+    }
+
+    var rows: Rows? {
+        get { lock.withLock { currentRows } }
+        set { lock.withLock { currentRows = newValue } }
+    }
+
+    func raiseFault() { lock.withLock { faulted = true } }
+
+    func takeFault() -> Bool {
+        lock.withLock {
+            defer { faulted = false }
+            return faulted
+        }
     }
 }
 
@@ -27,16 +58,52 @@ protocol AdapterLayerProtocol: AnyObject {
     var adapterPath: String { get }
 }
 
-/// Base output, plus `scale * ((x @ a) @ b)` when the binding holds a pair for
-/// this layer. The low-rank term is cast back to the base output dtype.
+/// `scale * ((x @ a) @ b)`, cast back to the base output dtype.
+private func lowRankTerm(
+    _ x: MLXArray, arrays: [String: MLXArray], scale: Float, path: String, dtype: DType
+) -> MLXArray? {
+    guard let a = arrays[path + ".lora_a"], let b = arrays[path + ".lora_b"] else { return nil }
+    return (scale * matmul(matmul(x, a), b)).asType(dtype)
+}
+
+/// Base output, plus the low-rank term for the rows that carry an adapter. A row
+/// binding wins over the single binding. A base row is never touched: the output
+/// is assembled from slices of `y` and `y + term`, and `y` is not mutated.
 private func addLowRank(
     _ y: MLXArray, x: MLXArray, path: String, binding: AdapterBinding
 ) -> MLXArray {
+    if let rows = binding.rows {
+        guard x.dim(0) == rows.count else {
+            binding.raiseFault()
+            return y
+        }
+        if rows.groups.isEmpty { return y }
+        // Each adapter row gets its low-rank term on its own [1, L, in] slice, so its rounding
+        // does not depend on how many rows share the adapter. Base rows append `y` untouched.
+        var pieces: [MLXArray] = []
+        for i in 0 ..< rows.count {
+            let yi = y[i ..< (i + 1)]
+            let g = rows.rowGroup[i]
+            if g < 0 {
+                pieces.append(yi)
+                continue
+            }
+            let group = rows.groups[g]
+            if let z = lowRankTerm(
+                x[i ..< (i + 1)], arrays: group.arrays, scale: group.scale, path: path,
+                dtype: y.dtype)
+            {
+                pieces.append(yi + z)
+            } else {
+                pieces.append(yi)
+            }
+        }
+        return concatenated(pieces, axis: 0)
+    }
     guard let bound = binding.bound,
-        let a = bound.arrays[path + ".lora_a"], let b = bound.arrays[path + ".lora_b"]
+        let z = lowRankTerm(x, arrays: bound.arrays, scale: bound.scale, path: path, dtype: y.dtype)
     else { return y }
-    let z = matmul(matmul(x, a), b)
-    return y + (bound.scale * z).asType(y.dtype)
+    return y + z
 }
 
 /// Replaces a `QuantizedLinear`, sharing its arrays. Its low-rank arrays are

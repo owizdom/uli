@@ -22,7 +22,7 @@ The current assessment is the [M0 close report](docs/reports/2026-10-28-m0-close
 
 | Path | Contents |
 |---|---|
-| `node/` | Swift: base model, adapter layer and bank, trainer, scheduler (`ULINode`); measurement runs (`ULIMeasure`, `uli-bench`) |
+| `node/` | Swift: base model, adapter layer, bank and store, trainer, the M0 scheduler and the EngineV2 scheduler (`ULINode`); the HTTP node (`uli-node`); measurement runs (`ULIMeasure`, `uli-bench`) |
 | `hub/` | Go: job API, dataset and adapter store, routing, the `uli` CLI (planned, M2) |
 | `demo/` | Banking77 data preparation for test A1 |
 | `patches/` | Changes to upstream engines, kept apart from uli's own code |
@@ -33,7 +33,7 @@ The current assessment is the [M0 close report](docs/reports/2026-10-28-m0-close
 ## Boundaries
 
 - uli's directories hold only uli's own code. Layr-Labs/d-inference is under the Darkbloom License Agreement, so none of its source is copied here; see [patches/README.md](patches/README.md).
-- The node builds on Layr-Labs `mlx-swift-lm`, `mlx-swift` and `mlx`, which are MIT-licensed, from the commit d-inference pins, plus two patches in `patches/mlx-swift-lm/`.
+- The node builds on Layr-Labs `mlx-swift-lm`, `mlx-swift` and `mlx`, which are MIT-licensed, from the commit d-inference pins, plus three patches in `patches/mlx-swift-lm/`.
 
 ## Build and check
 

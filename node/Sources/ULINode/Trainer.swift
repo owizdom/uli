@@ -31,6 +31,8 @@ public final class Trainer: @unchecked Sendable {
     private let base: BaseModel
     private let bank: AdapterBank
     private let adapter: AdapterID
+    /// The adapter this trainer updates; serving refuses it while the job runs (design 0004 section 3.5).
+    var adapterID: AdapterID { adapter }
     private let config: TrainingConfig
     private let sequences: [Sequence]
     private let keys: [String]
@@ -154,7 +156,7 @@ public final class Trainer: @unchecked Sendable {
     /// between pieces. Throws `ULIError.jobFinished` once the data is exhausted.
     public func advance(shouldYield: () -> Bool) throws -> MicroStepReport? {
         guard let lm = base.model as? LayerwiseLanguageModel else {
-            throw ULIError.unimplemented(
+            throw ULIError.invalidConfig(
                 "Trainer.advance: the base model does not conform to LayerwiseLanguageModel")
         }
         let step = try beginOrResume(
@@ -200,7 +202,7 @@ public final class Trainer: @unchecked Sendable {
     /// `ULIError.jobFinished` once the data is exhausted.
     public func microStep() throws -> MicroStepReport {
         guard let report = try advance(shouldYield: { false }) else {
-            throw ULIError.unimplemented("Trainer.microStep: advance yielded without being asked to")
+            preconditionFailure("Trainer.microStep: advance yielded without being asked to")
         }
         return report
     }
