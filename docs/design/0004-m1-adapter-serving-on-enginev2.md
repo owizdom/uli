@@ -442,7 +442,7 @@ implements it (design 0001, amendment 6), with every row citing the code.
 
 | Tier | Default cap | Eviction |
 |---|---|---|
-| Memory (arrays in the `AdapterBank`) | `maxResident` 4 adapters, about 65 MB each [INFERENCE: one third of the 196.6 MB of adapter plus AdamW state implied by the [M0 close](../reports/2026-10-28-m0-close.md) A3 margin] | Least recently released first. An adapter with an outstanding request is pinned and never evicted. If every resident adapter is pinned, `acquire` throws `ULIError.adapterCacheFull`. `maxResident` below `maxAdaptersPerBatch` is refused at construction |
+| Memory (arrays in the `AdapterBank`) | `maxResident` 5 adapters (amendment 4), about 65 MB each [INFERENCE: one third of the 196.6 MB of adapter plus AdamW state implied by the [M0 close](../reports/2026-10-28-m0-close.md) A3 margin] | Least recently released first. An adapter with an outstanding request is pinned and never evicted. If every resident adapter is pinned, `acquire` throws `ULIError.adapterCacheFull`. `maxResident` below `maxAdaptersPerBatch` plus one is refused at construction (amendment 4) |
 | Disk (`~/.uli/node/adapters/`) | `maxDiskBytes` 4 GiB | Least recently used first, among adapters with `origin` `"hub"` only. A `"local"` adapter has no other copy until M2, so it is never evicted; an import that would exceed the cap with only local adapters left throws `ULIError.adapterStoreFull` |
 
 Evicting from memory never touches disk. In M1 nothing has origin `"hub"`,
@@ -704,7 +704,7 @@ public struct BaseIdentity: Sendable, Equatable, Codable {
 public enum AdapterOrigin: String, Sendable, Codable { case local, hub }
 public final class AdapterStore: @unchecked Sendable {
     public init(directory: URL, bank: AdapterBank, base: BaseIdentity,
-                maxResident: Int = 4, maxDiskBytes: Int = 4 << 30) throws
+                maxResident: Int = 5, maxDiskBytes: Int = 4 << 30) throws
     public static func validate(_ id: String) throws -> AdapterID
     public func importFile(_ file: URL, id: AdapterID, config: AdapterConfig,
                            origin: AdapterOrigin = .local) throws
@@ -801,7 +801,7 @@ waiting load also held one of the four adapter slots.
    one load, and the rows of that step pause for one load.
 2. An attached trainer pins its adapter (section 3.5), so `maxResident` must
    be at least `maxAdaptersPerBatch` plus one. Section 5.2's construction check
-   refuses anything smaller.
+   refuses anything smaller, and the store's default `maxResident` is 5.
 
 ## 11. Acceptance tests
 

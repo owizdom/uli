@@ -470,4 +470,22 @@ milestone; log entries are never edited.
   the fixes removed. Both merged into `owizdom/m1-int` (`27c0e07`): 194 tests,
   0 skipped, every earlier pass still passing; red tests remain only in the
   F14 and F15 tracks. F14 (the EngineV2 driver) started from `27c0e07`.
+- F14 (EngineV2 driver, `claude-sonnet-5-5`) through two review rounds
+  (`claude-opus-5-5`). Round 1: four confirmed breaks of design 0004 (load on
+  the engine queue at first forward, small store accepted, deltas after
+  failure, engine API calls from the idle call) and two plausible (trainer
+  adapter evictable, pin leak on stop), fixed with N39a to N39f. Round 2: the
+  fixes hold under mutation; an adapter request starved under continuous base
+  load (54 base requests served while it waited), settled by the approver as
+  amendment 4 (load at a forward boundary; store `maxResident` at least the
+  cap plus one, default 5); N39c replaced by a form that fails with the fix
+  removed. The approver asked whether the loop was over-engineering: the
+  trainer pin hardened a path no shipped caller uses and produced the round 2
+  slot finding; two test-sharpening items (ended-load pin release, idle cancel
+  routing) were dropped as follow-ups. Earlier the approver chose exact
+  per-row adapter terms (A4 20 of 20, decode about 25% slower with four rows
+  on one adapter) and no free-memory floor (amendment 3). Full suite at
+  `f2a9832` with the real model: 202 tests, 0 skipped; failing only N33 to N38
+  (F15) and A5v2, which failed once while the full suite kept memory pressure
+  above normal (the live gate refused, as designed) and passed on a quiet run.
 
