@@ -619,8 +619,6 @@ A8_RESULT=1
 ADAPTER_COMPARE=
 JOB_NAME=
 
-if [ "$SMOKE" -eq 1 ]; then smoke_run; else overnight_run; fi
-
 # ---------------------------------------------------------------- evidence bundle
 
 write_bundle() {
@@ -647,6 +645,8 @@ write_bundle() {
     done
     printf '%s' "$listing" | jq -R -s 'split("\n") | map(select(length > 0) | split("  ") | {(.[1]): .[0]}) | add' > "$LOG_DIR/manifest.json"
 }
+
+if [ "$SMOKE" -eq 1 ]; then smoke_run; else overnight_run; fi
 
 write_bundle
 if [ "$FAILURES" -eq 0 ]; then
