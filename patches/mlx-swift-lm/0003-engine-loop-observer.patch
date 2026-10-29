@@ -1,10 +1,32 @@
+From 40ae127aac4d17790561b6f9faf244e90bb59e7a Mon Sep 17 00:00:00 2001
+From: owizdom <gokun4621@gmail.com>
+Date: Thu, 29 Oct 2026 04:19:53 +0200
+Subject: [PATCH] continuousbatchingv2: loop observer for idle work and forward
+ rows
+
+EngineV2 takes an optional CBv2LoopObserver. In the idle branch, after the
+draining check, the loop calls engineDidBecomeIdle(); when it returns true
+the loop schedules its next step at once instead of waiting for the idle
+recheck. targetForward brackets every model forward with
+targetForwardWillBegin(rows:) and targetForwardDidEnd(), passing the
+request ids in row order. A forward that runs outside any bracket
+increments untargetedForwardCount. With no observer the loop schedules
+exactly as before.
+---
+ .../CBv2LoopObserver.swift                    | 21 ++++++++++++++++
+ .../EngineLoopV2+Qwen4Positions.swift         |  6 +++++
+ .../ContinuousBatchingV2/EngineLoopV2.swift   | 24 +++++++++++++++++--
+ .../ContinuousBatchingV2/EngineV2.swift       | 10 ++++++--
+ 4 files changed, 57 insertions(+), 4 deletions(-)
+ create mode 100644 Libraries/MLXLMCommon/ContinuousBatchingV2/CBv2LoopObserver.swift
+
 diff --git a/Libraries/MLXLMCommon/ContinuousBatchingV2/CBv2LoopObserver.swift b/Libraries/MLXLMCommon/ContinuousBatchingV2/CBv2LoopObserver.swift
 new file mode 100644
-index 00000000..42e3f251
+index 00000000..dec1366d
 --- /dev/null
 +++ b/Libraries/MLXLMCommon/ContinuousBatchingV2/CBv2LoopObserver.swift
 @@ -0,0 +1,21 @@
-+// Copyright © 2026 Eigen Labs.
++// Copyright © 2026 Wisdom Okechukwu. MIT License.
 +//
 +// ContinuousBatchingV2 — loop observer: lets a host run work in the engine's
 +// idle branch and learn which requests make up each target forward's rows.
@@ -134,3 +156,6 @@ index 5a4a0b0a..23a1908c 100644
          nativeState?.installEngine(self)
          if nativePagedTarget, let binding = (backend as? PagedKVBackend)?.nativeModelBinding {
              loop.configureNativePaged(binding: binding, retaining: self)
+-- 
+2.50.1 (Apple Git-155)
+

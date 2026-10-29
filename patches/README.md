@@ -13,6 +13,6 @@ The Darkbloom License Agreement limits derivative works of d-inference to the Da
 |---|---|---|---|
 | `mlx-swift-lm/0001` | `mlx-swift-lm` | M0 | Qwen3.5 text forward passes `useKernel: !training` to `gatedDeltaUpdate`, so a model in training mode can be differentiated |
 | `mlx-swift-lm/0002` | `mlx-swift-lm` | M0 | A public `LayerwiseLanguageModel` protocol, conformed by Qwen3.5, to run one decoder layer, or one of its two sublayers, at a time ([design 0003](../docs/design/0003-layer-granular-stepping.md)) |
-| `mlx-swift-lm/0003` | `mlx-swift-lm` | M1 | An idle hook in the EngineV2 loop where uli runs a training micro-step |
+| `mlx-swift-lm/0003` | `mlx-swift-lm` | M1 | An optional `CBv2LoopObserver` on `EngineV2`: an idle call after the draining check where uli runs one training piece, a bracket around every target forward with the request ids in row order, and a count of forwards outside any bracket ([design 0004](../docs/design/0004-m1-adapter-serving-on-enginev2.md) section 2) |
 
-Patches `0001` and `0002` exist; `0003` lands with the tests that need it. The evidence for both is in [the wave 0 report](../docs/reports/2026-10-27-wave0-scout-answers.md).
+All three patches exist and apply in order to the base. The evidence for `0001` and `0002` is in [the wave 0 report](../docs/reports/2026-10-27-wave0-scout-answers.md); for `0003`, in [the M1 scout A report](../docs/reports/2026-10-29-m1-scout-a-enginev2.md) and tests N1 to N7. With no observer installed, `0003` leaves the loop's scheduling unchanged.
