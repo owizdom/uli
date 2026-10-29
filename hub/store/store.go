@@ -225,3 +225,8 @@ func (s *Store) DeleteJobFiles(id string) error {
 	}
 	return nil
 }
+
+// DeleteAdapter removes an adapter's directory.
+func (s *Store) DeleteAdapter(id string) error {
+	return os.RemoveAll(s.adapterDir(id))
+}

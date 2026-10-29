@@ -198,18 +198,56 @@ func ParseDataset(data []byte) (Dataset, []BadRow) {
 	return d, bad
 }
 
+type rowMessage struct {
+	Role    string `json:"role"`
+	Content any    `json:"content"`
+}
+
+// exactKeys decodes a JSON object whose keys are exactly want, matched case-sensitively.
+func exactKeys(raw []byte, want ...string) (map[string]json.RawMessage, error) {
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &m); err != nil {
+		return nil, err
+	}
+	if m == nil || len(m) != len(want) {
+		return nil, fmt.Errorf("want exactly the keys %v", want)
+	}
+	for _, k := range want {
+		if _, ok := m[k]; !ok {
+			return nil, fmt.Errorf("want exactly the keys %v", want)
+		}
+	}
+	return m, nil
+}
+
+// decodeMessages returns the messages of a row that has exactly the key messages, each with exactly role and content.
+func decodeMessages(line []byte) ([]rowMessage, string) {
+	top, err := exactKeys(line, "messages")
+	if err != nil {
+		return nil, "not a JSON object of the expected shape: " + err.Error()
+	}
+	var raws []json.RawMessage
+	if err := json.Unmarshal(top["messages"], &raws); err != nil {
+		return nil, "not a JSON object of the expected shape: " + err.Error()
+	}
+	msgs := make([]rowMessage, len(raws))
+	for i, r := range raws {
+		if _, err := exactKeys(r, "role", "content"); err != nil {
+			return nil, "not a JSON object of the expected shape: " + err.Error()
+		}
+		if err := json.Unmarshal(r, &msgs[i]); err != nil {
+			return nil, "not a JSON object of the expected shape: " + err.Error()
+		}
+	}
+	return msgs, ""
+}
+
 // checkRow validates one dataset line and returns its system and assistant content, or the broken rule.
 func checkRow(line []byte) (system, label, reason string) {
-	var row struct {
-		Messages []struct {
-			Role    string `json:"role"`
-			Content any    `json:"content"`
-		} `json:"messages"`
+	msgs, reason := decodeMessages(line)
+	if reason != "" {
+		return "", "", reason
 	}
-	if err := json.Unmarshal(line, &row); err != nil {
-		return "", "", "not a JSON object of the expected shape: " + err.Error()
-	}
-	msgs := row.Messages
 	if len(msgs) < 2 || len(msgs) > 3 {
 		return "", "", "messages must be an optional system message, one user message and one assistant message"
 	}
