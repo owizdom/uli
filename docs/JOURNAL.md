@@ -427,4 +427,15 @@ milestone; log entries are never edited.
   replacing the hash scope (`PrefixCacheV2.swift:185-190`). Pre-mortem rank 5
   does not hold: EngineV2 is driven through public API, plus one idle-hook
   patch. The architect (`claude-opus-5-5`) is drafting design 0004.
+- Design 0004 (M1 on EngineV2) drafted by the architect (`claude-opus-5-5`),
+  approved by the approver. The orchestrator checked its row-order claim:
+  for recurrent models every decode, solo prefill and packed prefill forward
+  goes through `targetForward` (`EngineLoopV2.swift:3809`, `:4556-4566`,
+  `:4908`); the paths that bypass it are multimodal, MTP and the paged probe,
+  all off in M1. Decisions: A2 pilot first at 0.5 requests per second; training
+  floor 1 GiB free, revisited after the pilot; A1 is not retrained overnight.
+  It is graded on the saved round-2 adapter through EngineV2, plus a
+  200-micro-step check that training through idle calls is bit-identical to
+  the trainer alone (A1e), because the trainer's arithmetic, not its caller,
+  produced the +17.4.
 

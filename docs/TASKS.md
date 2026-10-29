@@ -1,6 +1,6 @@
 # Tasks
 
-> Last updated: 2026-10-28
+> Last updated: 2026-10-29
 
 Tracks for the current wave, each with the files it alone may write.
 [Spec 0001](specs/0001-uli-v1.md) was approved on 2026-10-27. Wave 0 (scouts) is done;
@@ -84,3 +84,56 @@ Constraint during any measurement run: no builds or test runs on the machine.
 | 8g | A2 at `a4f743b9` with 5.8 GiB free: every verdict passes, longest piece p99 0.136 s | Evidence bundle and report |
 | 8h | Repeat of 8g on a quiet machine, the approver's condition for closing M0 | Evidence bundle and report |
 | 8f | Parked with F11. A2 with F11 at `--recurrence-chunk 32`, other applications closed, free memory recorded before the run; piece events by stage and chunk | Evidence bundle and report |
+
+## M1: adapter serving on EngineV2 (design 0004)
+
+[Design 0004](design/0004-m1-adapter-serving-on-enginev2.md) is Proposed; no
+track below starts before the approver accepts it. Track IDs continue the
+series above. The milestone is written M1 in full words in prose, never as a
+bare track ID, because wave 4 already has a track named M1.
+
+### Wave 9: M1 seam contract
+
+| Step | Track | Scope | Owned files |
+|---|---|---|---|
+| 9a | C2 | Design 0004 section 10 as compiling stubs; patch `0003` with the protocol, the `EngineV2.init` parameter and the counter, and no call sites; `uli-node` and `ULINodeHTTPTests` targets; `ULINode` depends on `ULIMeasure` | `node/Sources/ULINode/Contract.swift`, new `node/Sources/ULINode/EngineScheduler.swift`, `TrainingGate.swift`, `AdapterStore.swift` (stubs only), `node/Sources/uli-node/main.swift` (stub), `node/Package.swift`, `patches/mlx-swift-lm/0003-engine-loop-observer.patch`, `scripts/bootstrap.sh` (patch list only) |
+
+### Wave 10: M1 failing tests
+
+Five test-writer tracks in parallel, after 9a. Each test fails on
+`unimplemented` or on the missing call sites, never on a compile error.
+
+| Track | Scope | Owned files |
+|---|---|---|
+| T5 | N1 to N7, patch `0003` | New `node/Tests/ULINodeTests/PatchLoopObserverTests.swift` |
+| T6 | N8 to N18, rows, store, format, export | New `node/Tests/ULINodeTests/AdapterRowsTests.swift`, `AdapterStoreTests.swift` |
+| T7 | N19 to N32, driver and gate, A6 on EngineV2 | New `node/Tests/ULINodeTests/EngineSchedulerTests.swift`, `TrainingGateTests.swift`, `EngineTinySupport.swift` |
+| T8 | A4, A5v2, A5b, A3v2 on the real model | New `node/Tests/ULIAcceptanceTests/AcceptanceV2Tests.swift`, `AcceptanceV2Support.swift` |
+| T9 | N33 to N38, HTTP | `node/Tests/ULINodeHTTPTests/**` |
+
+### Wave 11: M1 implementation
+
+Ordered by dependency: 11a in parallel in worktrees under
+`~/Desktop/code/uli-wt/`, then 11b, then 11c in parallel. Implementers
+change bodies, never the signatures 9a wrote.
+
+| Step | Track | Scope | Owned files |
+|---|---|---|---|
+| 11a | F12 | Patch `0003` call sites: idle branch, `targetForward` bracket, `checkedModelForward` counter; T5 green | `patches/mlx-swift-lm/0003-engine-loop-observer.patch`, `patches/README.md` |
+| 11a | F13 | Row binding in the adapter layer and bank, `AdapterStore`, the format, export; T6 green | `node/Sources/ULINode/AdapterLayer.swift`, `AdapterBank.swift`, `AdapterStore.swift`, new `docs/reference/adapter-format.md`, `docs/reference/README.md`, `docs/architecture/adapter-layer.md` |
+| 11b | F14 | `EngineScheduler`, the observer, the training thread, `TrainingGate`; T7 and T8 green | `node/Sources/ULINode/EngineScheduler.swift`, `TrainingGate.swift`, `docs/architecture/scheduler.md`, `docs/architecture/overview.md` |
+| 11c | F15 | `uli-node` over `MLXLMServer` (Hummingbird fallback if it does not build); T9 green | `node/Sources/uli-node/**`, new `docs/reference/node-api.md`, new `docs/developer/run-node.md`, `docs/developer/README.md` |
+| 11c | F16 | `uli-bench --engine` with `m0` or `v2`, the `a1-grade` and `a1-equivalence` runs and the A2 and A3 runs on EngineV2, the evidence fields of design 0004 section 8.2, with `ULIMeasureTests` for every new summary field first | `node/Sources/uli-bench/**`, `node/Sources/ULIMeasure/**`, `node/Tests/ULIMeasureTests/**`, `docs/developer/measure.md` |
+
+### Wave 12: M1 review, measurement and close
+
+Constraint during any measurement run: no builds or test runs on the machine.
+
+| Step | Track | Scope | Writes |
+|---|---|---|---|
+| 12a | R3 | Independent read-only review of waves 9 to 11 against spec 0001 (G7, G8, section 4.7) and design 0004, in scope per the review gate | Findings to the orchestrator; fixes go to a new F track with a regression test |
+| 12b | | `scripts/test-node.sh` full run, including `ULIAcceptanceTests` (A4, A5v2, A5b, A3v2) | Run log with SHA in the journal |
+| 12c | | A2 pilot on EngineV2: two 2-minute arms at 0.5 requests per second (design 0004, open question 1) | Evidence bundle; the approver decides before 12d |
+| 12d | | A3 and A2 on EngineV2, other applications closed, free memory recorded | Evidence bundles and one report |
+| 12e | | A1 on EngineV2: grade the saved round-2 adapter (`a1-grade`) and the 200-micro-step equivalence check (`a1-equivalence`), design 0004 section 8.1 | Evidence bundles and report |
+| 12f | | M1 close against spec 0001 section 6 | `docs/reports/` |
