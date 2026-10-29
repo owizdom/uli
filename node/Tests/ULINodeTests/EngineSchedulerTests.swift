@@ -252,13 +252,13 @@ extension NodeSuite {
         func n27AdapterCap() async throws {
             try await T.withRig(withStore: true, config: T.config(maxConcurrentRequests: 8)) { rig in
                 let s = rig.scheduler
-                let names = ["A", "B", "C", "D", "E"]
+                let names = ["a", "b", "c", "d", "e"]
                 var ids: [String: AdapterID] = [:]
                 for (n, name) in names.enumerated() {
                     ids[name] = try T.addStoredAdapter(rig, name, seed: UInt64(10 + n))
                 }
                 // Two each for A, B, C, then one each for D and E.
-                let order = ["A", "A", "B", "B", "C", "C", "D", "E"]
+                let order = ["a", "a", "b", "b", "c", "c", "d", "e"]
                 var adapterOf: [UInt64: AdapterID] = [:]
                 var requests: [InferenceRequest] = []
                 for (i, name) in order.enumerated() {
@@ -292,8 +292,8 @@ extension NodeSuite {
         func n28TrainersAdapterIsNotServable() async throws {
             try await T.withRig(withStore: true) { rig in
                 let s = rig.scheduler
-                let t = try T.addStoredAdapter(rig, "T", seed: 5)
-                s.attach(try T.makeTrainer(rig, adapter: "T", createAdapter: false))
+                let t = try T.addStoredAdapter(rig, "t", seed: 5)
+                s.attach(try T.makeTrainer(rig, adapter: "t", createAdapter: false))
                 await #expect(throws: ULIError.adapterNotServable(t)) {
                     _ = try await s.submit(T.request(1, prompt: 0, maxTokens: 4, adapter: t)).value()
                 }
@@ -320,7 +320,7 @@ extension NodeSuite {
         func n30FailClosed() async throws {
             try await T.withRig(withStore: true) { rig in
                 let s = rig.scheduler
-                let x = try T.addStoredAdapter(rig, "X", seed: 1)
+                let x = try T.addStoredAdapter(rig, "x", seed: 1)
                 EngineSeam.forceUntargeted(s, 1)
                 let adapterHandle = s.submit(T.request(1, prompt: 0, maxTokens: 8, adapter: x))
                 let baseHandle = s.submit(T.request(2, prompt: 0, maxTokens: 8))
