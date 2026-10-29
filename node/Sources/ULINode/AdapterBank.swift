@@ -153,7 +153,7 @@ public final class AdapterBank: @unchecked Sendable {
 
     /// Checks a file's arrays against this model's sites and `config`. Throws
     /// `ULIError.adapterFile` with the failed check in its message: `key set`, `shape`,
-    /// then `finite`.
+    /// `dtype`, then `finite`.
     func validate(_ arrays: [String: MLXArray], config: AdapterConfig) throws {
         var wanted: [String: [Int]] = [:]
         for site in sites where config.targets.contains(site.target) {
@@ -166,6 +166,9 @@ public final class AdapterBank: @unchecked Sendable {
         for (key, shape) in wanted.sorted(by: { $0.key < $1.key }) where arrays[key]!.shape != shape {
             throw ULIError.adapterFile(
                 "\(key) has shape \(arrays[key]!.shape), expected shape \(shape)")
+        }
+        for (key, array) in arrays.sorted(by: { $0.key < $1.key }) where array.dtype != .float32 {
+            throw ULIError.adapterFile("\(key) has dtype \(array.dtype), expected dtype float32")
         }
         for (key, array) in arrays.sorted(by: { $0.key < $1.key }) {
             let ok = (abs(array.asType(.float32)) .< Float.infinity).all().item(Bool.self)

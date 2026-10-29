@@ -296,11 +296,19 @@ public final class AdapterStore: @unchecked Sendable {
     }
 
     /// Format and version were checked by `readSidecar`. Next: sha256 and byte count, base
-    /// identity. Key set, shapes and finiteness are checked by `AdapterBank.validate`.
+    /// identity. Key set, shapes, dtype and finiteness are checked by `AdapterBank.validate`.
     private func verify(_ id: AdapterID, _ sidecar: Sidecar) throws {
-        let data = try Data(contentsOf: weights(id))
-        let json = try JSONSerialization.jsonObject(
-            with: Data(contentsOf: sidecarURL(id))) as? [String: Any]
+        let data: Data
+        do { data = try Data(contentsOf: weights(id)) } catch {
+            throw ULIError.adapterFile("sha256 not checked, \(Self.weightsName) unreadable: \(error)")
+        }
+        let json: [String: Any]?
+        do {
+            json = try JSONSerialization.jsonObject(
+                with: Data(contentsOf: sidecarURL(id))) as? [String: Any]
+        } catch {
+            throw ULIError.adapterFile("sidecar \(Self.sidecarName) unreadable: \(error)")
+        }
         guard Self.hex(SHA256.hash(data: data)) == sidecar.sha256,
             json?["bytes"] as? Int == data.count
         else { throw ULIError.adapterFile("sha256 or byte count differs from the sidecar") }

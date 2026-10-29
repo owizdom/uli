@@ -53,13 +53,14 @@ The weights file is the file `AdapterBank.save` writes (`node/Sources/ULINode/Ad
 | Order | Check | Message names |
 |---|---|---|
 | 1 | Sidecar parses; `format`, `version`, `id`, `dtype`, `origin` are valid | the field |
-| 2 | SHA-256 and byte count of the weights file equal the sidecar | `sha256` |
+| 2 | The weights file is readable; its SHA-256 and byte count equal the sidecar | `sha256` |
 | 3 | `base` equals the store's `BaseIdentity` | `base` |
 | 4 | Key set equals the wrapped sites | `key set` |
 | 5 | Each array has the shape the sidecar's rank implies | `shape` |
-| 6 | Every value is finite | `finite` |
+| 6 | Every array is `float32` | `dtype` |
+| 7 | Every value is finite | `finite` |
 
-`AdapterStore.importFile` runs checks 4 to 6 on the source file before it copies anything, and computes `sha256` and `bytes` itself. An M0 file with no sidecar imports through that method.
+`AdapterStore.importFile` runs checks 4 to 7 on the source file before it copies anything, and computes `sha256` and `bytes` itself. An M0 file with no sidecar imports through that method.
 
 ## Limits
 
