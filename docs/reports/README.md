@@ -1,6 +1,6 @@
 # Reports
 
-> Last updated: 2026-10-27
+> Last updated: 2026-10-29
 
 Dated measurements and findings. Frozen once landed; a newer report supersedes
 an older one instead of editing it. Reports and evidence from 2026-10-28 cite
@@ -27,4 +27,4 @@ commit hashes from before a message-only rewrite of `main`; the
 | 2026-10-29 | [M1 scout A: driving EngineV2](2026-10-29-m1-scout-a-enginev2.md): public API drives it; no idle hook, so patch `0003` goes in the idle branch; the loop polls every 1 ms on a private serial queue |
 | 2026-10-29 | [M1 scout B: per-request adapters](2026-10-29-m1-scout-b-adapters.md): no per-row adapter channel in EngineV2; prefix-cache hash has no adapter input, `cacheSalt` can separate them; upstream LoRA cannot read uli's files as written |
 | 2026-10-29 | [M1 scout C: node, pins and harness](2026-10-29-m1-scout-c-node.md): MLXLMServer is reusable but ships a single-request engine; the mlx-swift pin gap is one submodule bump |
-
+| 2026-10-29 | [M1 close](2026-10-29-m1-close.md): A1 to A6 pass on EngineV2 on the 16 GiB M1 Pro; A2 at 0.2 requests per second with a training warm-up, longest piece p99 0.145 s; A1e bit-identical over 200 micro-steps; A4 20 of 20 prompts identical |

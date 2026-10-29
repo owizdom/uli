@@ -1,0 +1,76 @@
+{
+  "arguments" : [
+    "a2-serving",
+    "--engine",
+    "v2",
+    "--model",
+    "\/Users\/macbook\/.uli\/models\/Qwen3.5-9B-MLX-4bit-mtp",
+    "--data",
+    "\/Users\/macbook\/.uli\/data\/banking77",
+    "--out",
+    "\/Users\/macbook\/Desktop\/code\/uli\/runs"
+  ],
+  "endedAt" : "2026-10-29T11:54:47Z",
+  "engine" : "enginev2",
+  "engineConfig" : {
+    "backend" : "CBv2ContiguousKVBackend",
+    "gate" : {
+      "headroomBytes" : 1500000000,
+      "minFreeBytes" : 0,
+      "swapQuietSeconds" : 10
+    },
+    "kvBytes" : 805306368,
+    "kvDType" : "bfloat16",
+    "maxAdaptersPerBatch" : 4,
+    "maxConcurrentRequests" : 4,
+    "maxPrefillRowsPerStep" : 1,
+    "mtpInactiveReason" : "EngineScheduler builds EngineV2 with mtpDrafter nil",
+    "prefillChunkSize" : 512,
+    "prefixCache" : "off"
+  },
+  "exitCode" : 1,
+  "machineEnd" : {
+    "chip" : "Apple M1 Pro",
+    "gpuCores" : 14,
+    "lowPowerMode" : false,
+    "macOSVersion" : "26.2",
+    "powerSource" : "AC Power",
+    "ramBytes" : 17179869184,
+    "thermalState" : "nominal"
+  },
+  "machineStart" : {
+    "chip" : "Apple M1 Pro",
+    "gpuCores" : 14,
+    "lowPowerMode" : false,
+    "macOSVersion" : "26.2",
+    "powerSource" : "AC Power",
+    "ramBytes" : 17179869184,
+    "thermalState" : "nominal"
+  },
+  "model" : {
+    "directory" : "\/Users\/macbook\/.uli\/models\/Qwen3.5-9B-MLX-4bit-mtp",
+    "revision" : "556dcba57d1ae8101be4c7a04199ec3bde7b5dfb",
+    "weightFiles" : {
+      "model-00001-of-00002.safetensors" : "a68b87558c6ef43f74c2bd63ce7e9092ceddc3101f3def0030774bae5f42aadd",
+      "model-00002-of-00002.safetensors" : "b0a770bf8469c7f3f18756a0e0283f1c1174344a83e059a4e483f6af4907352d",
+      "model.safetensors.index.json" : "f3753fc5d26bcc0b257c152289b4fd7a20d7c8b0e59292e34a01064fa43018ff",
+      "mtp-00001.safetensors" : "1f3269b9c9c4d201e01e0d7003a5cdf649dbfbf1be63859c1baf662313dfd8e2"
+    },
+    "weightHash" : "21f5ab2fa5255126e07bef12692b17b8fd25cd1dbf79ca9709210b6d471a6f03"
+  },
+  "run" : "a2-serving",
+  "source" : {
+    "gitCommit" : "80be01eabafae1c551f7ddf75f5d31571c88f4f3",
+    "gitDirty" : false,
+    "patchHashes" : {
+      "0001-qwen35-differentiate-gated-delta-in-training.patch" : "464db2ebba57d099be59bffbfa7d7adac79273e7c6a5fcc67535b1c0fa8a6c4c",
+      "0002-layerwise-language-model.patch" : "2871177815648a2159b697e541ddafde31e3f95a7678e684b9f05c6176f366e7",
+      "0003-engine-loop-observer.patch" : "1764a22cf3e909089ce6371bc2aa6ecf7ac95029054a6bea336002ab31d2227f"
+    },
+    "vendorPins" : {
+      "MLX_SWIFT_LM_PIN" : "aee6ebb6835c62feda80000c83f81f2788cc9822",
+      "MLX_SWIFT_PIN" : "eedca444432296c52d02b2595564ada936131633"
+    }
+  },
+  "startedAt" : "2026-10-29T11:14:26Z"
+}

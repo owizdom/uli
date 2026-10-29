@@ -1,0 +1,38 @@
+{
+  "invalidReasons" : [
+    "run aborted: idle-call training stalled after 3 micro-steps"
+  ],
+  "results" : {
+    "engine_final_counters" : {
+      "idle_calls" : 157893,
+      "packed_prefill_groups" : 0,
+      "pieces_run" : 447,
+      "skips_by_reason" : {
+        "lowFree" : 0,
+        "mlxHeadroom" : 0,
+        "pressure" : 5767,
+        "swapping" : 216,
+        "unreadable" : 0
+      },
+      "untargeted_forward_count" : 0
+    },
+    "mlx_cache_limit_bytes" : 1073741824,
+    "seed" : 0
+  },
+  "run" : "a1-equivalence",
+  "valid" : false,
+  "validity" : {
+    "maxGapSeconds" : 0,
+    "missingEvents" : [
+
+    ],
+    "reasons" : [
+      "run aborted: idle-call training stalled after 3 micro-steps"
+    ],
+    "samplerGaps" : 0,
+    "valid" : false
+  },
+  "verdicts" : [
+
+  ]
+}

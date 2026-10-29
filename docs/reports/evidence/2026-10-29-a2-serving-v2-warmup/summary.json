@@ -1,0 +1,377 @@
+{
+  "invalidReasons" : [
+
+  ],
+  "results" : {
+    "added_wait_definition" : "per request index, candidate-arm TTFT minus the TTFT of the same index in the paired baseline arm, which replays the same arrival schedule and prompts",
+    "added_wait_seconds" : {
+      "count" : 226,
+      "max" : 0.16875633400000023,
+      "p50" : -0.010652459000000114,
+      "p90" : 0.05609079099999992,
+      "p99" : 0.13370779300000013
+    },
+    "arm_pairing" : "arms 0,1 share one arrival schedule and prompts; arms 2,3 share another",
+    "arms" : [
+      {
+        "arm" : 0,
+        "candidate" : false,
+        "engine" : {
+          "idle_calls" : 0,
+          "idle_fraction" : 0.41515745093465795,
+          "packed_prefill_groups" : 0,
+          "pieces_run" : 0,
+          "skips_by_reason" : {
+            "lowFree" : 0,
+            "mlxHeadroom" : 0,
+            "pressure" : 0,
+            "swapping" : 0,
+            "unreadable" : 0
+          },
+          "untargeted_forward_count" : 0
+        },
+        "failed_requests" : 0,
+        "longest_piece_seconds" : {
+          "count" : 0,
+          "max" : null,
+          "p50" : null,
+          "p90" : null,
+          "p99" : null
+        },
+        "micro_step_compute_seconds" : {
+          "count" : 0,
+          "max" : null,
+          "p50" : null,
+          "p90" : null,
+          "p99" : null
+        },
+        "micro_step_span_seconds" : {
+          "count" : 0,
+          "max" : null,
+          "p50" : null,
+          "p90" : null,
+          "p99" : null
+        },
+        "optimizer_updates" : 0,
+        "optimizer_updates_per_minute" : 0,
+        "requests" : 116,
+        "system" : {
+          "cpu_busy_max" : 0.4433249370277078,
+          "cpu_busy_median" : 0.034482758620689655,
+          "free_max_bytes" : 1218248704,
+          "free_median_bytes" : 843448320,
+          "free_min_bytes" : 118128640,
+          "gpu_utilization_max" : 100,
+          "gpu_utilization_median" : 99,
+          "memory_pressure_max" : 1,
+          "swapouts_pages" : 137
+        },
+        "ttft_seconds" : {
+          "count" : 116,
+          "max" : 12.589603459,
+          "p50" : 1.455526959,
+          "p90" : 4.542891708,
+          "p99" : 11.461465125
+        }
+      },
+      {
+        "arm" : 1,
+        "candidate" : true,
+        "engine" : {
+          "idle_calls" : 12051,
+          "idle_fraction" : 0.4188774880309416,
+          "packed_prefill_groups" : 0,
+          "pieces_run" : 7152,
+          "skips_by_reason" : {
+            "lowFree" : 0,
+            "mlxHeadroom" : 0,
+            "pressure" : 0,
+            "swapping" : 196,
+            "unreadable" : 0
+          },
+          "untargeted_forward_count" : 0
+        },
+        "failed_requests" : 0,
+        "longest_piece_seconds" : {
+          "count" : 54,
+          "max" : 0.145293792,
+          "p50" : 0.086597625,
+          "p90" : 0.105632792,
+          "p99" : 0.145293792
+        },
+        "micro_step_compute_seconds" : {
+          "count" : 54,
+          "max" : 5.949164794,
+          "p50" : 4.296463784,
+          "p90" : 4.640925963,
+          "p99" : 5.949164794
+        },
+        "micro_step_span_seconds" : {
+          "count" : 54,
+          "max" : 47.996022542,
+          "p50" : 7.051682875,
+          "p90" : 21.897909459,
+          "p99" : 47.996022542
+        },
+        "optimizer_updates" : 13,
+        "optimizer_updates_per_minute" : 1.3,
+        "requests" : 116,
+        "system" : {
+          "cpu_busy_max" : 0.3075,
+          "cpu_busy_median" : 0.0725,
+          "free_max_bytes" : 1143717888,
+          "free_median_bytes" : 776388608,
+          "free_min_bytes" : 70762496,
+          "gpu_utilization_max" : 100,
+          "gpu_utilization_median" : 98,
+          "memory_pressure_max" : 1,
+          "swapouts_pages" : 0
+        },
+        "ttft_seconds" : {
+          "count" : 116,
+          "max" : 12.587603834,
+          "p50" : 1.429254042,
+          "p90" : 4.598745709,
+          "p99" : 11.552421375
+        }
+      },
+      {
+        "arm" : 2,
+        "candidate" : false,
+        "engine" : {
+          "idle_calls" : 0,
+          "idle_fraction" : 0.440788229823027,
+          "packed_prefill_groups" : 0,
+          "pieces_run" : 0,
+          "skips_by_reason" : {
+            "lowFree" : 0,
+            "mlxHeadroom" : 0,
+            "pressure" : 0,
+            "swapping" : 0,
+            "unreadable" : 0
+          },
+          "untargeted_forward_count" : 0
+        },
+        "failed_requests" : 0,
+        "longest_piece_seconds" : {
+          "count" : 0,
+          "max" : null,
+          "p50" : null,
+          "p90" : null,
+          "p99" : null
+        },
+        "micro_step_compute_seconds" : {
+          "count" : 0,
+          "max" : null,
+          "p50" : null,
+          "p90" : null,
+          "p99" : null
+        },
+        "micro_step_span_seconds" : {
+          "count" : 0,
+          "max" : null,
+          "p50" : null,
+          "p90" : null,
+          "p99" : null
+        },
+        "optimizer_updates" : 0,
+        "optimizer_updates_per_minute" : 0,
+        "requests" : 110,
+        "system" : {
+          "cpu_busy_max" : 0.39172749391727496,
+          "cpu_busy_median" : 0.03233830845771144,
+          "free_max_bytes" : 2044346368,
+          "free_median_bytes" : 1388412928,
+          "free_min_bytes" : 475037696,
+          "gpu_utilization_max" : 100,
+          "gpu_utilization_median" : 99,
+          "memory_pressure_max" : 1,
+          "swapouts_pages" : 0
+        },
+        "ttft_seconds" : {
+          "count" : 110,
+          "max" : 8.948028041,
+          "p50" : 1.421069709,
+          "p90" : 2.7789,
+          "p99" : 8.915362291
+        }
+      },
+      {
+        "arm" : 3,
+        "candidate" : true,
+        "engine" : {
+          "idle_calls" : 7887,
+          "idle_fraction" : 0.4448255413837712,
+          "packed_prefill_groups" : 0,
+          "pieces_run" : 7883,
+          "skips_by_reason" : {
+            "lowFree" : 0,
+            "mlxHeadroom" : 0,
+            "pressure" : 0,
+            "swapping" : 0,
+            "unreadable" : 0
+          },
+          "untargeted_forward_count" : 0
+        },
+        "failed_requests" : 0,
+        "longest_piece_seconds" : {
+          "count" : 60,
+          "max" : 0.146818625,
+          "p50" : 0.086063875,
+          "p90" : 0.105432625,
+          "p99" : 0.146818625
+        },
+        "micro_step_compute_seconds" : {
+          "count" : 60,
+          "max" : 5.968380663,
+          "p50" : 4.316072244,
+          "p90" : 4.671184918,
+          "p99" : 5.968380663
+        },
+        "micro_step_span_seconds" : {
+          "count" : 60,
+          "max" : 33.0074845,
+          "p50" : 7.0690235,
+          "p90" : 17.060939417,
+          "p99" : 33.0074845
+        },
+        "optimizer_updates" : 15,
+        "optimizer_updates_per_minute" : 1.5,
+        "requests" : 110,
+        "system" : {
+          "cpu_busy_max" : 0.33585858585858586,
+          "cpu_busy_median" : 0.07518796992481203,
+          "free_max_bytes" : 1227194368,
+          "free_median_bytes" : 686800896,
+          "free_min_bytes" : 68124672,
+          "gpu_utilization_max" : 100,
+          "gpu_utilization_median" : 98,
+          "memory_pressure_max" : 1,
+          "swapouts_pages" : 0
+        },
+        "ttft_seconds" : {
+          "count" : 110,
+          "max" : 8.867070541,
+          "p50" : 1.391297208,
+          "p90" : 2.717342625,
+          "p99" : 8.829876083
+        }
+      }
+    ],
+    "baseline_ttft_seconds" : {
+      "count" : 226,
+      "max" : 12.589603459,
+      "p50" : 1.436970417,
+      "p90" : 4.032214083,
+      "p99" : 8.948028041
+    },
+    "candidate_longest_piece_seconds" : {
+      "count" : 114,
+      "max" : 0.146818625,
+      "p50" : 0.086503125,
+      "p90" : 0.105632792,
+      "p99" : 0.145293792
+    },
+    "candidate_micro_step_compute_seconds" : {
+      "count" : 114,
+      "max" : 5.968380663,
+      "p50" : 4.297948125,
+      "p90" : 4.671184918,
+      "p99" : 5.949164794
+    },
+    "candidate_ttft_seconds" : {
+      "count" : 226,
+      "max" : 12.587603834,
+      "p50" : 1.408509834,
+      "p90" : 4.141934625,
+      "p99" : 8.867070541
+    },
+    "engine_final_counters" : {
+      "idle_calls" : 20466,
+      "packed_prefill_groups" : 0,
+      "pieces_run" : 15563,
+      "skips_by_reason" : {
+        "lowFree" : 0,
+        "mlxHeadroom" : 0,
+        "pressure" : 0,
+        "swapping" : 196,
+        "unreadable" : 0
+      },
+      "untargeted_forward_count" : 0
+    },
+    "failed_requests" : 0,
+    "longest_piece_kind_codes" : "longest_piece_kind in micro_step_end events is an index: 0 embed, 1 forward, 2 head, 3 backward, 4 update, -1 unnamed",
+    "longest_piece_kind_counts" : {
+      "backward" : 110,
+      "embed" : 0,
+      "forward" : 0,
+      "head" : 4,
+      "update" : 0
+    },
+    "minutes_per_arm" : 10,
+    "mlx_cache_limit_bytes" : 1073741824,
+    "output_tokens" : 64,
+    "prompt_tokens" : 200,
+    "rate_per_second" : 0.2,
+    "seed" : 0,
+    "smoke" : false,
+    "training_warmup" : {
+      "longest_piece_kind" : "backward",
+      "longest_piece_seconds" : 0.093128708,
+      "micro_steps" : 4,
+      "optimizer_updates" : 1,
+      "seconds" : 16.763156125,
+      "update_piece_seconds" : 0.062385208
+    }
+  },
+  "run" : "a2-serving",
+  "valid" : true,
+  "validity" : {
+    "maxGapSeconds" : 0,
+    "missingEvents" : [
+
+    ],
+    "reasons" : [
+
+    ],
+    "samplerGaps" : 0,
+    "valid" : true
+  },
+  "verdicts" : [
+    {
+      "comparison" : "<=",
+      "name" : "failed_requests",
+      "pass" : true,
+      "threshold" : 0,
+      "value" : 0
+    },
+    {
+      "comparison" : "<=",
+      "name" : "ttft_p50_seconds",
+      "pass" : true,
+      "threshold" : 1.5806674587,
+      "value" : 1.408509834
+    },
+    {
+      "comparison" : "<=",
+      "name" : "ttft_p99_seconds",
+      "pass" : true,
+      "threshold" : 9.193321833,
+      "value" : 8.867070541
+    },
+    {
+      "comparison" : "<=",
+      "name" : "longest_piece_p99_seconds",
+      "pass" : true,
+      "threshold" : 0.25,
+      "value" : 0.145293792
+    },
+    {
+      "comparison" : ">=",
+      "name" : "optimizer_updates_per_minute_min_arm",
+      "pass" : true,
+      "threshold" : 1,
+      "value" : 1.3
+    }
+  ]
+}
