@@ -10,3 +10,4 @@ M2, as planned in [spec 0001](../specs/0001-uli-v1.md).
 
 - [Adapter file format](adapter-format.md): store layout, sidecar fields, load checks, export.
 - [Node API](node-api.md): `uli-node` routes, request fields, model naming, status codes.
+- [Hub API](hub-api.md): hub routes, parameters, headers, status codes, routing and assignment rules.

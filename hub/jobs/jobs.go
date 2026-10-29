@@ -2,13 +2,17 @@
 package jobs
 
 import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
+	"fmt"
+	"regexp"
 	"time"
 
 	"uli/hub/wire"
 )
-
-var errUnimplemented = errors.New("jobs: unimplemented")
 
 // State is a job's place in its life: "queued", "training", "succeeded", "failed" or "cancelled".
 type State string
@@ -133,26 +137,165 @@ func DefaultConfig() wire.JobConfig {
 	}
 }
 
+var nameRule = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
+
+// minETAUpdates is how many updates a node process must finish before ETA gives a figure.
+const minETAUpdates = 5
+
 // ValidateName checks a job name against the adapter id rule.
-func ValidateName(name string) error { return errUnimplemented }
+func ValidateName(name string) error {
+	if !nameRule.MatchString(name) {
+		return fmt.Errorf("name %q must match %s", name, nameRule)
+	}
+	return nil
+}
 
 // ValidateConfig checks epochs >= 1, 0 <= decay <= epochs, rate > 0 and checkpointEvery >= 1.
-func ValidateConfig(c wire.JobConfig) error { return errUnimplemented }
+func ValidateConfig(c wire.JobConfig) error {
+	switch {
+	case c.Epochs < 1:
+		return errors.New("epochs must be at least 1")
+	case c.DecayEpochs < 0 || c.DecayEpochs > c.Epochs:
+		return errors.New("decay_epochs must be between 0 and epochs")
+	case !(c.LearningRate > 0):
+		return errors.New("learning_rate must be above 0")
+	case c.CheckpointEvery < 1:
+		return errors.New("checkpoint_every must be at least 1")
+	}
+	return nil
+}
 
 // ParseDataset validates a dataset file and describes it; a non-empty BadRow list means it is refused.
-func ParseDataset(data []byte) (Dataset, []BadRow) { panic(errUnimplemented) }
+func ParseDataset(data []byte) (Dataset, []BadRow) {
+	sum := sha256.Sum256(data)
+	d := Dataset{SHA256: hex.EncodeToString(sum[:]), Bytes: int64(len(data))}
+	var bad []BadRow
+	labels := map[string]bool{}
+	systems := map[string]bool{}
+	lines := bytes.Split(data, []byte("\n"))
+	for i, line := range lines {
+		if i == len(lines)-1 && len(line) == 0 {
+			break
+		}
+		system, label, reason := checkRow(line)
+		if reason != "" {
+			bad = append(bad, BadRow{Line: i + 1, Reason: reason})
+			continue
+		}
+		d.Rows++
+		labels[label] = true
+		systems[system] = true
+	}
+	d.Labels = len(labels)
+	if len(systems) == 1 {
+		for s := range systems {
+			d.System = s
+		}
+	}
+	if d.Rows == 0 && len(bad) == 0 {
+		bad = append(bad, BadRow{Line: 1, Reason: "the dataset has no rows"})
+	}
+	return d, bad
+}
+
+// checkRow validates one dataset line and returns its system and assistant content, or the broken rule.
+func checkRow(line []byte) (system, label, reason string) {
+	var row struct {
+		Messages []struct {
+			Role    string `json:"role"`
+			Content any    `json:"content"`
+		} `json:"messages"`
+	}
+	if err := json.Unmarshal(line, &row); err != nil {
+		return "", "", "not a JSON object of the expected shape: " + err.Error()
+	}
+	msgs := row.Messages
+	if len(msgs) < 2 || len(msgs) > 3 {
+		return "", "", "messages must be an optional system message, one user message and one assistant message"
+	}
+	roles := []string{"user", "assistant"}
+	if len(msgs) == 3 {
+		roles = []string{"system", "user", "assistant"}
+	}
+	text := make([]string, len(msgs))
+	for i, m := range msgs {
+		if m.Role != roles[i] {
+			return "", "", fmt.Sprintf("message %d has role %q, want %q", i+1, m.Role, roles[i])
+		}
+		s, ok := m.Content.(string)
+		if !ok {
+			return "", "", fmt.Sprintf("message %d content must be a string", i+1)
+		}
+		if m.Role != "system" && s == "" {
+			return "", "", fmt.Sprintf("message %d content is empty", i+1)
+		}
+		text[i] = s
+	}
+	if len(msgs) == 3 {
+		system = text[0]
+	}
+	return system, text[len(text)-1], ""
+}
 
 // Totals returns the micro-steps and updates of a job over rows with config c.
-func Totals(rows int, c wire.JobConfig) (microSteps, updates int) { panic(errUnimplemented) }
+func Totals(rows int, c wire.JobConfig) (microSteps, updates int) {
+	microSteps = rows * c.Epochs
+	if c.Accumulation > 0 {
+		updates = (microSteps + c.Accumulation - 1) / c.Accumulation
+	}
+	return microSteps, updates
+}
 
 // To moves the job to state s at time now, or returns ErrTransition and leaves it unchanged.
-func (j *Job) To(s State, now time.Time) error { return errUnimplemented }
+func (j *Job) To(s State, now time.Time) error {
+	switch {
+	case j.State == Queued && s == Training:
+		if j.StartedAt == nil {
+			t := now
+			j.StartedAt = &t
+		}
+	case j.State == Queued && s == Cancelled,
+		j.State == Training && (s == Succeeded || s == Failed || s == Cancelled):
+		t := now
+		j.EndedAt = &t
+	default:
+		return fmt.Errorf("%w: %s to %s", ErrTransition, j.State, s)
+	}
+	j.State = s
+	return nil
+}
 
 // Epoch is the 1-based epoch the job's progress is in.
-func (j *Job) Epoch() int { panic(errUnimplemented) }
+func (j *Job) Epoch() int {
+	if j.Dataset.Rows <= 0 {
+		return 1
+	}
+	e := j.Progress.MicroSteps/j.Dataset.Rows + 1
+	if j.Config.Epochs > 0 && e > j.Config.Epochs {
+		e = j.Config.Epochs
+	}
+	return e
+}
 
 // Percent is the share of micro-steps done, from 0 to 100.
-func (j *Job) Percent() float64 { panic(errUnimplemented) }
+func (j *Job) Percent() float64 {
+	if j.Totals.MicroSteps <= 0 {
+		return 0
+	}
+	p := float64(j.Progress.MicroSteps) * 100 / float64(j.Totals.MicroSteps)
+	return min(p, 100)
+}
 
 // ETA is the time left at the current node process's rate, and false when it has too few updates to say.
-func (j *Job) ETA(now time.Time) (time.Duration, bool) { panic(errUnimplemented) }
+func (j *Job) ETA(now time.Time) (time.Duration, bool) {
+	if j.Anchor == nil {
+		return 0, false
+	}
+	done := j.Progress.Updates - j.Anchor.Updates
+	if done < minETAUpdates {
+		return 0, false
+	}
+	left := max(j.Totals.Updates-j.Progress.Updates, 0)
+	perUpdate := float64(now.Sub(j.Anchor.At)) / float64(done)
+	return time.Duration(perUpdate * float64(left)), true
+}

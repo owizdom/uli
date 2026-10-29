@@ -1,0 +1,249 @@
+package api
+
+import (
+	"bytes"
+	"encoding/json"
+	"net/http"
+	"net/http/httputil"
+	"net/url"
+	"strconv"
+	"strings"
+
+	"uli/hub/jobs"
+	"uli/hub/routing"
+	"uli/hub/wire"
+)
+
+func (s *Server) heartbeat(w http.ResponseWriter, r *http.Request, node string) {
+	body, ok := readBody(w, r, maxHeartbeat)
+	if !ok {
+		return
+	}
+	var hb wire.Heartbeat
+	if err := json.Unmarshal(body, &hb); err != nil {
+		fail(w, http.StatusBadRequest, "invalid_request", "heartbeat is not valid JSON: "+err.Error())
+		return
+	}
+	if hb.Node != node || hb.Base == "" || hb.Instance == "" {
+		fail(w, http.StatusBadRequest, "invalid_request", "heartbeat needs node (equal to the path), instance and base")
+		return
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := s.now()
+	n := routing.Node{Beat: hb, SeenAt: now}
+	s.nodes[node] = n
+
+	out := wire.HeartbeatReply{Cancel: []string{}}
+	if hb.Job != nil {
+		if err := s.applyReport(hb); err != nil {
+			fail(w, http.StatusInternalServerError, "internal_error", err.Error())
+			return
+		}
+		if j := s.find(hb.Job.ID); j == nil || j.ID != hb.Job.ID || j.State != jobs.Training || j.Node != node {
+			out.Cancel = append(out.Cancel, hb.Job.ID)
+		}
+	}
+	if j := routing.NextJob(n, s.st.Jobs()); j != nil {
+		a, err := s.assign(j, hb)
+		if err != nil {
+			fail(w, http.StatusInternalServerError, "internal_error", err.Error())
+			return
+		}
+		out.Assign = a
+	}
+	reply(w, http.StatusOK, out)
+}
+
+// assign moves j onto the node that sent hb, or sends it again after a node restart, and returns the assignment.
+// The caller holds s.mu.
+func (s *Server) assign(j *jobs.Job, hb wire.Heartbeat) (*wire.Assignment, error) {
+	now := s.now()
+	switch {
+	case j.State == jobs.Queued:
+		if err := j.To(jobs.Training, now); err != nil {
+			return nil, err
+		}
+		j.Node, j.Instance = hb.Node, hb.Instance
+		j.Anchor = &jobs.Anchor{At: now}
+	case j.Instance != hb.Instance:
+		j.Instance = hb.Instance
+		j.Anchor = &jobs.Anchor{At: now}
+		if j.Checkpoint != nil {
+			j.Anchor.Updates = j.Checkpoint.Updates
+		}
+		s.resuming[j.ID] = true
+	}
+	if err := s.st.SaveJob(j); err != nil {
+		return nil, err
+	}
+	a := &wire.Assignment{
+		ID: j.ID, Name: j.Name, Base: j.Base, Config: j.Config,
+		Dataset: wire.DatasetRef{SHA256: j.Dataset.SHA256, Bytes: j.Dataset.Bytes, Rows: j.Dataset.Rows},
+	}
+	if c := j.Checkpoint; c != nil {
+		a.Checkpoint = &wire.CheckpointRef{SHA256: c.SHA256, Bytes: c.Bytes, Updates: c.Updates, MicroSteps: c.MicroSteps}
+	}
+	return a, nil
+}
+
+// applyReport records the node's report on its job. The caller holds s.mu.
+func (s *Server) applyReport(hb wire.Heartbeat) error {
+	rep := hb.Job
+	j := s.find(rep.ID)
+	if j == nil || j.ID != rep.ID {
+		return nil
+	}
+	changed := false
+	if j.State == jobs.Training && j.Node == hb.Node {
+		j.Progress.MicroSteps, j.Progress.Updates = rep.MicroSteps, rep.Updates
+		if from := rep.Losses.From; from >= 1 && from-1 <= len(j.Losses) {
+			if s.resuming[j.ID] && j.Instance == hb.Instance {
+				j.Resumes = append(j.Resumes, jobs.Resume{At: s.now(), FromUpdates: from - 1})
+				delete(s.resuming, j.ID)
+			}
+			j.Losses = append(j.Losses[:from-1], rep.Losses.Values...)
+		}
+		changed = true
+		if rep.Phase == "ended" {
+			if err := s.endFromReport(j, rep); err != nil {
+				return err
+			}
+		}
+	}
+	if rep.DataDeleted && !j.DataDeleted && j.Node == hb.Node {
+		j.DataDeleted = true
+		changed = true
+	}
+	if !changed {
+		return nil
+	}
+	return s.st.SaveJob(j)
+}
+
+// endFromReport moves a training job to the state the node's outcome names. A succeeded outcome waits for the adapter upload.
+func (s *Server) endFromReport(j *jobs.Job, rep *wire.NodeJob) error {
+	var to jobs.State
+	switch rep.Outcome {
+	case "failed":
+		to = jobs.Failed
+		j.Error = rep.Error
+	case "cancelled":
+		to = jobs.Cancelled
+	default:
+		return nil
+	}
+	if err := j.To(to, s.now()); err != nil {
+		return err
+	}
+	return s.st.DeleteJobFiles(j.ID)
+}
+
+// chat routes an OpenAI chat request to a node and streams its answer back.
+func (s *Server) chat(w http.ResponseWriter, r *http.Request) {
+	body, ok := readBody(w, r, maxChat)
+	if !ok {
+		return
+	}
+	var req map[string]json.RawMessage
+	var model string
+	if json.Unmarshal(body, &req) != nil || json.Unmarshal(req["model"], &model) != nil || model == "" {
+		fail(w, http.StatusBadRequest, "invalid_request", `body must be a chat request with a "model"`)
+		return
+	}
+	base, adapter, _ := strings.Cut(model, ":")
+	if strings.Contains(model, ":") && jobs.ValidateName(adapter) != nil {
+		fail(w, http.StatusBadRequest, "invalid_name", "not a valid adapter id")
+		return
+	}
+
+	s.mu.Lock()
+	system := ""
+	if adapter != "" {
+		rec, _, found := s.st.Adapter(adapter)
+		if !found || rec.Base != base {
+			defer s.mu.Unlock()
+			if j := s.find(adapter); j != nil && (j.State == jobs.Queued || j.State == jobs.Training) {
+				fail(w, http.StatusConflict, "adapter_training", "the adapter's job has not succeeded")
+				return
+			}
+			fail(w, http.StatusNotFound, "adapter_not_found", "no such adapter for this base")
+			return
+		}
+		system = rec.System
+	}
+	node, cached, err := routing.Route(s.sortedNodes(), base, adapter, s.now())
+	s.mu.Unlock()
+	if err != nil {
+		fail(w, http.StatusServiceUnavailable, "no_node_for_model", "no live node holds "+base)
+		return
+	}
+	target, err := url.Parse(node.Beat.URL)
+	if err != nil || target.Host == "" {
+		fail(w, http.StatusBadGateway, "node_unreachable", "the node's URL is not usable")
+		return
+	}
+
+	if system != "" {
+		if body, err = withSystem(req, system); err != nil {
+			fail(w, http.StatusBadRequest, "invalid_request", err.Error())
+			return
+		}
+	}
+	r.Body = nopCloser{bytes.NewReader(body)}
+	r.ContentLength = int64(len(body))
+	proxy := &httputil.ReverseProxy{
+		Rewrite: func(pr *httputil.ProxyRequest) {
+			pr.SetURL(target)
+			pr.Out.URL.Path = "/v1/chat/completions"
+			pr.Out.URL.RawPath = ""
+			pr.Out.Header.Del("Authorization")
+		},
+		FlushInterval: -1,
+		ModifyResponse: func(res *http.Response) error {
+			res.Header.Set("Uli-Node", node.Beat.Node)
+			res.Header.Set("Uli-Adapter-Cached", strconv.FormatBool(cached))
+			return nil
+		},
+		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, err error) {
+			fail(w, http.StatusBadGateway, "node_unreachable", "the node did not answer: "+err.Error())
+		},
+	}
+	if s.client != nil && s.client.Transport != nil {
+		proxy.Transport = s.client.Transport
+	}
+	proxy.ServeHTTP(w, r)
+}
+
+type nopCloser struct{ *bytes.Reader }
+
+func (nopCloser) Close() error { return nil }
+
+// withSystem returns the request body with a system message first, unless a message already has that role.
+func withSystem(req map[string]json.RawMessage, system string) ([]byte, error) {
+	var msgs []json.RawMessage
+	if raw, ok := req["messages"]; ok {
+		if err := json.Unmarshal(raw, &msgs); err != nil {
+			return nil, err
+		}
+	}
+	for _, m := range msgs {
+		var role struct {
+			Role string `json:"role"`
+		}
+		if json.Unmarshal(m, &role) == nil && role.Role == "system" {
+			return json.Marshal(req)
+		}
+	}
+	first, err := json.Marshal(map[string]string{"role": "system", "content": system})
+	if err != nil {
+		return nil, err
+	}
+	merged, err := json.Marshal(append([]json.RawMessage{first}, msgs...))
+	if err != nil {
+		return nil, err
+	}
+	req["messages"] = merged
+	return json.Marshal(req)
+}
