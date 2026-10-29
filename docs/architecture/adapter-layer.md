@@ -1,6 +1,6 @@
 # Adapter layer and bank
 
-> Last updated: 2026-10-27
+> Last updated: 2026-10-29
 
 How the node puts any number of LoRA adapters on one resident base model
 without copying it, and how one adapter, or none, is chosen per forward pass.
@@ -41,6 +41,19 @@ flowchart TB
    optimizer step produced.
 4. `create` draws `lora_a` uniformly in plus or minus 1/sqrt(input dims) from the
    seed and sets `lora_b` to zero, so a new adapter's output equals the base.
+5. For EngineV2 forwards, `bindRows` gives each row its own adapter, or none. It
+   resolves each distinct adapter once and builds a row-index array per adapter, plus
+   the base rows and the permutation that restores row order. A wrapped layer then
+   takes the rows of each adapter, adds that adapter's term to the matching slice of
+   the base output, and joins the slices in row order. Base rows are copied from the
+   base output untouched. When one adapter owns every row the layer adds the term
+   directly, and when every row is base it returns the base output. `clearRows`
+   removes the row binding, and a row binding takes precedence over the single one.
+6. `AdapterStore` keeps adapters on disk, each in a directory with a sidecar, and
+   holds at most `maxResident` of them in the bank. `acquire` loads and pins an
+   adapter, `release` unpins it, and the least recently released unpinned adapter
+   leaves memory first. The file format is in
+   [the adapter format reference](../reference/adapter-format.md).
 
 ## Invariants
 
@@ -55,7 +68,16 @@ flowchart TB
 5. The binding and the bank's bookkeeping are lock-protected, so `active` reads
    are safe from any thread (`AdapterBinding`, `AdapterBank.active`).
 6. `replace` accepts only the adapter's existing keys and shapes.
-7. `create`, `load` and `save` evaluate MLX arrays on the caller's thread, so
+7. A row binding fails closed: if a wrapped layer sees a batch whose size differs
+   from the bound row count, it returns the base output for every row and raises a
+   fault that `takeRowFault` reports once (`addLowRank`, `AdapterBinding.takeFault`).
+8. A base row's output is bit-identical to the base layer's output on that row, in
+   any mix (`addLowRank`).
+9. A pinned adapter is never evicted from memory, and a `"local"` adapter is never
+   evicted from disk (`AdapterStore.acquire`, `AdapterStore.makeRoom`).
+10. An adapter file loads only if its sidecar, hash, base identity, shapes and values
+   check (`AdapterStore.acquire`).
+11. `create`, `load` and `save` evaluate MLX arrays on the caller's thread, so
    call them only while no scheduler loop is running a unit for this model.
    Spec 0001 section 4.2 gives the GPU to one loop, and the bank does not
    enforce this rule.
@@ -67,6 +89,11 @@ flowchart TB
 | Unknown adapter id in `setActive`, `parameters(of:)`, `remove`, `arrays(of:)`, `replace` | Throws `ULIError.unknownAdapter` |
 | Unknown adapter id in `withBound` | Binds the given arrays with the default scale; the method cannot throw for it |
 | `load` of a file whose keys or shapes do not match the installed sites | Throws |
+| `bindRows` names an adapter the bank lacks | Throws `ULIError.unknownAdapter`; the previous row binding stays |
+| Batch size differs from the bound row count | Base output for all rows; `takeRowFault` is true once |
+| Store load of a corrupt or foreign file | Throws `ULIError.adapterFile` naming the check |
+| `acquire` with every resident adapter pinned | Throws `ULIError.adapterCacheFull` |
+| Import that cannot fit under `maxDiskBytes` after evicting hub adapters | Throws `ULIError.adapterStoreFull` |
 | `create`, `load` or `save` while a scheduler loop runs a unit for the model | Two threads evaluate on the GPU at once; the bank does not detect it |
 
 ## Code map
@@ -77,10 +104,14 @@ flowchart TB
 | The adapter layers and the low-rank term | `node/Sources/ULINode/AdapterLayer.swift` (`AdapterQuantizedLinear`, `AdapterLinear`, `addLowRank`) |
 | Install, create, activate, save, load | `node/Sources/ULINode/AdapterBank.swift` (`AdapterBank`) |
 | The trainer's seam | `node/Sources/ULINode/AdapterBank.swift` (`arrays(of:)`, `withBound`, `replace`) |
+| Per-row binding | `node/Sources/ULINode/AdapterBank.swift` (`bindRows`, `clearRows`, `takeRowFault`) and `AdapterLayer.swift` (`AdapterBinding.Rows`, `addLowRank`) |
+| Store, LRU, sidecar, export | `node/Sources/ULINode/AdapterStore.swift` (`AdapterStore`) |
 | Loading the base model | `node/Sources/ULINode/BaseModel.swift` (`BaseModel.load`) |
 
 ## Related
 
+- [Adapter file format](../reference/adapter-format.md)
+- [Design 0004: M1 adapter serving](../design/0004-m1-adapter-serving-on-enginev2.md)
 - [Design 0001: node M0 seams](../design/0001-node-m0-seams.md)
 - [Spec 0001](../specs/0001-uli-v1.md)
 - [Glossary](../glossary.md)
