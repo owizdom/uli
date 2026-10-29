@@ -21,7 +21,7 @@ struct BenchArgs {
     var seed: UInt64 = 0
     /// A2: minutes per arm. The design's value is 10; smaller values are smoke runs.
     var minutes: Double = 10
-    /// A2: Poisson arrival rate in requests per second (spec 0001 section 7, M0 value 0.2).
+    /// A2: Poisson arrival rate in requests per second (spec 0001 section 7: 0.2 on m0, 0.5 on v2 unless set).
     var rate: Double = 0.2
     /// A1: passes over the 2,000 training rows.
     var epochs: Int = 1
@@ -29,12 +29,20 @@ struct BenchArgs {
     var decayEpochs: Int = 0
     /// MLX buffer cache limit in megabytes; overrides the scheduler's default. nil keeps the default.
     var cacheLimitMB: Int?
+    /// `m0` (the M0 Scheduler, default) or `v2` (EngineScheduler on EngineV2; design 0004 section 8).
+    var engine: String = "m0"
+    /// a1-grade: the saved adapter to grade.
+    var adapter: URL?
+    /// a1-equivalence: micro-steps to compare.
+    var steps: Int = 200
     var raw: [String]
 
-    static let runs = ["a1-learning", "a2-serving", "a3-memory"]
+    static let runs = ["a1-learning", "a2-serving", "a3-memory", "a1-grade", "a1-equivalence"]
     static let usage = """
-        usage: uli-bench <a1-learning|a2-serving|a3-memory> --model DIR --data DIR --out DIR \
-        [--seed N] [--minutes M] [--epochs E] [--decay-epochs D] [--rate R] [--cache-limit-mb N]
+        usage: uli-bench <a1-learning|a2-serving|a3-memory|a1-grade|a1-equivalence> --model DIR --data DIR --out DIR \
+        [--engine m0|v2] [--seed N] [--minutes M] [--epochs E] [--decay-epochs D] [--rate R] [--cache-limit-mb N] \
+        [--adapter FILE (a1-grade)] [--steps N (a1-equivalence, default 200)]
+        a1-grade and a1-equivalence need --engine v2; a1-learning needs --engine m0.
         """
 
     static func parse(_ argv: [String]) throws -> BenchArgs {
@@ -48,7 +56,7 @@ struct BenchArgs {
         }
         let known: Set<String> = [
             "--model", "--data", "--out", "--seed", "--minutes", "--epochs", "--decay-epochs", "--rate",
-            "--cache-limit-mb",
+            "--cache-limit-mb", "--engine", "--adapter", "--steps",
         ]
         guard Set(flags.keys).isSubset(of: known), let m = flags["--model"], let d = flags["--data"],
             let o = flags["--out"]
@@ -60,6 +68,20 @@ struct BenchArgs {
         if let s = flags["--rate"] { guard let v = Double(s), v > 0, v.isFinite else { throw BenchError(usage) }; a.rate = v }
         if let s = flags["--epochs"] { guard let v = Int(s), v > 0 else { throw BenchError(usage) }; a.epochs = v }
         if let s = flags["--decay-epochs"] { guard let v = Int(s), v >= 0 else { throw BenchError(usage) }; a.decayEpochs = v }
+        if let s = flags["--engine"] { guard ["m0", "v2"].contains(s) else { throw BenchError(usage) }; a.engine = s }
+        // Spec 0001 A2: 0.2 requests per second in M0, 0.5 from M1 on EngineV2.
+        if a.engine == "v2", flags["--rate"] == nil { a.rate = 0.5 }
+        if let s = flags["--adapter"] { a.adapter = expand(s) }
+        if let s = flags["--steps"] { guard let v = Int(s), v > 0 else { throw BenchError(usage) }; a.steps = v }
+        switch run {
+        case "a1-grade":
+            guard a.engine == "v2", a.adapter != nil else { throw BenchError(usage) }
+        case "a1-equivalence":
+            guard a.engine == "v2" else { throw BenchError(usage) }
+        case "a1-learning":
+            guard a.engine == "m0" else { throw BenchError(usage) }
+        default: break
+        }
         if let s = flags["--cache-limit-mb"] {
             guard let v = Int(s), v >= 0, v <= Int.max / 1_048_576 else { throw BenchError(usage) }
             a.cacheLimitMB = v
@@ -186,6 +208,10 @@ final class RunContext: @unchecked Sendable {
     let started = Date()
     /// The MLX cache limit read back after the scheduler started; recorded in summary.json.
     private(set) var effectiveCacheLimitBytes: Int?
+    /// Set by `startServing` when `--engine v2`.
+    private(set) var engineScheduler: EngineScheduler?
+    private(set) var engineConfig: EngineSchedulerConfig?
+    private var poller: EnginePoller?
 
     init(args: BenchArgs, pre: Preflight) {
         self.args = args
@@ -204,12 +230,49 @@ final class RunContext: @unchecked Sendable {
         return scheduler
     }
 
+    /// Starts the serving loop the run's `--engine` names. On `v2` it also starts the poller that
+    /// writes the `gate_skip` and `idle` events. `store` is only used by `v2`.
+    func startServing(base: BaseModel, bank: AdapterBank, store: AdapterStore? = nil) throws -> any ServingScheduler {
+        guard args.engine == "v2" else { return startScheduler(base: base, bank: bank) }
+        var config = EngineSchedulerConfig()
+        if let limit = args.cacheLimitBytes { config.mlxCacheLimitBytes = limit }
+        let scheduler = try EngineScheduler(base: base, bank: bank, store: store, config: config, gate: .live())
+        scheduler.start()
+        effectiveCacheLimitBytes = Memory.cacheLimit
+        engineScheduler = scheduler
+        engineConfig = config
+        poller = EnginePoller(scheduler: scheduler, log: log)
+        poller?.start()
+        return scheduler
+    }
+
+    /// The node's EngineV2 counters now; nil on `m0`.
+    func engineCounters() -> EngineCounters? { engineScheduler.map(EnginePoller.counters) }
+
+    /// The `engineConfig` record of metadata.json; nil on `m0`.
+    var engineConfigRecord: EngineConfigRecord? {
+        guard let c = engineConfig else { return nil }
+        return EngineConfigRecord(
+            backend: "CBv2ContiguousKVBackend", kvBytes: c.kvBytes, kvDType: "bfloat16",
+            maxConcurrentRequests: c.maxConcurrentRequests, prefillChunkSize: c.prefillChunkSize,
+            maxPrefillRowsPerStep: 1, prefixCache: false,
+            mtpInactiveReason: "EngineScheduler builds EngineV2 with mtpDrafter nil",
+            maxAdaptersPerBatch: c.maxAdaptersPerBatch,
+            gate: [
+                "headroomBytes": .int(Scheduler.defaultHeadroomBytes), "minFreeBytes": .int(0),
+                "swapQuietSeconds": .number(10),
+            ])
+    }
+
     /// Writes the bundle. `fatal` marks the run invalid and exit code 2.
     /// Returns the exit code: 0 all verdicts pass, 1 a verdict fails, 2 invalid run.
     func finish(results: [String: JSONNode], verdicts: [Verdict], fatal: String? = nil) throws -> Int32 {
         let sampled = sampler.stop()
+        poller?.cancel()
+        let engineNow = engineCounters()
         let events = log.all
-        var validity = Validity.evaluate(samples: sampled.samples, gaps: sampled.gaps, events: events)
+        var validity = Validity.evaluate(
+            samples: sampled.samples, gaps: sampled.gaps, events: events, engine: engineNow)
         if let fatal {
             validity.valid = false
             validity.reasons.append("run aborted: \(fatal)")
@@ -219,8 +282,17 @@ final class RunContext: @unchecked Sendable {
         let machineEnd = try MachineProbe.probe()
         let meta = RunMetadata(
             run: args.run, arguments: args.raw, startedAt: started, endedAt: end, exitCode: Int(code),
-            source: pre.source, model: pre.model, machineStart: pre.machine, machineEnd: machineEnd)
+            source: pre.source, model: pre.model, machineStart: pre.machine, machineEnd: machineEnd,
+            engine: args.engine == "v2" ? "enginev2" : "m0", engineConfig: engineConfigRecord?.fields)
         var res = results
+        if let engineNow {
+            res["engine_final_counters"] = .object([
+                "idle_calls": .int(engineNow.idleCalls), "pieces_run": .int(engineNow.piecesRun),
+                "skips_by_reason": .object(engineNow.skips.mapValues { .int($0) }),
+                "untargeted_forward_count": .int(engineNow.untargetedForwards),
+                "packed_prefill_groups": .int(engineNow.packedPrefillGroups),
+            ])
+        }
         res["seed"] = .number(Double(args.seed))
         res["mlx_cache_limit_bytes"] = effectiveCacheLimitBytes.map { JSONNode.int($0) } ?? JSONNode.null
         let summary = Summary(
@@ -324,4 +396,42 @@ func fixedLengthPrompts(
 
 func sleepSeconds(_ s: Double) async {
     try? await Task.sleep(nanoseconds: UInt64(max(0, s) * 1e9))
+}
+
+// MARK: - EngineV2 counters
+
+/// Reads the node's counters every quarter second and writes the `gate_skip` and `idle` events.
+final class EnginePoller: @unchecked Sendable {
+    private let scheduler: EngineScheduler
+    private let log: EventLog
+    private var task: Task<Void, Never>?
+
+    init(scheduler: EngineScheduler, log: EventLog) {
+        self.scheduler = scheduler
+        self.log = log
+    }
+
+    static func counters(_ s: EngineScheduler) -> EngineCounters {
+        let st = s.stats
+        var skips: [String: Int] = [:]
+        for r in TrainingGate.Reason.allCases { skips[r.rawValue] = 0 }
+        for (r, n) in s.gateSkips { skips[r.rawValue] = n }
+        return EngineCounters(
+            idleCalls: st.idleCalls, piecesRun: st.piecesRun, untargetedForwards: st.untargetedForwards,
+            packedPrefillGroups: st.packedPrefillGroups, skips: skips)
+    }
+
+    func start() {
+        let scheduler = scheduler, log = log
+        task = Task.detached {
+            var deriver = EngineEventDeriver()
+            while !Task.isCancelled {
+                let now = DispatchTime.now().uptimeNanoseconds
+                for e in deriver.observe(at: now, EnginePoller.counters(scheduler)) { log.append(e) }
+                try? await Task.sleep(nanoseconds: 250_000_000)
+            }
+        }
+    }
+
+    func cancel() { task?.cancel() }
 }

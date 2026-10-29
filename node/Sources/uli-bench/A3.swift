@@ -6,7 +6,7 @@ import ULIMeasure
 import ULINode
 
 private func serve(
-    _ ctx: RunContext, _ scheduler: Scheduler, _ prompts: [[Int]], idBase: UInt64
+    _ ctx: RunContext, _ scheduler: any ServingScheduler, _ prompts: [[Int]], idBase: UInt64
 ) async throws {
     for (i, p) in prompts.enumerated() {
         let id = idBase + UInt64(i)
@@ -26,7 +26,7 @@ func runA3(ctx: RunContext) async throws -> Int32 {
     let loadPrompts = try fixedLengthPrompts(
         tokenizer: base.tokenizer, rows: data.train, count: 16, tokens: 200, seed: ctx.args.seed)
     let bank = try AdapterBank(base: base)
-    let scheduler = ctx.startScheduler(base: base, bank: bank)
+    let scheduler = try ctx.startServing(base: base, bank: bank)
     ctx.sampler.start()
     let loaded = mem()
 

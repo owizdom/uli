@@ -1,5 +1,5 @@
 // Measurement runs for spec 0001 tests A1, A2 and A3 on the real model.
-// Usage: uli-bench <a1-learning|a2-serving|a3-memory> --model DIR --data DIR --out DIR [--seed N] [--epochs E] [--decay-epochs D] [--cache-limit-mb N]
+// Usage: uli-bench <a1-learning|a2-serving|a3-memory|a1-grade|a1-equivalence> --model DIR --data DIR --out DIR [--engine m0|v2] [--seed N] [--epochs E] [--decay-epochs D] [--cache-limit-mb N] [--adapter FILE] [--steps N]
 // The scheduler caps MLX's buffer cache at 1 GiB; --cache-limit-mb overrides it.
 // Design: docs/design/0002-measurement-and-evidence.md.
 
@@ -32,6 +32,8 @@ func benchMain() async -> Int32 {
         switch args.run {
         case "a1-learning": return try await runA1(ctx: ctx)
         case "a2-serving": return try await runA2(ctx: ctx)
+        case "a1-grade": return try await runA1Grade(ctx: ctx)
+        case "a1-equivalence": return try await runA1Equivalence(ctx: ctx)
         default: return try await runA3(ctx: ctx)
         }
     } catch {

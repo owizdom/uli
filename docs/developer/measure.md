@@ -1,6 +1,6 @@
 # Run a measurement
 
-> Last updated: 2026-10-28
+> Last updated: 2026-10-29
 
 How to run one of the `uli-bench` measurements on the real model and turn its
 evidence bundle into a report. The rules every run follows are in
@@ -10,8 +10,9 @@ evidence bundle into a report. The rules every run follows are in
 
 1. The node builds; see [Build the node](build.md).
 2. The Qwen3.5-9B artifact in `~/.uli/models/Qwen3.5-9B-MLX-4bit-mtp`.
-3. For `a1-learning` and `a2-serving`: the Banking77 splits in
-   `~/.uli/data/banking77/`, made by `python3 -I demo/banking77/prepare.py`.
+3. For every run except `a3-memory`: the Banking77 splits in
+   `~/.uli/data/banking77/`, made by `python3 -I demo/banking77/prepare.py`. `a3-memory` loads them
+   too, for its training examples.
 4. A clean git tree. A dirty tree is recorded in `metadata.json` and the run
    cannot back a claim.
 5. AC power for `a2-serving` and any timing claim. The machine probe records the
@@ -35,9 +36,10 @@ evidence bundle into a report. The rules every run follows are in
      --data ~/.uli/data/banking77 --out ../runs --seed 0
    ```
 
-   Replace `a3-memory` with `a1-learning` or `a2-serving`. Optional flags:
+   Replace `a3-memory` with `a1-learning` or `a2-serving`. The EngineV2 runs are in
+   [Runs on EngineV2](#runs-on-enginev2) below. Optional flags:
    `--seed N`, `--epochs E` and `--decay-epochs D` (A1), `--minutes M` and `--rate R` (A2, default
-   0.2 requests per second), `--cache-limit-mb N`. A2 runs under 10 minutes per arm are marked
+   0.2 requests per second on m0 and 0.5 on v2), `--cache-limit-mb N`. A2 runs under 10 minutes per arm are marked
    `smoke` in the summary.
 
    `--decay-epochs D` (an integer of at least 0, default 0) makes A1's learning rate fall
@@ -77,6 +79,42 @@ evidence bundle into a report. The rules every run follows are in
    `events.jsonl.gz`, citing the evidence directory, and add it to
    `docs/reports/README.md`.
 
+### Runs on EngineV2
+
+`--engine m0|v2` picks the serving loop. The default is `m0`, the M0 `Scheduler`, and its
+evidence is unchanged apart from the `engine` entry in `metadata.json`. `--engine v2` runs the
+same procedure through `EngineScheduler` (`node/Sources/ULINode/EngineScheduler.swift`) on
+EngineV2, with the training gate `TrainingGate.live()`. Design 0004 section 8.1 defines the runs:
+
+| Command | What it does |
+|---|---|
+| `uli-bench a1-grade --engine v2 --adapter FILE` | Imports the saved adapter into a scratch `AdapterStore` as `banking77`, then grades the 500 held-out rows in windows of 8: the base with the label list, the adapter by name with the query only. Passes at adapter accuracy at least base plus 15 points. Records the adapter's sha256 as `adapter_sha256` |
+| `uli-bench a1-equivalence --engine v2 --steps 200` | Runs the first `--steps` micro-steps of A1's training twice from the same initial adapter (`--seed`, `--epochs`, `--decay-epochs` as for A1): by calling `Trainer.microStep` directly, then through `EngineScheduler` idle calls with no request. Passes only when every loss and every adapter array match bit for bit over at least 200 micro-steps, the design's bar; a shorter `--steps` run fails `steps_compared` |
+| `uli-bench a2-serving --engine v2 --rate 0.5` | The A2 procedure on EngineV2. `--minutes 2` is the pilot of two 2-minute arms per pair; `--minutes 10` is the full run |
+| `uli-bench a3-memory --engine v2` | Serving only, then serving plus a trainer past one update, through `EngineScheduler` |
+
+`a1-grade` and `a1-equivalence` refuse `--engine m0`, and `a1-learning` refuses `--engine v2`.
+`a1-equivalence` compares float32 bit patterns of each array, so NaN equals the same NaN and
+negative zero differs from zero (`Equivalence.compare` in `node/Sources/ULIMeasure/Engine.swift`).
+The idle-call run stops after the requested micro-step and drops the next, partly done one, which
+changes neither the adapter nor the counters; `idle_run_micro_steps_past_requested` records any
+micro-step that finished anyway and fails the run if it is above 0. If the gate refuses training
+for 5 minutes in a row the run ends invalid. Run it on a quiet machine, because a memory
+pressure level above normal or recent swap-outs make the gate refuse.
+
+Evidence added on EngineV2 (design 0004 section 8.2):
+
+| File | Field |
+|---|---|
+| `metadata.json` | `engine` (`m0` or `enginev2`) and, on EngineV2, `engineConfig`: `backend`, `kvBytes`, `kvDType`, `maxConcurrentRequests`, `prefillChunkSize`, `maxPrefillRowsPerStep`, `prefixCache` (`off`), `mtpInactiveReason`, `maxAdaptersPerBatch` and the `gate` thresholds |
+| `events.jsonl.gz` | `gate_skip` events, one per change of refusal reason, with the reason in `reason` and `skips_total`, `idle_calls`, `pieces_run` in `values`. `idle` events, one per second at most, with the idle calls, pieces run and skips in that second. A piece that runs between two refusals clears the reason, so the next refusal logs again. The bench reads the node's counters every 250 ms (`EnginePoller`), so a reason that changes twice inside one reading logs once |
+| `summary.json` | `a2-serving` arms carry `engine`: `idle_calls`, `pieces_run`, `skips_by_reason`, `idle_fraction` (share of the arm with no request outstanding), `untargeted_forward_count` and `packed_prefill_groups`. Every EngineV2 run carries `engine_final_counters` |
+| validity | A run with an untargeted forward or a packed prefill group is invalid (`Validity.evaluate`) |
+
+Not yet recorded: `engine_first_token_offset_ns` on request events. It comes from
+`usage.timing.firstTokenNanos`, which `EngineScheduler.usage(of:)` keeps internal, so `uli-bench`
+cannot read it.
+
 Each 500 ms sample in `samples.jsonl` also carries system-wide fields: `sysFreeBytes`,
 `sysCompressedBytes`, `sysWiredBytes`, `sysSwapins`, `sysSwapouts`, `sysSwapUsedBytes`,
 `sysMemoryPressure` (1, 2 or 4), `sysCPUBusy` (share since the previous sample) and
@@ -108,6 +146,7 @@ Every file in the copied bundle matches its sha256 in `manifest.json`, and
 | `warning: git tree is dirty` | Uncommitted changes; commit or discard them and run again |
 | MLX aborts about a missing default metallib | Step 1's copy was skipped |
 | A2 latencies grow through each arm | The arrival rate exceeds what the node serves; lower `--rate` |
+| `a1-equivalence` ends with `idle-call training stalled` | The training gate refused for 5 minutes; `gate_skip` events name the reason (usually `pressure` or `swapping`); close other apps and run again |
 
 ## Related
 
