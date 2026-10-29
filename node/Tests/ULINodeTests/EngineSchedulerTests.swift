@@ -363,5 +363,191 @@ extension NodeSuite {
                 }
             }
         }
+
+        // MARK: Review round 1 regressions (F14 findings 1 to 6)
+
+        /// A rig whose store holds at most `maxResident` adapters.
+        private func smallStoreRig(
+            maxResident: Int, config: EngineSchedulerConfig = T.config(), start: Bool = true
+        ) throws -> T.Rig {
+            let base = try Tiny.makeBase()
+            let bank = try AdapterBank(base: base)
+            let directory = FileManager.default.temporaryDirectory
+                .appendingPathComponent("uli-engine-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            let store = try AdapterStore(
+                directory: directory, bank: bank, base: T.identity, maxResident: maxResident)
+            let scheduler = try EngineScheduler(
+                base: base, bank: bank, store: store, config: config, gate: T.openGate())
+            if start { scheduler.start() }
+            return T.Rig(
+                base: base, bank: bank, store: store, scheduler: scheduler, directory: directory)
+        }
+
+        @Test("N39a_finding1_aNonResidentAdapterIsPinnedAtSubmitAndLoadedOutsideTheEngineQueue")
+        func n39aLoadBeforeHandOver() async throws {
+            try await T.withRig(withStore: true) { rig in
+                let s = rig.scheduler
+                let store = try #require(rig.store)
+                let x = try T.addStoredAdapter(rig, "x", seed: 1)
+                let handles = [
+                    s.submit(T.request(1, prompt: 0, maxTokens: 8, adapter: x)),
+                    s.submit(T.request(2, prompt: 1, maxTokens: 8)),
+                ]
+                for h in handles { _ = try await h.value() }
+                let log = EngineSeam.log(s)
+                let load = try #require(log.first("adapterLoad", id: 1), "no load event for x")
+                let forward = try #require(log.first("forwardBegin", id: 1))
+                #expect(load < forward, "x's forward began before its adapter was loaded")
+                var inBracket = false
+                for event in log.events {
+                    if event.kind == "forwardBegin" { inBracket = true }
+                    if event.kind == "forwardEnd" { inBracket = false }
+                    if event.kind == "adapterLoad" {
+                        #expect(!inBracket, "an adapter load ran inside a target forward bracket")
+                    }
+                }
+                #expect(store.pinnedIDs.isEmpty, "a pin outlived its request")
+
+                // Resident now: the next request is pinned the moment submit returns.
+                let again = s.submit(T.request(3, prompt: 2, maxTokens: 64, adapter: x))
+                #expect(store.pinnedIDs.contains(x), "submit did not pin the adapter")
+                _ = try await again.value()
+            }
+        }
+
+        @Test("N39b_finding2_residentCapBelowTheAdapterCapIsRefusedAtConstruction")
+        func n39bResidentCapVsAdapterCap() throws {
+            let base = try Tiny.makeBase()
+            let bank = try AdapterBank(base: base)
+            let directory = FileManager.default.temporaryDirectory
+                .appendingPathComponent("uli-engine-\(UUID().uuidString)", isDirectory: true)
+            defer { try? FileManager.default.removeItem(at: directory) }
+            let store = try AdapterStore(
+                directory: directory, bank: bank, base: T.identity, maxResident: 2)
+            do {
+                _ = try EngineScheduler(
+                    base: base, bank: bank, store: store, config: T.config(), gate: T.openGate())
+                Issue.record("EngineScheduler.init accepted maxResident 2 with maxAdaptersPerBatch 4")
+            } catch ULIError.invalidConfig {
+            } catch {
+                Issue.record("expected invalidConfig, got \(error)")
+            }
+        }
+
+        @Test("N39c_finding3_aFailedStreamRequestDeliversNoDeltas")
+        func n39cNoDeltaAfterFailure() async throws {
+            try await T.withRig(withStore: true) { rig in
+                let s = rig.scheduler
+                let store = try #require(rig.store)
+                let x = try T.addStoredAdapter(rig, "x", seed: 1)
+                try store.acquire(x)
+                store.release(x)  // resident and unpinned
+                let reached = Box(false)
+                EngineSeam.setPieceHook(s) { index in
+                    if index == 1 {
+                        reached.value = true
+                        Thread.sleep(forTimeInterval: 0.3)
+                    }
+                }
+                s.attach(try T.makeTrainer(rig, adapter: "job"))
+                let hit = await Tiny.waitUntil { reached.value }
+                try #require(hit, "the first piece never started")
+                let stream = s.stream(T.request(1, prompt: 0, maxTokens: 16, adapter: x))
+                EngineSeam.forceUntargeted(s, 1)
+                var deltas = 0
+                var failure: Error?
+                do {
+                    for try await event in stream {
+                        if case .delta = event { deltas += 1 }
+                    }
+                } catch {
+                    failure = error
+                }
+                #expect(deltas == 0, "\(deltas) deltas reached a request that had failed")
+                #expect(failure as? ULIError == ULIError.adapterRowMismatch)
+            }
+        }
+
+        @Test("N39d_finding4_theIdleCallMakesNoEngineV2Call")
+        func n39dIdleCallsNoEngine() async throws {
+            try await T.withRig(withStore: true) { rig in
+                let s = rig.scheduler
+                let x = try T.addStoredAdapter(rig, "x", seed: 1)
+                let reached = Box(false)
+                EngineSeam.setPieceHook(s) { index in
+                    if index == 1 {
+                        reached.value = true
+                        Thread.sleep(forTimeInterval: 0.3)
+                    }
+                }
+                s.attach(try T.makeTrainer(rig, adapter: "job"))
+                let hit = await Tiny.waitUntil { reached.value }
+                try #require(hit, "the first piece never started")
+                let handle = s.submit(T.request(1, prompt: 0, maxTokens: 16, adapter: x))
+                EngineSeam.forceUntargeted(s, 1)
+                await #expect(throws: ULIError.adapterRowMismatch) { _ = try await handle.value() }
+                _ = await Tiny.waitUntil { s.stats.idleCalls > 3 }
+                #expect(s.engineCallsInIdle == 0, "idle calls made \(s.engineCallsInIdle) EngineV2 calls")
+            }
+        }
+
+        @Test("N39e_finding5_theTrainersAdapterStaysPinnedAndResident")
+        func n39eTrainerAdapterPinned() async throws {
+            var cap2 = T.config()
+            cap2.maxAdaptersPerBatch = 2  // the store holds 2, and the cap may not exceed it
+            let rig = try smallStoreRig(maxResident: 2, config: cap2)
+            let s = rig.scheduler
+            defer { try? FileManager.default.removeItem(at: rig.directory) }
+            let store = try #require(rig.store)
+            let t = try T.addStoredAdapter(rig, "t", seed: 5)
+            let a = try T.addStoredAdapter(rig, "a", seed: 6)
+            let b = try T.addStoredAdapter(rig, "b", seed: 7)
+            // t is served once before the job attaches, so it is resident and unpinned.
+            _ = try await s.submit(T.request(1, prompt: 0, maxTokens: 4, adapter: t)).value()
+            #expect(store.residentIDs.contains(t))
+            let trainer = try T.makeTrainer(rig, adapter: "t", createAdapter: false)
+            s.attach(trainer)
+            let warm = await Tiny.waitUntil { trainer.microSteps >= 1 }
+            try #require(warm, "the job never trained")
+            _ = try await s.submit(T.request(2, prompt: 1, maxTokens: 4, adapter: a)).value()
+            _ = try await s.submit(T.request(3, prompt: 2, maxTokens: 4, adapter: b)).value()
+            #expect(store.residentIDs.contains(t), "the trainer's adapter was evicted")
+            let before = trainer.microSteps
+            let moved = await Tiny.waitUntil { trainer.microSteps >= before + 2 }
+            #expect(moved, "training stopped after the other adapters were served")
+            s.detachJob()
+            await s.stop()
+            #expect(store.pinnedIDs.isEmpty)
+        }
+
+        @Test("N39f_finding6_stopLeavesNoAdapterPinned")
+        func n39fStopUnpins() async throws {
+            let rig = try smallStoreRig(maxResident: 4)
+            let s = rig.scheduler
+            defer { try? FileManager.default.removeItem(at: rig.directory) }
+            let store = try #require(rig.store)
+            let t = try T.addStoredAdapter(rig, "t", seed: 5)
+            let x = try T.addStoredAdapter(rig, "x", seed: 6)
+            _ = try await s.submit(T.request(1, prompt: 0, maxTokens: 4, adapter: t)).value()
+            let reached = Box(false)
+            EngineSeam.setPieceHook(s) { index in
+                if index == 1 {
+                    reached.value = true
+                    Thread.sleep(forTimeInterval: 0.2)
+                }
+            }
+            s.attach(try T.makeTrainer(rig, adapter: "t", createAdapter: false))
+            let hit = await Tiny.waitUntil { reached.value }
+            try #require(hit, "the first piece never started")
+            let pending = s.submit(T.request(2, prompt: 1, maxTokens: 64, adapter: x))
+            await s.stop()
+            _ = try? await pending.value()
+            #expect(store.pinnedIDs.isEmpty, "pinned after stop: \(store.pinnedIDs)")
+            await #expect(throws: ULIError.stopped) {
+                _ = try await s.submit(T.request(3, prompt: 0, maxTokens: 4, adapter: x)).value()
+            }
+            #expect(store.pinnedIDs.isEmpty, "a submit after stop pinned an adapter")
+        }
     }
 }
