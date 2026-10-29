@@ -113,7 +113,7 @@ made with the arms' adapter config and seed, trains on the arms' examples and tr
 idle calls with no request in flight. The warm-up ends when a micro-step has applied one optimizer
 update, then detaches the trainer and removes the adapter. If no update completes within 300 s
 (`TrainingWarmup.timeoutSeconds`) the run ends at once with exit code 2 and the validity reason
-`run aborted: training warm-up: no optimizer update after 300 s`. The warm-up's micro-steps end
+`run aborted: training warm-up: no optimizer update after N s (limit 300 s), M micro-steps`, where an update that ends after the limit does not count. The warm-up's micro-steps end
 before the first `arm_start`, so no arm summary or verdict counts them; they do appear as
 `micro_step_start` and `micro_step_end` events. `a2-serving --engine m0` has no warm-up and its
 evidence is unchanged.

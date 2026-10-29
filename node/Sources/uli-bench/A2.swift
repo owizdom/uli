@@ -41,6 +41,7 @@ private func runTrainingWarmup(
     let trainer = try Trainer(base: base, bank: bank, adapter: id, examples: examples, config: trainingConfig)
     let reportsBefore = scheduler.microStepReports.count
     let t0 = ContinuousClock.now
+    let attachNanos = DispatchTime.now().uptimeNanoseconds
     scheduler.attach(trainer)
     while ContinuousClock.now - t0 < .seconds(TrainingWarmup.timeoutSeconds),
         !scheduler.microStepReports.dropFirst(reportsBefore).contains(where: \.optimizerUpdated)
@@ -55,7 +56,8 @@ private func runTrainingWarmup(
         let update = zip(kinds, r.pieceNanos).filter { $0.0 == "update" }.map(\.1).max() ?? 0
         return TrainingWarmup.Step(
             optimizerUpdated: r.optimizerUpdated, longestPieceNanos: r.longestPieceNanos,
-            longestPieceKind: r.longestPieceKind, updatePieceNanos: update)
+            longestPieceKind: r.longestPieceKind, updatePieceNanos: update,
+            endSeconds: Double(r.endNanos &- attachNanos) / 1e9)
     }
     try bank.setActive(nil)
     try bank.remove(id)

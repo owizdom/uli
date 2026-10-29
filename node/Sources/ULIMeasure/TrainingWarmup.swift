@@ -15,14 +15,18 @@ public struct TrainingWarmup: Equatable, Sendable {
         /// Nanoseconds of the micro-step's `update` piece, which applies the optimizer update on
         /// every micro-step that completes an accumulation.
         public var updatePieceNanos: UInt64
+        /// Seconds from attaching the trainer to the end of this micro-step.
+        public var endSeconds: Double
 
         public init(
-            optimizerUpdated: Bool, longestPieceNanos: UInt64, longestPieceKind: String, updatePieceNanos: UInt64
+            optimizerUpdated: Bool, longestPieceNanos: UInt64, longestPieceKind: String, updatePieceNanos: UInt64,
+            endSeconds: Double = 0
         ) {
             self.optimizerUpdated = optimizerUpdated
             self.longestPieceNanos = longestPieceNanos
             self.longestPieceKind = longestPieceKind
             self.updatePieceNanos = updatePieceNanos
+            self.endSeconds = endSeconds
         }
     }
 
@@ -37,6 +41,8 @@ public struct TrainingWarmup: Equatable, Sendable {
     /// The kind label of the longest piece; `unnamed` when no micro-step names it.
     public var longestPieceKind: String
     public var updatePieceSeconds: Double
+    /// Optimizer updates that ended within `timeoutSeconds` of attaching the trainer.
+    public var updatesWithinLimit: Int
 
     /// The longest piece is the first micro-step's on a tie.
     public init(steps: [Step], seconds: Double) {
@@ -48,11 +54,13 @@ public struct TrainingWarmup: Equatable, Sendable {
         longestPieceSeconds = Double(longest?.longestPieceNanos ?? 0) / 1e9
         longestPieceKind = longest.map { $0.longestPieceKind.isEmpty ? "unnamed" : $0.longestPieceKind } ?? "unnamed"
         updatePieceSeconds = Double(steps.map(\.updatePieceNanos).max() ?? 0) / 1e9
+        updatesWithinLimit = steps.filter { $0.optimizerUpdated && $0.endSeconds <= Self.timeoutSeconds }.count
     }
 
-    /// Non-nil when no optimizer update completed: the arms would then pay the first update's cost.
+    /// Non-nil when no optimizer update ended within `timeoutSeconds`: the arms would then pay the
+    /// first update's cost, or the warm-up overran its limit.
     public var invalidReason: String? {
-        guard optimizerUpdates == 0 else { return nil }
+        guard updatesWithinLimit == 0 else { return nil }
         return "training warm-up: no optimizer update after \(Int(seconds.rounded())) s "
             + "(limit \(Int(Self.timeoutSeconds)) s), \(microSteps) micro-steps"
     }
