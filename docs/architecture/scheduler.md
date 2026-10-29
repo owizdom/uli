@@ -118,28 +118,39 @@ sequenceDiagram
    engine. A request that would add a fifth waits in uli's own FIFO queue. When
    a request finishes, `drainWaiting` hands over the oldest waiting request
    whose adapter now fits. Base requests never wait.
-5. `targetForwardWillBegin(rows:)` receives the request ids of the forward, in
-   row order. The node acquires any adapter it has not pinned in the store
-   (the load runs on the engine queue, so it never races a forward), then calls
-   `AdapterBank.bindRows` with the adapter of each row. When every row is base,
-   nothing is bound. `targetForwardDidEnd()` clears the rows and reads
-   `takeRowFault()`.
+5. Adapters are pinned and loaded before a request reaches the engine. When a
+   request fits the cap, `admit` pins its adapter. A resident adapter is pinned
+   at once. A non-resident one is loaded on the caller's thread if the node has
+   not started and the engine is empty, and otherwise waits in uli's `loading`
+   list until the next idle call loads it on the training thread
+   (`loadOne`, logged as `adapterLoad`). The request is then handed to the
+   engine from the drain queue, never from the idle call. A cap-blocked request
+   waits unpinned. `targetForwardWillBegin(rows:)` receives the request ids of
+   the forward in row order and only binds: it calls `AdapterBank.bindRows` with
+   the adapter of each row, or binds nothing when every row is base.
+   `targetForwardDidEnd()` clears the rows and reads `takeRowFault()`.
 6. `engineDidBecomeIdle()` runs at most one training piece. It refuses when the
    node is stopping, no unfinished trainer is attached, any request is
    outstanding, or `TrainingGate.check()` returns a reason. A refused gate
    counts one skip for its reason in `gateSkips` and waits 50 ms before the
    next check. Otherwise it marks a piece in flight, logs `pieceStart`, hands
    `Trainer.advance(shouldYield: { true })` to the training thread, blocks the
-   engine queue until it returns, logs `pieceEnd`, and returns true. The
+   engine queue until it returns, logs `pieceEnd`, and returns true. The idle
+   call makes no EngineV2 call; cancels it needs go to the drain queue. The
    engine then schedules its next step behind any request that arrived during
    the piece.
 7. `detachJob` and a replacing `attach` put the old trainer on a discard list.
    The engine queue drops its suspended micro-step at the next idle call or
    forward, or right after the piece in flight. `detachJobAndWait` resumes
    after that drop.
-8. `stop()` marks the node stopping, awaits `EngineV2.shutdown()`, fails every
-   record still live with `ULIError.stopped`, unpins their adapters, ends the
-   training thread and drops any suspended micro-step.
+8. While a trainer is attached, its adapter is pinned in the store if the store
+   holds it, so loading other adapters cannot evict it. The pin is released on
+   detach, replace, job end and `stop()`.
+9. `stop()` marks the node stopping, awaits `EngineV2.shutdown()`, fails every
+   record still live with `ULIError.stopped`, unpins their adapters and the
+   trainer's, ends the training thread and drops any suspended micro-step.
+   Construction refuses a store whose `maxResident` is below
+   `maxAdaptersPerBatch`.
 
 ### TrainingGate
 
@@ -196,9 +207,9 @@ M0 `Scheduler`:
 4. After each idle call the model is in eval mode and the bank holds no
    binding (`EngineScheduler.idleBody`, `EngineScheduler.didEnd`).
 5. At most `maxAdaptersPerBatch` distinct adapters are outstanding in the
-   engine, and an outstanding request's adapter is pinned in the store from its
-   first forward until it ends (`EngineScheduler.register`,
-   `EngineScheduler.willBegin`, `EngineScheduler.complete`).
+   engine, and an outstanding request's adapter is pinned in the store from
+   hand-over until it ends (`EngineScheduler.register`, `EngineScheduler.admit`,
+   `EngineScheduler.complete`). No adapter load runs on the engine queue.
 6. An adapter attached to the trainer cannot be served
    (`EngineScheduler.enqueue`).
 7. A row mismatch or an unbracketed forward fails the adapter requests and
@@ -230,7 +241,7 @@ M0 `Scheduler`:
 | `EngineV2.submit` throws (capacity, full queue, shutdown) | The handle fails with `ULIError.engineRefused`; the outstanding count and pin are released |
 | A request names the trainer's adapter | `ULIError.adapterNotServable`, at `submit` |
 | A request names an adapter the store lacks | `ULIError.unknownAdapter`, at `submit` |
-| The adapter fails to load at its first forward | That request fails with the store's error and is cancelled; its row runs as base for that forward |
+| The adapter fails to load (corrupt file, cache full) | That request fails with the store's error before it reaches the engine |
 | A wrapped layer sees a batch size that differs from the bound rows | Rows run as base; at `targetForwardDidEnd` every adapter request of that forward fails with `ULIError.adapterRowMismatch`; base requests continue |
 | `EngineV2.untargetedForwardCount` rises above 0 | Every outstanding adapter request fails with `adapterRowMismatch` and new adapter requests are refused until restart; base serving continues |
 | The gate refuses | No piece runs, `gateSkips` counts the reason, serving continues |
@@ -259,7 +270,8 @@ M0 `Scheduler`, in `node/Sources/ULINode/Scheduler.swift`:
 | Concern | Symbol |
 |---|---|
 | Engine construction | `EngineScheduler.init` in `node/Sources/ULINode/EngineScheduler.swift` |
-| Submission, cap and waiting queue | `EngineScheduler.enqueue`, `EngineScheduler.drainWaiting`, `EngineScheduler.complete` |
+| Submission, cap and waiting queue | `EngineScheduler.enqueue`, `EngineScheduler.admit`, `EngineScheduler.drainWaiting`, `EngineScheduler.complete` |
+| Adapter load and pins | `EngineScheduler.loadOne`, `EngineScheduler.markAcquired`, `EngineScheduler.releaseTrainerPin`, `AdapterStore.pinIfResident` |
 | Streaming and cancel | `EngineScheduler.stream`, `EngineScheduler.cancel`, `EngineScheduler.consume` |
 | Row binding | `EngineScheduler.willBegin`, `EngineScheduler.didEnd`, `AdapterBank.bindRows` |
 | Fail closed | `EngineScheduler.failAdapterRequestsClosed`, `EngineScheduler.fail` |

@@ -76,6 +76,9 @@ public final class EngineScheduler: ServingScheduler, @unchecked Sendable {
         let enqueued: UInt64
         let sink: Sink
         var failure: Error?
+        /// Holds a cap slot (`adapterCounts`).
+        var counted = false
+        /// Given to EngineV2.
         var handedOver = false
         var acquired = false
         var done = false
@@ -122,6 +125,10 @@ public final class EngineScheduler: ServingScheduler, @unchecked Sendable {
     // Guarded by `lock`.
     private var records: [UInt64: Record] = [:]
     private var waiting: [Record] = []
+    /// Counted requests whose adapter must be loaded by the next idle call.
+    private var loading: [Record] = []
+    private var trainerPinned: AdapterID?
+    private var cachedEngineUntargeted = 0
     private var adapterCounts: [AdapterID: Int] = [:]
     private var outstanding = 0
     private var trainer: Trainer?
@@ -147,6 +154,8 @@ public final class EngineScheduler: ServingScheduler, @unchecked Sendable {
     private var widestForward = 0
     private var pieceHook: (@Sendable (Int) -> Void)?
     private var idleEndHook: (@Sendable () -> Void)?
+    private var idleThread: Thread?
+    private var idleEngineCalls = 0
 
     // Training thread handoff.
     private let pieceStart = DispatchSemaphore(value: 0)
@@ -167,6 +176,11 @@ public final class EngineScheduler: ServingScheduler, @unchecked Sendable {
         guard config.maxAdaptersPerBatch >= 1, config.maxConcurrentRequests >= 1,
             config.prefillChunkSize >= 1, config.kvBytes > 0
         else { throw ULIError.invalidConfig("EngineSchedulerConfig has a non-positive limit") }
+
+        if let store, store.residentLimit < config.maxAdaptersPerBatch {
+            throw ULIError.invalidConfig(
+                "store maxResident \(store.residentLimit) is below maxAdaptersPerBatch \(config.maxAdaptersPerBatch)")
+        }
 
         let model: any LanguageModel
         let kinds: [CBv2LayerKind]
@@ -260,6 +274,7 @@ public final class EngineScheduler: ServingScheduler, @unchecked Sendable {
             detachWaiters = []
             return (dropped, waiters)
         }
+        releaseTrainerPin()
         for t in dropped { t.discardSuspended() }
         for w in waiters { w.resume() }
     }
@@ -280,11 +295,16 @@ public final class EngineScheduler: ServingScheduler, @unchecked Sendable {
 
     public func attach(_ trainer: Trainer) {
         let adapter = Self.adapterID(of: trainer)
+        // The trainer's adapter stays resident while it trains: pin it if the store holds it.
+        let pinned: AdapterID? = adapter.flatMap { store?.pinIfResident($0) == true ? $0 : nil }
         lock.lock()
         if let old = self.trainer, old !== trainer { discards.append(old) }
         self.trainer = trainer
         trainerAdapter = adapter
+        let old = trainerPinned
+        trainerPinned = pinned
         lock.unlock()
+        if let old { store?.release(old) }
     }
 
     public func detachJob() {
@@ -293,6 +313,7 @@ public final class EngineScheduler: ServingScheduler, @unchecked Sendable {
         trainer = nil
         trainerAdapter = nil
         lock.unlock()
+        releaseTrainerPin()
     }
 
     public func detachJobAndWait() async {
@@ -301,6 +322,9 @@ public final class EngineScheduler: ServingScheduler, @unchecked Sendable {
             if let old = trainer { discards.append(old) }
             trainer = nil
             trainerAdapter = nil
+            let pinned = trainerPinned
+            trainerPinned = nil
+            if let pinned { store?.release(pinned) }
             if !started || stopped {
                 // No engine thread can touch the trainer: drop its micro-step here.
                 let dropped = discards
@@ -358,7 +382,7 @@ public final class EngineScheduler: ServingScheduler, @unchecked Sendable {
         if queued {
             complete(rec, .failure(ULIError.cancelled))
         } else {
-            engine.cancel(CBv2RequestID(id))
+            cancelAtEngine(id)
         }
     }
 
@@ -399,8 +423,26 @@ public final class EngineScheduler: ServingScheduler, @unchecked Sendable {
     // MARK: Submission
 
     private func effectiveUntargeted() -> Int {
-        max(engine.untargetedForwardCount, lock.withLock { forcedUntargeted })
+        noteEngineCall()
+        let engineCount = engine.untargetedForwardCount
+        return lock.withLock {
+            cachedEngineUntargeted = max(cachedEngineUntargeted, engineCount)
+            return max(cachedEngineUntargeted, forcedUntargeted)
+        }
     }
+
+    /// The idle call's view: the node's own readings only, no EngineV2 call.
+    private func idleUntargeted() -> Int {
+        lock.withLock { max(cachedEngineUntargeted, forcedUntargeted) }
+    }
+
+    /// Counts an EngineV2 call made from inside an idle call (design 0004 section 2.5 forbids it).
+    private func noteEngineCall() {
+        lock.withLock { if idleThread == Thread.current { idleEngineCalls += 1 } }
+    }
+
+    /// Test seam: EngineV2 calls made inside idle calls since construction.
+    var engineCallsInIdle: Int { lock.withLock { idleEngineCalls } }
 
     private static func adapterID(of trainer: Trainer) -> AdapterID? {
         trainer.adapterID
@@ -418,7 +460,7 @@ public final class EngineScheduler: ServingScheduler, @unchecked Sendable {
     }
 
     private func register(_ rec: Record) {
-        rec.handedOver = true
+        rec.counted = true
         if let adapter = rec.request.adapter { adapterCounts[adapter, default: 0] += 1 }
     }
 
@@ -455,12 +497,62 @@ public final class EngineScheduler: ServingScheduler, @unchecked Sendable {
         let now = fits(rec)
         if now { register(rec) } else { waiting.append(rec) }
         lock.unlock()
-        if now { handOver(rec) }
+        if now { admit(rec) }
+    }
+
+    /// Pins the request's adapter and hands it to the engine (design 0004 sections 1.4 and 3.5).
+    /// A resident adapter is pinned here. A non-resident one is loaded before the engine starts,
+    /// on the caller's thread, or else queued for the next idle call, which loads it on the
+    /// training thread. Loading never runs on the engine queue.
+    private func admit(_ rec: Record) {
+        guard let adapter = rec.request.adapter, let store else {
+            handOver(rec)
+            return
+        }
+        if store.pinIfResident(adapter) {
+            if markAcquired(rec) { handOver(rec) }
+            return
+        }
+        lock.lock()
+        let quiet = !started && !records.values.contains { $0 !== rec && $0.handedOver && !$0.done }
+        if !quiet { loading.append(rec) }
+        lock.unlock()
+        guard quiet else { return }
+        do {
+            lock.withLock { logLocked("adapterLoad", [rec.request.id]) }
+            try store.acquire(adapter)
+            if markAcquired(rec) { handOver(rec) }
+        } catch {
+            complete(rec, .failure(error))
+        }
+    }
+
+    /// Records a pin the store holds for `rec`. A request that already ended gives it back.
+    private func markAcquired(_ rec: Record) -> Bool {
+        let ended = lock.withLock { () -> Bool in
+            if rec.done { return true }
+            rec.acquired = true
+            return false
+        }
+        if ended, let adapter = rec.request.adapter { store?.release(adapter) }
+        return !ended
+    }
+
+    /// Cancels at the engine, off the idle call: the idle call may not use EngineV2 (section 2.5).
+    private func cancelAtEngine(_ id: UInt64) {
+        let inIdle = lock.withLock { idleThread == Thread.current }
+        if inIdle {
+            drainQueue.async { [self] in engine.cancel(CBv2RequestID(id)) }
+        } else {
+            noteEngineCall()
+            engine.cancel(CBv2RequestID(id))
+        }
     }
 
     /// Gives a registered request to EngineV2, or ends it when it asks for no tokens.
     private func handOver(_ rec: Record) {
         let request = rec.request
+        if lock.withLock({ rec.done }) { return }
         if request.maxTokens <= 0 {
             let now = DispatchTime.now().uptimeNanoseconds
             complete(
@@ -479,8 +571,11 @@ public final class EngineScheduler: ServingScheduler, @unchecked Sendable {
             maxTokens: request.maxTokens, stopTokens: request.stopTokens,
             prefixCacheEnabled: false)
         do {
+            lock.withLock { rec.handedOver = true }
             let events = try engine.submit(wire)
             Task.detached { [self] in await consume(rec, events) }
+            // Failed or ended while it was being handed over: have the engine drop it.
+            if lock.withLock({ rec.done || rec.failure != nil }) { cancelAtEngine(request.id) }
         } catch {
             complete(rec, .failure(ULIError.engineRefused("\(error)")))
         }
@@ -506,7 +601,9 @@ public final class EngineScheduler: ServingScheduler, @unchecked Sendable {
                     lock.withLock { logLocked("firstToken", [id]) }
                 }
                 rec.tokens += kept
-                if !kept.isEmpty || !text.isEmpty { rec.sink.delta(kept, text) }
+                if !kept.isEmpty || !text.isEmpty, lock.withLock({ rec.failure == nil && !rec.done }) {
+                    rec.sink.delta(kept, text)
+                }
             case let .finished(reason, usage):
                 lock.withLock {
                     usages[id] = usage
@@ -542,9 +639,10 @@ public final class EngineScheduler: ServingScheduler, @unchecked Sendable {
         rec.done = true
         records[rec.request.id] = nil
         waiting.removeAll { $0 === rec }
+        loading.removeAll { $0 === rec }
         outstanding -= 1
         logLocked("finish", [rec.request.id])
-        if rec.handedOver, let adapter = rec.request.adapter {
+        if rec.counted, let adapter = rec.request.adapter {
             let left = adapterCounts[adapter, default: 1] - 1
             adapterCounts[adapter] = left > 0 ? left : nil
         }
@@ -572,7 +670,7 @@ public final class EngineScheduler: ServingScheduler, @unchecked Sendable {
             let rec = waiting.remove(at: index)
             register(rec)
             lock.unlock()
-            handOver(rec)
+            admit(rec)
         }
     }
 
@@ -588,7 +686,7 @@ public final class EngineScheduler: ServingScheduler, @unchecked Sendable {
         if queued {
             complete(rec, .failure(error))
         } else {
-            engine.cancel(CBv2RequestID(rec.request.id))
+            cancelAtEngine(rec.request.id)
         }
     }
 
@@ -624,16 +722,6 @@ public final class EngineScheduler: ServingScheduler, @unchecked Sendable {
                 adapters.append(nil)
                 continue
             }
-            if let store, !lock.withLock({ rec.acquired }) {
-                do {
-                    try store.acquire(adapter)
-                    lock.withLock { rec.acquired = true }
-                } catch {
-                    fail(rec, error)
-                    adapters.append(nil)
-                    continue
-                }
-            }
             adapters.append(adapter)
         }
 
@@ -666,6 +754,8 @@ public final class EngineScheduler: ServingScheduler, @unchecked Sendable {
     // MARK: Observer: idle
 
     fileprivate func idle() -> Bool {
+        lock.withLock { idleThread = Thread.current }
+        defer { lock.withLock { idleThread = nil } }
         let ranWork = idleBody()
         let hook = lock.withLock { idleEndHook }
         hook?()
@@ -676,9 +766,10 @@ public final class EngineScheduler: ServingScheduler, @unchecked Sendable {
     /// stopping, has no unfinished trainer, has any outstanding request, or the gate says no.
     private func idleBody() -> Bool {
         processDiscards()
-        if effectiveUntargeted() > 0, !lock.withLock({ adapterRequestsDisabled }) {
+        if idleUntargeted() > 0, !lock.withLock({ adapterRequestsDisabled }) {
             failAdapterRequestsClosed()
         }
+        if loadOne() { return true }
         lock.lock()
         guard started, !stopRequested, let t = trainer, !t.isFinished else {
             lock.unlock()
@@ -735,9 +826,46 @@ public final class EngineScheduler: ServingScheduler, @unchecked Sendable {
             }
             discards.append(t)
         }
+        let jobEnded = result.error != nil || t.isFinished
         lock.unlock()
+        if jobEnded { releaseTrainerPin(ifTrainer: t) }
         processDiscards()
         return true
+    }
+
+    /// Loads one queued adapter on the training thread, then lets the drain queue hand its
+    /// request to the engine (the idle call may not call EngineV2). True when it ran work.
+    private func loadOne() -> Bool {
+        lock.lock()
+        guard started, !stopRequested, let rec = loading.first(where: { !$0.done }),
+            let adapter = rec.request.adapter, let store
+        else {
+            lock.unlock()
+            return false
+        }
+        loading.removeAll { $0 === rec }
+        logLocked("adapterLoad", [rec.request.id])
+        lock.unlock()
+        nonisolated(unsafe) var failure: Error?
+        runOnTrainingThread {
+            do { try store.acquire(adapter) } catch { failure = error }
+        }
+        if let failure {
+            complete(rec, .failure(failure))
+        } else if markAcquired(rec) {
+            drainQueue.async { [self] in handOver(rec) }
+        }
+        return true
+    }
+
+    /// Gives back the pin held on the attached trainer's adapter.
+    private func releaseTrainerPin(ifTrainer t: Trainer? = nil) {
+        let adapter: AdapterID? = lock.withLock {
+            if let t, let current = trainer, current !== t { return nil }
+            defer { trainerPinned = nil }
+            return trainerPinned
+        }
+        if let adapter { store?.release(adapter) }
     }
 
     /// Drops the suspended micro-steps of detached or replaced trainers, then wakes
