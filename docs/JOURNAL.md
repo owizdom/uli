@@ -509,4 +509,10 @@ milestone; log entries are never edited.
   v2 defaults to 0.5 requests per second); two evidence fields that change no
   verdict logged as follow-ups. Both merged: `owizdom/m1-int` at `935145a`.
   Wave 11 done.
+- Full suite on `owizdom/m1-int` at `935145a`, clean tree, real model with
+  `ULI_A4_ADAPTER_X` set: `scripts/test-node.sh` 231 tests in 44 suites, 0
+  skipped, all pass (557.5 s), including A4, A5v2, A5b and A3v2. Wave 11 is
+  green end to end. Wave 12 (review, A2 pilot, measurements, M1 close) waits
+  for the approver. The approver plans M3 on a rented or cloud Mac that meets
+  the model's RAM floor.
 
