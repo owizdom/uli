@@ -162,15 +162,43 @@ Tracks after wave 13 are set by design 0005 and may change with it.
 
 | Step | Track | Scope | Writes |
 |---|---|---|---|
-| 13a | S4, S5, S6 | Read-only scouts: S4 the node's surfaces for M2 (store, HTTP, scheduler, cancel); S5 trainer state a checkpoint must hold and whether optimizer state serializes; S6 repo conventions for a Go module, the Banking77 data and prompt path end to end, and the A1 grading prompt against the HTTP chat path | Reports in `docs/reports/`, written by the orchestrator |
-| 13b | C3 | Design 0005: hub API, job states, store, routing, node and hub protocol, checkpoint format, job folder lifecycle, CLI, A7 and A8 measurement | New `docs/design/0005-*.md` |
-| 13c | | Spec 0001 amendment for A7 measured inside the A8 run, if the approver accepts it with design 0005 | `docs/specs/0001-uli-v1.md` |
-| 13d | | Approver reads design 0005 | |
+| 13a, done | S4, S5, S6 | Read-only scouts: S4 the node's surfaces for M2 (store, HTTP, scheduler, cancel); S5 trainer state a checkpoint must hold and whether optimizer state serializes; S6 repo conventions for a Go module, the Banking77 data and prompt path end to end, and the A1 grading prompt against the HTTP chat path | Reports in `docs/reports/`, written by the orchestrator |
+| 13b, done | C3 | Design 0005: hub API, job states, store, routing, node and hub protocol, checkpoint format, job folder lifecycle, CLI, A7 and A8 measurement | New `docs/design/0005-*.md` |
+| 13c, done | | Spec 0001 amendment for A7 measured inside the A8 run, if the approver accepts it with design 0005 | `docs/specs/0001-uli-v1.md` |
+| 13d, done | | Approver reads design 0005 | |
 
-### Waves 14 to 16 (planned, fixed by design 0005)
+### Wave 14: seam and failing tests
 
-| Wave | Content |
-|---|---|
-| 14 | Failing tests: Go jobs, store and API; Go routing over fake nodes (A9); Swift checkpoint round trip and bit-identical resume; Swift job folder lifecycle (A10); Swift hub client against a fake hub |
-| 15 | Hub core; hub routing; node checkpoint and resume; node job runner; `uli` CLI; `demo/e2e.sh` |
-| 16 | Review R4, full Go and Swift suites, a short end-to-end smoke run, the overnight A7 and A8 run, M2 close |
+| Step | Track | Scope | Owned files |
+|---|---|---|---|
+| 14a | C4 | Section 8 as compiling stubs; the wire fixtures; the new test target | `hub/go.mod`, `hub/wire/wire.go`, `hub/jobs/jobs.go`, `hub/store/store.go`, `hub/routing/routing.go`, `hub/api/api.go`, `hub/cli/cli.go`, `hub/cmd/uli/main.go`, `hub/testdata/wire/*.json`, `node/Sources/ULINode/Contract.swift`, `node/Sources/ULINode/Trainer.swift` (declarations only), `node/Sources/ULINode/EngineScheduler.swift` (declarations only), new `node/Sources/ULINode/Checkpoint.swift`, new `node/Sources/ULINode/Hub/*.swift`, `node/Package.swift` |
+| 14b | T10 | HJ, HS, HP tests and the Go tripwire | `hub/jobs/*_test.go`, `hub/store/*_test.go`, `hub/api/api_test.go`, `hub/api/protocol_test.go`, `hub/wire/*_test.go`, `scripts/test-hub.sh` |
+| 14b | T11 | A9: HR1 to HR18 | `hub/routing/*_test.go`, `hub/api/a9_test.go` |
+| 14b | T12 | HC tests and goldens, DC tests | `hub/cli/*_test.go`, `hub/cli/testdata/**`, `hub/cmd/uli/*_test.go`, `demo/banking77/test_to_chat.py` |
+| 14b | T13 | NC1 to NC9 | New `node/Tests/ULINodeTests/CheckpointTests.swift`, `RunOnIdleTests.swift` |
+| 14b | T14 | NL1 to NL8, NH1 to NH6 | `node/Tests/ULINodeHubTests/**` |
+
+Every 14b test fails on `unimplemented`, never on a compile error.
+
+### Wave 15: implementation
+
+| Step | Track | Scope | Owned files |
+|---|---|---|---|
+| 15a | F23 | Hub core: jobs, store, API, proxy, key; T10 green | `hub/jobs/*.go`, `hub/store/*.go`, `hub/api/*.go`, `hub/wire/*.go` (not tests), new `docs/reference/hub-api.md`, `docs/reference/README.md` |
+| 15a | F18 | `NextJob`, `Route`, `Live`; T11 green with F23 | `hub/routing/*.go` (not tests) |
+| 15a | F19 | Checkpoint, restore, `runOnIdle`, `queueDepth`, `jobEnd`; T13 green | `node/Sources/ULINode/Trainer.swift`, `Checkpoint.swift`, `EngineScheduler.swift`, `docs/architecture/trainer.md`, `docs/architecture/scheduler.md` |
+| 15a | F21 | The CLI; T12's HC tests green | `hub/cli/*.go`, `hub/cmd/uli/*.go` (not tests), new `docs/developer/hub-and-cli.md`, `docs/developer/README.md` |
+| 15b | F20 | `ChatTraining`, `HubClient`, `JobRunner`, `RequestMeter`, `uli-node` flags, wiring and fetch; T14 green; needs F19 | `node/Sources/ULINode/Hub/*.swift`, `node/Sources/uli-node/**`, `docs/reference/node-api.md`, `docs/developer/run-node.md`, `docs/architecture/overview.md` |
+| 15b | F22 | `to_chat.py`, `demo/e2e.sh` with `--smoke`, the evidence bundle; DC tests green | `demo/banking77/to_chat.py`, `demo/banking77/README.md`, new `demo/e2e.sh`, new `changelog.d/m2-hub.md` |
+
+### Wave 16: review, measurement, close
+
+Constraint during any measurement run: no builds or test runs on the machine.
+
+| Step | Track | Scope | Writes |
+|---|---|---|---|
+| 16a | R4 | Independent read-only review of waves 14 and 15 against spec 0001 (G9 to G13, sections 3, 4.5, 4.6, 4.7) and this design, in scope per the review gate | Findings to the orchestrator; fixes go to a new F track with a regression test |
+| 16b | | `scripts/test-node.sh` and `scripts/test-hub.sh`, full | Run logs with SHA in the journal |
+| 16c | | `demo/e2e.sh --smoke` (7.1) | Evidence bundle; the overnight run waits for it to pass |
+| 16d | | `demo/e2e.sh` overnight (7.2) | Evidence bundle and report |
+| 16e | | M2 close against spec 0001 section 6 | `docs/reports/` |

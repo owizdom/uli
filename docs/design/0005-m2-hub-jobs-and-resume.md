@@ -2,7 +2,7 @@
 
 > Last updated: 2026-10-29
 
-Status: Proposed, 2026-10-29. Awaits the approver; no track in section 11 starts before the approver accepts it.
+Status: Approved by the approver, 2026-10-29, with section 14's questions answered as recommended (section 14). No test or code exists for it yet.
 
 How uli gets from a node that trains in process (M1) to the loop a customer
 uses: submit a dataset, watch the job, cancel it, and chat with the finished
@@ -1227,25 +1227,21 @@ It is M2's close and the approver does not accept it. Why, ranked:
 | Streaming `watch` over SSE | Polling every 2 s meets the sketch; one fewer mechanism |
 | Deduplicating datasets by hash | Needs reference counts for deletion; no test needs it |
 
-## 14. Open questions for the approver
+## 14. Approver answers, 2026-10-29
 
-1. The hub adds an adapter's training system message to requests that have
-   none (2.7, step 5). Accept, or should clients always send it?
-2. A8's rule: adapter at least base plus 15 points on the same 100 rows
-   (proposed), or against A1's recorded base of 73.6% plus 15, so 88.6%?
-3. The overnight run serves no other load, as A1 did. Run it under 0.2
-   requests per second instead? Training would then get about 42% of the
-   time [INFERENCE: the idle share in the M1 close], so the run would last
-   more than twice as long.
-4. Checkpoints every 25 updates, about 197 MB each, about 7 minutes apart on
-   an idle Mac. Acceptable?
-5. A job on a node that never returns stays `training`. Acceptable for v1?
-6. The hub deletes a job's dataset and checkpoint when it ends, and keeps
-   job records and adapters forever. Acceptable?
-7. Job names are unique forever and become the adapter id. Acceptable?
-8. If the hub rejects an adapter upload because the job was cancelled in the
-   last seconds, the adapter stays in the node's store, which has no public
-   remove (scout S4, not found 4). Add a remove now, or log it as a follow-up?
+1. The hub adds an adapter's training system message to a chat request
+   that names the adapter and carries none.
+2. A8 passes when adapter accuracy is at least base accuracy on the same
+   100 rows plus 15 points.
+3. The overnight run serves no other load, as A1 did. A2 measured serving
+   under load.
+4. Checkpoints every 25 updates, about 197 MB each.
+5. A job on a node that never returns stays `training` in v1.
+6. The hub deletes a job's dataset and checkpoint when it ends and keeps job
+   records and adapters.
+7. Job names are unique forever and become the adapter id.
+8. An adapter left in the node's store after a late cancel is an M2
+   follow-up, not a change now.
 
 ## Related
 
