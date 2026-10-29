@@ -11,6 +11,7 @@ let package = Package(
     products: [
         .library(name: "ULINode", targets: ["ULINode"]),
         .executable(name: "uli-bench", targets: ["uli-bench"]),
+        .executable(name: "uli-node", targets: ["uli-node"]),
     ],
     dependencies: [
         .package(path: "../vendor/mlx-swift-lm"),
@@ -27,6 +28,7 @@ let package = Package(
         .target(
             name: "ULINode",
             dependencies: [
+                "ULIMeasure",
                 .product(name: "MLXLLM", package: "mlx-swift-lm"),
                 .product(name: "MLXLMCommon", package: "mlx-swift-lm"),
                 .product(name: "MLXHuggingFace", package: "mlx-swift-lm"),
@@ -45,6 +47,12 @@ let package = Package(
                 "ULINode", "ULIMeasure",
                 .product(name: "MLXLMCommon", package: "mlx-swift-lm"),
             ]),
+        // The HTTP server (design 0004 section 6). MLXLMServer is added by track F15.
+        .executableTarget(
+            name: "uli-node",
+            dependencies: [
+                "ULINode", "ULIMeasure",
+            ]),
         // Fast tests on a tiny random Qwen3.5. Run through scripts/test-node.sh.
         .testTarget(
             name: "ULINodeTests",
@@ -61,6 +69,15 @@ let package = Package(
             name: "ULIAcceptanceTests",
             dependencies: [
                 "ULINode",
+                .product(name: "MLXLMCommon", package: "mlx-swift-lm"),
+                .product(name: "MLX", package: "mlx-swift"),
+            ]),
+        // HTTP tests (design 0004 section 11.5), in process over a tiny base.
+        .testTarget(
+            name: "ULINodeHTTPTests",
+            dependencies: [
+                "ULINode",
+                .product(name: "MLXLLM", package: "mlx-swift-lm"),
                 .product(name: "MLXLMCommon", package: "mlx-swift-lm"),
                 .product(name: "MLX", package: "mlx-swift"),
             ]),
