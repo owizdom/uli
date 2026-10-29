@@ -96,7 +96,7 @@ func (s *Server) applyReport(hb wire.Heartbeat) error {
 		return nil
 	}
 	changed := false
-	if j.State == jobs.Training && j.Node == hb.Node {
+	if (j.State == jobs.Training || j.State == jobs.Succeeded) && j.Node == hb.Node {
 		j.Progress.MicroSteps, j.Progress.Updates = rep.MicroSteps, rep.Updates
 		if from := rep.Losses.From; from >= 1 && from-1 <= len(j.Losses) {
 			if s.resuming[j.ID] && j.Instance == hb.Instance {
@@ -106,7 +106,7 @@ func (s *Server) applyReport(hb wire.Heartbeat) error {
 			j.Losses = append(j.Losses[:from-1], rep.Losses.Values...)
 		}
 		changed = true
-		if rep.Phase == "ended" {
+		if rep.Phase == "ended" && j.State == jobs.Training {
 			if err := s.endFromReport(j, rep); err != nil {
 				return err
 			}
