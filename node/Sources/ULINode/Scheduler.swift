@@ -24,7 +24,7 @@ public final class CompletionHandle: @unchecked Sendable {
         }
     }
 
-    fileprivate func fulfil(_ outcome: Result<Completion, Error>) {
+    func fulfil(_ outcome: Result<Completion, Error>) {
         let waiter: CheckedContinuation<Completion, Error>? = lock.withLock {
             guard result == nil else { return nil }
             result = outcome
