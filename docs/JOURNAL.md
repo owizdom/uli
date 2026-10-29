@@ -515,4 +515,22 @@ milestone; log entries are never edited.
   green end to end. Wave 12 (review, A2 pilot, measurements, M1 close) waits
   for the approver. The approver plans M3 on a rented or cloud Mac that meets
   the model's RAM floor.
+- Wave 12. R3 whole-M1 review (`claude-opus-5-5`, read-only): license
+  boundary clean, seams agree, no stubs, M0 loop intact; three low findings
+  (A4's adapter path undocumented in `docs/developer/test.md`, one evidence
+  field unrecorded, `enqueuedNanos` taken at node submit) folded into the M1
+  close.
+- A2 pilot on EngineV2 at 0.5 requests per second (`935145a`, AC power,
+  pressure normal, no swap-outs): valid; longest piece p99 0.094 s; added wait
+  p99 0.02 s; but first-token time p50 23 s and p99 55 s in the baseline arms
+  too, idle about 4%, no optimizer update. Diagnosis on the 9B model, four
+  concurrent 200-token prompts with 64 output tokens: bare upstream EngineV2
+  decodes 40.6 tokens per second in total against 34 for one request alone,
+  so a batch of four takes 3.5 times as long per step. uli's adapter layer
+  and the 250 ms stats poller cost nothing; `maxPrefillRowsPerStep` 1 costs
+  about 6% of wall time. The node serves about 0.36 requests per second at
+  this size. The approver set M1's A2 rate to 0.2 (spec 0001 A2 row).
+- Cleanup asked for by the approver: stale stub and track-label comments
+  rewritten in source and tests; M0-era `ULIError.unimplemented` uses for real
+  failures renamed to `adapterFile` and `invalidConfig`, the case removed.
 
