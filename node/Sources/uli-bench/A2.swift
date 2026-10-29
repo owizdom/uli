@@ -24,6 +24,9 @@ private struct ArmResult {
     var reports: [MicroStepReport] = []
     var optimizerUpdates = 0
     var updatesPerMinute: Double = 0
+    /// Request lifetimes (enqueued, finished) of the completed requests, for the idle fraction.
+    var intervals: [(start: UInt64, end: UInt64)] = []
+    var engine: EngineArmSummary?
 }
 
 func runA2(ctx: RunContext) async throws -> Int32 {
@@ -31,7 +34,7 @@ func runA2(ctx: RunContext) async throws -> Int32 {
     let base = try await BaseModel.load(directory: ctx.args.model)
     let prompts = A1Prompts(tokenizer: base.tokenizer, labels: data.labels)
     let bank = try AdapterBank(base: base)
-    let scheduler = ctx.startScheduler(base: base, bank: bank)
+    let scheduler = try ctx.startServing(base: base, bank: bank)
     ctx.sampler.start()
 
     let armSeconds = ctx.args.minutes * 60
@@ -65,6 +68,7 @@ func runA2(ctx: RunContext) async throws -> Int32 {
                 config: TrainingConfig(seed: ctx.args.seed, epochs: 1000))
             adapter = id
         }
+        let countersAtStart = ctx.engineCounters()
         let armStart = DispatchTime.now().uptimeNanoseconds
         ctx.log.append("arm_start", values: ["arm": Double(index), "candidate": candidate ? 1 : 0], at: armStart)
         if let trainer { scheduler.attach(trainer) }
@@ -92,6 +96,7 @@ func runA2(ctx: RunContext) async throws -> Int32 {
                 recordCompletion(ctx.log, id: id, adapter: nil, tokens: c.tokens.count, c)
                 // A request that did not produce all 64 tokens counts as failed.
                 if c.tokens.count != 64 { result.failed += 1 }
+                result.intervals.append((c.enqueuedNanos, c.finishedNanos))
                 let ttft = Double(c.firstTokenNanos - c.enqueuedNanos) / 1e9
                 result.ttft.append(ttft)
                 result.ttftByIndex[i] = ttft
@@ -103,6 +108,10 @@ func runA2(ctx: RunContext) async throws -> Int32 {
         // The next arm must not start while this arm's last micro-step is still running.
         await scheduler.detachJobAndWait()
         result.drainEndNanos = DispatchTime.now().uptimeNanoseconds
+        if let a = countersAtStart, let b = ctx.engineCounters() {
+            let idle = IdleFraction.compute(intervals: result.intervals, windowStart: armStart, windowEnd: windowEnd)
+            result.engine = EngineArmSummary.between(start: a, end: b, idleFraction: idle)
+        }
         ctx.log.append("arm_end", values: ["arm": Double(index), "candidate": candidate ? 1 : 0])
         if candidate, let adapter {
             let steps = scheduler.microStepReports.filter { $0.endNanos > armStart && $0.startNanos < windowEnd }
@@ -164,7 +173,7 @@ func runA2(ctx: RunContext) async throws -> Int32 {
     }
 
     func armJSON(_ a: ArmResult) -> JSONNode {
-        .object([
+        var fields: [String: JSONNode] = [
             "system": armSystem(a),
             "arm": .int(a.index), "candidate": .bool(a.candidate), "requests": .int(a.requests),
             "failed_requests": .int(a.failed),
@@ -174,7 +183,9 @@ func runA2(ctx: RunContext) async throws -> Int32 {
             "micro_step_span_seconds": .stats(Stats(values: a.spanSeconds)),
             "optimizer_updates": .int(a.optimizerUpdates),
             "optimizer_updates_per_minute": .number(a.updatesPerMinute),
-        ])
+        ]
+        if let e = a.engine { fields["engine"] = e.json }
+        return .object(fields)
     }
     let results: [String: JSONNode] = [
         "minutes_per_arm": .number(ctx.args.minutes),
@@ -198,10 +209,10 @@ func runA2(ctx: RunContext) async throws -> Int32 {
     let p50 = candTTFT.p50, bp50 = baseTTFT.p50
     let verdicts = [
         Verdict.atMost("failed_requests", value: Double(failed), threshold: 0),
-        Verdict.atMost("ttft_p50_seconds", value: p50, threshold: (bp50 ?? .nan) * 1.10),
+        Verdict.atMost("ttft_p50_seconds", value: p50, limit: bp50.map { $0 * 1.10 }),
         Verdict.atMost(
             "ttft_p99_seconds", value: candTTFT.p99,
-            threshold: (baseTTFT.p99 ?? .nan) + (pieceStats.p99 ?? .nan) + 0.100),
+            limit: baseTTFT.p99.flatMap { b in pieceStats.p99.map { b + $0 + 0.100 } }),
         Verdict.atMost("longest_piece_p99_seconds", value: pieceStats.p99, threshold: 0.25),
         Verdict.atLeast("optimizer_updates_per_minute_min_arm", value: minUpdates, threshold: 1.0),
     ]
