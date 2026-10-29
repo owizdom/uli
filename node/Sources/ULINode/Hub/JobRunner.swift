@@ -256,11 +256,11 @@ public final class JobRunner: @unchecked Sendable {
     }
 
     private static func verify(_ data: Data, expectedBytes: Int64, sha256 expected: String, what: String) throws {
-        guard Int64(data.count) == expectedBytes else {
-            throw ULIError.hub("\(what): \(data.count) bytes, the assignment says \(expectedBytes)")
-        }
         guard Self.sha256(data) == expected else {
             throw ULIError.hub("\(what): sha256 differs from the assignment's")
+        }
+        guard Int64(data.count) == expectedBytes else {
+            throw ULIError.hub("\(what): \(data.count) bytes, the assignment says \(expectedBytes)")
         }
     }
 

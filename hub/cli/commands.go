@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -375,6 +376,16 @@ func Grade(content, expected string) bool {
 	return strings.TrimSpace(first) == expected
 }
 
+// evalAnswer is one line of the --answers file; Index is the zero-based row of the dataset.
+type evalAnswer struct {
+	Index    int    `json:"index"`
+	Query    string `json:"query"`
+	Expected string `json:"expected"`
+	Answer   string `json:"answer"`
+	Correct  bool   `json:"correct"`
+	Error    string `json:"error,omitempty"`
+}
+
 // runEval sends every n-th row of a chat dataset to a model and grades the answers.
 func runEval(env Env, args []string) error {
 	fs := flag.NewFlagSet("eval", flag.ContinueOnError)
@@ -382,6 +393,7 @@ func runEval(env Env, args []string) error {
 	every := fs.Int("every", 5, "grade every n-th row")
 	sysFile := fs.String("system-file", "", "file whose text is sent as the system message")
 	record := fs.String("record", "", "job to record the result on")
+	answers := fs.String("answers", "", "file that receives one JSON line per graded row")
 	pos, err := parseFlags(fs, args)
 	if err != nil {
 		return err
@@ -407,7 +419,8 @@ func runEval(env Env, args []string) error {
 		return err
 	}
 	lines := strings.Split(strings.TrimRight(string(data), "\n"), "\n")
-	correct, total := 0, 0
+	var answerLog bytes.Buffer
+	correct, total, failed := 0, 0, 0
 	for i := 0; i < len(lines); i += *every {
 		var row struct{ Messages []chatMessage }
 		if err := json.Unmarshal([]byte(lines[i]), &row); err != nil || len(row.Messages) < 2 {
@@ -415,18 +428,31 @@ func runEval(env Env, args []string) error {
 		}
 		user, want := row.Messages[len(row.Messages)-2], row.Messages[len(row.Messages)-1]
 		got, _, err := c.ask(model, append(append([]chatMessage(nil), system...), user), evalMaxTokens)
-		if err != nil {
-			return err
-		}
 		total++
-		if Grade(got, want.Content) {
+		ok := err == nil && Grade(got, want.Content)
+		if ok {
 			correct++
 		}
+		entry := evalAnswer{Index: i, Query: user.Content, Expected: want.Content, Answer: got, Correct: ok}
+		if err != nil {
+			failed++
+			entry.Error = err.Error()
+		}
+		line, _ := json.Marshal(entry)
+		answerLog.Write(append(line, '\n'))
 	}
 	if total == 0 {
 		return fmt.Errorf("%s has no rows", pos[1])
 	}
+	if *answers != "" {
+		if err := os.WriteFile(*answers, answerLog.Bytes(), 0o600); err != nil {
+			return err
+		}
+	}
 	fmt.Fprintf(env.Stdout, "%s: %.1f%% exact match (%d of %d)\n", model, pct(correct, total), correct, total)
+	if failed > 0 {
+		return fmt.Errorf("%d of %d requests failed and count as wrong; the result was not recorded", failed, total)
+	}
 	if *record != "" {
 		body, _ := json.Marshal(map[string]any{"model": model, "correct": correct, "total": total})
 		if _, err := c.do("POST", "/v1/jobs/"+url.PathEscape(*record)+"/eval", nil, body); err != nil {

@@ -80,6 +80,8 @@ HUB_PID=
 NODE_PID=
 WATCH_PID=
 FAILURES=0
+SUBMITTED=0
+BUNDLING=0
 
 if [ "$DRY_RUN" -eq 1 ]; then
     echo "e2e dry run (nothing is built, started or written)"
@@ -104,8 +106,14 @@ log() {
     if [ -d "$LOG_DIR" ]; then echo "$line" >> "$LOG_DIR/e2e.log"; fi
 }
 
+# die MESSAGE: once a job was submitted, a failure still writes the metadata and manifest before it exits.
 die() {
     echo "e2e: $*" >&2
+    if [ "$SUBMITTED" -eq 1 ] && [ "$BUNDLING" -eq 0 ]; then
+        FAILURES=$((FAILURES + 1))
+        log "e2e: aborted: $*"
+        write_bundle || true
+    fi
     exit 1
 }
 
@@ -165,6 +173,21 @@ check_ports() {
     done
 }
 
+# A queued or training job left in the default hub store would make the new job wait behind it.
+check_hub_store() {
+    local rec state
+    [ "$SMOKE" -eq 0 ] || return 0
+    for rec in "$HUB_DIR"/jobs/*/job.json; do
+        [ -f "$rec" ] || continue
+        state=$(jq -r .state "$rec" 2> /dev/null || echo unreadable)
+        case "$state" in
+            queued | training)
+                die "hub store $HUB_DIR holds a $state job ($(basename "$(dirname "$rec")")) from an earlier run; stop any hub or node, then move $HUB_DIR aside (mv $HUB_DIR $HUB_DIR.old) or set ULI_HOME to another directory"
+                ;;
+        esac
+    done
+}
+
 check_pressure() {
     local level
     level=$(sysctl -n kern.memorystatus_vm_pressure_level 2> /dev/null || echo 0)
@@ -180,6 +203,7 @@ check_measurement_conditions() {
 check_tools
 check_files
 check_ports
+check_hub_store
 if [ "$SKIP_PRECONDITIONS" -eq 1 ]; then
     echo "e2e: skipping AC power, clean tree and memory pressure checks" >&2
 else
@@ -316,6 +340,7 @@ submit() {
     # submit FILE NAME [uli submit flags]
     local file=$1 name=$2
     shift 2
+    SUBMITTED=1
     uli submit "$file" --base "$BASE_ID" --name "$name" "$@" | tee -a "$LOG_DIR/submit.log"
 }
 
@@ -325,8 +350,12 @@ start_watch() {
 }
 
 finish_watch() {
-    # Returns the exit status of `uli watch`; 0 means the job succeeded.
+    # finish_watch [WAIT_STATUS]: returns the exit status of `uli watch`; 0 means the job succeeded.
+    # A non-zero WAIT_STATUS means the job did not end, so the watch is stopped instead of awaited.
     local rc=0
+    if [ -n "$WATCH_PID" ] && [ "${1:-0}" -ne 0 ]; then
+        stop_pid "$WATCH_PID"
+    fi
     if [ -n "$WATCH_PID" ]; then
         wait "$WATCH_PID" || rc=$?
         WATCH_PID=
@@ -363,8 +392,12 @@ smoke_run() {
     local slow
     slow=$(echo "$writes $(echo "$rec" | jq -r '.checkpoint.writeSeconds // 0')" | tr ' ' '\n' | grep -v '^$' \
         | awk '$1 > 0.25 { n++ } END { print n + 0 }')
+    # The runner finishes the job when the last update completes, before the checkpoint cadence check, so the last
+    # checkpoint is the largest multiple of the cadence below totals.updates (the cadence is 1 here).
+    local last_checkpoint
+    last_checkpoint=$(( ($(echo "$rec" | jq -r .totals.updates) - 1) / 1 * 1 ))
     n=1
-    if [ "$(echo "$rec" | jq -r .state)" = "succeeded" ] && [ "$(echo "$rec" | jq -r '.checkpoint.updates')" = "4" ] \
+    if [ "$(echo "$rec" | jq -r .state)" = "succeeded" ] && [ "$(echo "$rec" | jq -r '.checkpoint.updates')" = "$last_checkpoint" ] \
         && [ "$slow" = "0" ] && [ "$chat_code" = "200" ] && [ "$(echo "$rec" | jq -r .dataDeleted)" = "true" ]; then n=0; fi
     verdict S1 "$n" "state=$(echo "$rec" | jq -r .state) lastCheckpoint=$(echo "$rec" | jq -r '.checkpoint.updates') writes>0.25s=$slow chat=$chat_code dataDeleted=$(echo "$rec" | jq -r .dataDeleted)"
     jobs_dir_empty || verdict S1-jobs-dir 1 "node jobs directory not empty"
@@ -415,8 +448,9 @@ smoke_run() {
     sleep 10
     job_json smoke-resume > "$LOG_DIR/smoke-resume-after-kill.json"
     start_node
-    wait_job smoke-resume '.state == "succeeded"' 3600 || true
-    finish_watch || true
+    local wrc=0
+    wait_job smoke-resume '.state == "succeeded"' 3600 || wrc=$?
+    finish_watch "$wrc" || true
     wait_deleted smoke-resume || true
     job_json smoke-resume > "$LOG_DIR/smoke-resume.json"
     local ck
@@ -517,16 +551,20 @@ overnight_run() {
     log "waiting for the job to end"
     rc=0
     wait_job "$name" '.state == "succeeded"' 43200 || rc=$?
-    finish_watch || log "uli watch exited non-zero"
+    finish_watch "$rc" || log "uli watch exited non-zero"
     wait_deleted "$name" || true
     job_json "$name" > "$LOG_DIR/job-final.json"
     api "$HUB_URL/v1/nodes" > "$LOG_DIR/nodes.json"
     [ "$rc" -eq 0 ] || log "the job did not succeed (wait status $rc)"
 
     # A8: every fifth held-out row through the hub, the adapter with the query only, the base with the label list.
+    # An eval that stops with an error still leaves its summary and answers; A8 then fails.
+    local eval_rc=0
     if [ "$(jq -r .state "$LOG_DIR/job-final.json")" = "succeeded" ]; then
-        uli eval "$BASE_ID:$name" "$HELDOUT" --every 5 --record "$name" | tee "$LOG_DIR/eval-adapter.txt"
-        uli eval "$BASE_ID" "$HELDOUT" --every 5 --system-file "$BASE_SYSTEM" --record "$name" | tee "$LOG_DIR/eval-base.txt"
+        uli eval "$BASE_ID:$name" "$HELDOUT" --every 5 --record "$name" --answers "$LOG_DIR/eval-adapter-answers.jsonl" \
+            2>&1 | tee "$LOG_DIR/eval-adapter.txt" || eval_rc=1
+        uli eval "$BASE_ID" "$HELDOUT" --every 5 --system-file "$BASE_SYSTEM" --record "$name" --answers "$LOG_DIR/eval-base-answers.jsonl" \
+            2>&1 | tee "$LOG_DIR/eval-base.txt" || eval_rc=1
     else
         : > "$LOG_DIR/eval-adapter.txt"
         : > "$LOG_DIR/eval-base.txt"
@@ -543,10 +581,10 @@ overnight_run() {
 
     # A8: succeeded, 100 rows each, adapter correct at least base correct plus 15 points.
     n=1
-    if [ "$(jq -r .state "$rec")" = "succeeded" ] && [ "$at" -eq 100 ] && [ "$bt" -eq 100 ] \
+    if [ "$eval_rc" -eq 0 ] && [ "$(jq -r .state "$rec")" = "succeeded" ] && [ "$at" -eq 100 ] && [ "$bt" -eq 100 ] \
         && [ $((ac * 100)) -ge $((bc * 100 + 15 * at)) ]; then n=0; fi
     A8_RESULT=$n
-    verdict A8 "$n" "state=$(jq -r .state "$rec") adapter=$ac/$at base=$bc/$bt (need adapter >= base + 15 points on 100 rows)"
+    verdict A8 "$n" "state=$(jq -r .state "$rec") adapter=$ac/$at base=$bc/$bt (need adapter >= base + 15 points on 100 rows) evalFailed=$eval_rc"
 
     # A7: the pre-kill record trains with a checkpoint; one resume from that checkpoint's updates; the job completes.
     ck=$(jq -r '.checkpoint.updates // 0' "$post")
@@ -581,11 +619,10 @@ A8_RESULT=1
 ADAPTER_COMPARE=
 JOB_NAME=
 
-if [ "$SMOKE" -eq 1 ]; then smoke_run; else overnight_run; fi
-
 # ---------------------------------------------------------------- evidence bundle
 
 write_bundle() {
+    BUNDLING=1
     local clean=false
     [ -z "$(git -C "$ROOT" status --porcelain -- . ':!docs/reports/evidence')" ] && clean=true
     jq -n --arg commit "$(git -C "$ROOT" rev-parse HEAD)" --argjson clean "$clean" \
@@ -608,6 +645,8 @@ write_bundle() {
     done
     printf '%s' "$listing" | jq -R -s 'split("\n") | map(select(length > 0) | split("  ") | {(.[1]): .[0]}) | add' > "$LOG_DIR/manifest.json"
 }
+
+if [ "$SMOKE" -eq 1 ]; then smoke_run; else overnight_run; fi
 
 write_bundle
 if [ "$FAILURES" -eq 0 ]; then
