@@ -458,4 +458,16 @@ milestone; log entries are never edited.
   gate. A4 fails here on its missing adapter file, which exists under main's
   `runs/`. A first run crashed on the `TrainingGate.live()` stub; it now
   refuses instead. The tests stay off `main` until wave 11 makes them green.
+- Wave 11a closed. F12 (patch `0003` call sites, `claude-sonnet-5-5`): N1 to
+  N7 green, 6 of 6 runs after design 0004 amendment 2 corrected N1 and N5;
+  review round 1 (`claude-opus-5-5`) found nothing in scope; three follow-ups
+  fixed (patch header, copyright line now uli's, `patches/README.md`).
+  F13 (per-row binding, adapter store, format, export, `claude-sonnet-5-5`):
+  N8 to N18 green; review round 1 (`claude-opus-5-5`) found two in-scope
+  gaps against section 5.1 (no float32 check; a missing weights file threw a
+  raw Foundation error), fixed with regression tests N15f and N15g; round 2
+  (`claude-opus-5-5`) found nothing in scope and showed both tests fail with
+  the fixes removed. Both merged into `owizdom/m1-int` (`27c0e07`): 194 tests,
+  0 skipped, every earlier pass still passing; red tests remain only in the
+  F14 and F15 tracks. F14 (the EngineV2 driver) started from `27c0e07`.
 

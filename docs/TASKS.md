@@ -119,8 +119,8 @@ change bodies, never the signatures 9a wrote.
 
 | Step | Track | Scope | Owned files |
 |---|---|---|---|
-| 11a | F12 | Patch `0003` call sites: idle branch, `targetForward` bracket, `checkedModelForward` counter; T5 green | `patches/mlx-swift-lm/0003-engine-loop-observer.patch`, `patches/README.md` |
-| 11a | F13 | Row binding in the adapter layer and bank, `AdapterStore`, the format, export; T6 green | `node/Sources/ULINode/AdapterLayer.swift`, `AdapterBank.swift`, `AdapterStore.swift`, new `docs/reference/adapter-format.md`, `docs/reference/README.md`, `docs/architecture/adapter-layer.md` |
+| 11a | F12 | Done 2026-10-29, on `owizdom/m1-int` (`27c0e07`). Patch `0003` call sites: idle branch, `targetForward` bracket, `checkedModelForward` counter; T5 green | `patches/mlx-swift-lm/0003-engine-loop-observer.patch`, `patches/README.md` |
+| 11a | F13 | Done 2026-10-29, on `owizdom/m1-int` (`27c0e07`). Row binding in the adapter layer and bank, `AdapterStore`, the format, export; T6 green | `node/Sources/ULINode/AdapterLayer.swift`, `AdapterBank.swift`, `AdapterStore.swift`, new `docs/reference/adapter-format.md`, `docs/reference/README.md`, `docs/architecture/adapter-layer.md` |
 | 11b | F14 | `EngineScheduler`, the observer, the training thread, `TrainingGate`; T7 and T8 green | `node/Sources/ULINode/EngineScheduler.swift`, `TrainingGate.swift`, `docs/architecture/scheduler.md`, `docs/architecture/overview.md` |
 | 11c | F15 | `uli-node` over `MLXLMServer` (Hummingbird fallback if it does not build); T9 green | `node/Sources/uli-node/**`, new `docs/reference/node-api.md`, new `docs/developer/run-node.md`, `docs/developer/README.md` |
 | 11c | F16 | `uli-bench --engine` with `m0` or `v2`, the `a1-grade` and `a1-equivalence` runs and the A2 and A3 runs on EngineV2, the evidence fields of design 0004 section 8.2, with `ULIMeasureTests` for every new summary field first | `node/Sources/uli-bench/**`, `node/Sources/ULIMeasure/**`, `node/Tests/ULIMeasureTests/**`, `docs/developer/measure.md` |
