@@ -32,7 +32,16 @@ public final class HubClient: HubTransport {
     private let apiKey: String
     private let session: URLSession
 
-    public init(baseURL: URL, apiKey: String, session: URLSession = .shared) {
+    /// A session that keeps no response cache, so downloaded training data exists only where the
+    /// job runner writes it.
+    public static func uncachedSession() -> URLSession {
+        let config = URLSessionConfiguration.ephemeral
+        config.urlCache = nil
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
+        return URLSession(configuration: config)
+    }
+
+    public init(baseURL: URL, apiKey: String, session: URLSession = HubClient.uncachedSession()) {
         self.baseURL = baseURL
         self.apiKey = apiKey
         self.session = session
