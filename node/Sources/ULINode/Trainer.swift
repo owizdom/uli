@@ -456,15 +456,72 @@ public final class Trainer: @unchecked Sendable {
 
 extension Trainer {
     /// True when no micro-step of the current update has run, so `pending` is 0.
-    public var isAtUpdateBoundary: Bool { fatalError("unimplemented") }
+    public var isAtUpdateBoundary: Bool { lock.withLock { pending == 0 } }
 
     /// Throws `ULIError.checkpoint("boundary")` between the micro-steps of one update.
     public func checkpoint(job: String) throws -> TrainerCheckpoint {
-        throw ULIError.unimplemented
+        let (steps, updates, held) = try lock.withLock {
+            guard pending == 0 else {
+                throw ULIError.checkpoint(
+                    "boundary: \(pending) micro-steps of the current update have run")
+            }
+            return (stepsDone, updatesDone, optimizerState.mapValues { $0.innerState() })
+        }
+        let arrays = try bank.arrays(of: adapter)
+        eval(Array(arrays.values) + held.values.flatMap { $0 })
+        return TrainerCheckpoint(
+            job: job, microSteps: steps, updates: updates, examples: sequences.count,
+            config: config, adapter: arrays, moments: held)
     }
 
-    /// Valid before the first micro-step only.
+    /// Valid before the first micro-step only. Every check runs before anything changes.
     public func restore(_ checkpoint: TrainerCheckpoint) throws {
-        throw ULIError.unimplemented
+        try lock.withLock {
+            guard stepsDone == 0, updatesDone == 0, pending == 0, current == nil,
+                optimizerState.isEmpty
+            else { throw ULIError.checkpoint("started: the trainer has already run a micro-step") }
+        }
+        guard checkpoint.examples == sequences.count else {
+            throw ULIError.checkpoint(
+                "examples: checkpoint has \(checkpoint.examples), trainer has \(sequences.count)")
+        }
+        guard checkpoint.config == config else {
+            throw ULIError.checkpoint("config: the checkpoint's training config differs")
+        }
+        let existing = try bank.arrays(of: adapter)
+        guard Set(checkpoint.adapter.keys) == Set(existing.keys),
+            existing.allSatisfy({ checkpoint.adapter[$0.key]!.shape == $0.value.shape })
+        else { throw ULIError.checkpoint("shape: adapter keys or shapes differ from the bank's") }
+        for (key, state) in checkpoint.moments {
+            guard let parameter = existing[key], state.count == 3,
+                state[0].shape == parameter.shape, state[1].shape == parameter.shape,
+                state[2].ndim == 0
+            else { throw ULIError.checkpoint("shape: moments of \(key) do not fit the adapter") }
+        }
+        guard checkpoint.microSteps >= 0, checkpoint.microSteps <= totalSteps else {
+            throw ULIError.checkpoint("counters: \(checkpoint.microSteps) micro-steps is out of range")
+        }
+
+        // Each state is built by AdamW's own `newState`, then its three arrays are overwritten,
+        // so every later update still runs `applySingle` on a state mlx made.
+        var restored: [String: AdamState] = [:]
+        var written: [MLXArray] = []
+        for (key, saved) in checkpoint.moments {
+            let state = optimizer.newState(parameter: existing[key]!)
+            let slots = state.innerState()
+            guard slots.count == 3 else {
+                throw ULIError.checkpoint("shape: the optimizer state of \(key) has \(slots.count) arrays")
+            }
+            for (slot, value) in zip(slots, saved) { slot._updateInternal(value) }
+            written.append(contentsOf: slots)
+            restored[key] = state
+        }
+        eval(Array(checkpoint.adapter.values) + written)
+        try bank.replace(adapter, arrays: checkpoint.adapter)
+        lock.withLock {
+            optimizerState = restored
+            stepsDone = checkpoint.microSteps
+            updatesDone = checkpoint.updates
+        }
     }
 }
