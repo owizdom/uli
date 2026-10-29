@@ -101,7 +101,9 @@ func runA1Equivalence(ctx: RunContext) async throws -> Int32 {
     ]
     // Design 0004 section 11.6, A1e: all losses and every adapter array bit-identical.
     let verdicts = [
-        Verdict.atLeast("steps_compared", value: Double(report.stepsCompared), threshold: Double(steps)),
+        // The bar is the design's 200 micro-steps (design 0004 section 8.1), not `--steps`, so a
+        // shorter smoke run cannot report a pass.
+        Verdict.atLeast("steps_compared", value: Double(report.stepsCompared), threshold: 200),
         Verdict.atMost("loss_mismatches", value: Double(report.lossMismatches.count + (report.lossCountMismatch ? 1 : 0)), threshold: 0),
         Verdict.atMost("array_mismatches", value: Double(report.arrayMismatches.count), threshold: 0),
         Verdict.atMost("initial_adapter_mismatch", value: sameStart ? 0 : 1, threshold: 0),
