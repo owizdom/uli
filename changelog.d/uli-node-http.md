@@ -1,0 +1,1 @@
+- `uli-node` serves OpenAI-style chat completions on 127.0.0.1 through EngineV2, with plain and streamed responses. A request picks an adapter with the model name `<base-id>:<adapter-id>`. `uli-node import-adapter` adds an M0 adapter file to the node's store. See [the node API](docs/reference/node-api.md).
