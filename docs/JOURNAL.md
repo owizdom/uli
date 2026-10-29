@@ -416,3 +416,15 @@ milestone; log entries are never edited.
   frozen reports and in evidence bundles resolve through the
   [commit map](reports/commit-map.md); `docs/TASKS.md` cites the new ones.
 
+### 2026-10-29
+
+- M1 started on the approver's word. Three read-only scouts
+  (`claude-haiku-5-5`), reports in `docs/reports/2026-10-29-m1-scout-*.md`.
+  The orchestrator checked the load-bearing citations against the code: the
+  engine queue (`EngineLoopV2.swift:892-893`), the idle branch and its 1 ms
+  re-arm (`:3115-3132`, `:3202-3206`, `:354`), `enqueue` through
+  `engineQueue.async` without a wake (`:2123-2130`), and `cacheSalt`
+  replacing the hash scope (`PrefixCacheV2.swift:185-190`). Pre-mortem rank 5
+  does not hold: EngineV2 is driven through public API, plus one idle-hook
+  patch. The architect (`claude-opus-5-5`) is drafting design 0004.
+

@@ -24,3 +24,7 @@ commit hashes from before a message-only rewrite of `main`; the
 | 2026-10-28 | [A2 on a quiet machine, repeat](2026-10-28-a2-quiet-repeat.md): passes again; longest piece p99 0.130 s, 1.1 updates per minute in the slowest arm |
 | 2026-10-28 | [M0 go or no-go](2026-10-28-m0-go-no-go.md): A3, A5, A6 met; A1 and A2 not met; no kill criterion met; continue with named levers |
 | 2026-10-28 | [M0 close](2026-10-28-m0-close.md): A1, A2, A3, A5, A6 all pass on the 16 GiB M1 Pro; supersedes the morning's go or no-go; margins on free memory and update rate |
+| 2026-10-29 | [M1 scout A: driving EngineV2](2026-10-29-m1-scout-a-enginev2.md): public API drives it; no idle hook, so patch `0003` goes in the idle branch; the loop polls every 1 ms on a private serial queue |
+| 2026-10-29 | [M1 scout B: per-request adapters](2026-10-29-m1-scout-b-adapters.md): no per-row adapter channel in EngineV2; prefix-cache hash has no adapter input, `cacheSalt` can separate them; upstream LoRA cannot read uli's files as written |
+| 2026-10-29 | [M1 scout C: node, pins and harness](2026-10-29-m1-scout-c-node.md): MLXLMServer is reusable but ships a single-request engine; the mlx-swift pin gap is one submodule bump |
+
