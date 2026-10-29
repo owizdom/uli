@@ -188,6 +188,12 @@ public struct EngineConfigRecord: Equatable, Sendable {
 
 extension EngineConfigRecord {
     public var json: JSONNode { .object(fields) }
+
+    /// The `gate` entry for a run whose training gate checks MLX headroom alone: it names the
+    /// policy and carries no pressure, free-memory or swap threshold, because none is applied.
+    public static func headroomOnlyGate(headroomBytes: Int) -> [String: JSONNode] {
+        ["policy": .string("mlx-headroom-only"), "headroomBytes": .int(headroomBytes)]
+    }
 }
 
 // MARK: - A1e: bit-for-bit comparison
