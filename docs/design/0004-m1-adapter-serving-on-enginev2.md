@@ -842,6 +842,23 @@ enter no verdict. `summary.json` records them under `training_warmup`
 reaches no update within 300 s makes the run invalid. A2 on the M0 engine is
 unchanged.
 
+### 10.7 Amendment 7, 2026-10-29: A1e trains through idle calls without the system gate
+
+Run `2026-10-29-a1-equivalence-80be01ea` was invalid: "idle-call training
+stalled after 3 micro-steps". About 28 s into the idle pass, system memory
+pressure reached warning and stayed there for 300 s. Compressed memory rose
+from 0.5 GB to 7.9 GB while the bench's own MLX memory held at 5.14 GB, so
+other applications on the 16 GiB Mac caused it. The live gate refused every
+piece, and with the GPU idle the system compressed the model's memory, so
+pressure did not recover.
+
+A1e checks that training through idle calls computes what the trainer
+computes alone. The gate's policy is tested by N31 and N32. A1e's idle pass
+therefore uses a gate that checks only MLX headroom, built from
+`TrainingGate`'s public initializer, and its bundle records
+`"gate": "mlx-headroom-only"`. A2 and every other run keep
+`TrainingGate.live()`.
+
 ## 11. Acceptance tests
 
 Fixtures. Tiny: `TinySupport.makeBase()` (a 4-bit `Qwen35TextModel`),
