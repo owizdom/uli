@@ -36,10 +36,13 @@ extension NodeSuite {
             _ base: BaseModel, adapter name: String = "t", examples: Int = 8,
             config: TrainingConfig = config, adapterConfig: AdapterConfig = rank4
         ) throws -> (AdapterBank, Trainer) {
-            let bank = try AdapterBank(base: base)
+            // A model holds one adapter bank, so each trainer gets its own copy of the seeded
+            // tiny base; every copy has the same weights as `base`.
+            let own = try Tiny.makeBase()
+            let bank = try AdapterBank(base: own)
             try makeAdapter(bank, AdapterID(name), seed: 2, config: adapterConfig)
             let trainer = try Trainer(
-                base: base, bank: bank, adapter: AdapterID(name),
+                base: own, bank: bank, adapter: AdapterID(name),
                 examples: Tiny.examples(examples), config: config)
             return (bank, trainer)
         }
