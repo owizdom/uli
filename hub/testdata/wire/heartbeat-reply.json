@@ -1,0 +1,12 @@
+{
+  "assign": {
+    "id": "j-7f3a0c11",
+    "name": "banking77",
+    "base": "qwen3.5-9b",
+    "config": {"epochs": 3, "decayEpochs": 1, "learningRate": 0.0001, "seed": 0,
+               "rank": 8, "scale": 10, "accumulation": 4, "maxTokens": 256, "checkpointEvery": 25},
+    "dataset": {"sha256": "<sha256>", "bytes": 655360, "rows": 2000},
+    "checkpoint": {"sha256": "<sha256>", "bytes": 196608000, "updates": 600, "microSteps": 2400}
+  },
+  "cancel": []
+}
