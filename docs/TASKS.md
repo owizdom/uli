@@ -151,3 +151,26 @@ Constraint during any measurement run: no builds or test runs on the machine.
 | Request events lack `engine_first_token_offset_ns` (design 0004 section 8.2); `EngineScheduler.usage(of:)` is internal | F16 review round 1 |
 | `gate_skip` events carry skip counters, not the gate's own readings (section 8.2); the 500 ms samples hold pressure, free memory and swap-outs | F16 review round 1 |
 
+
+## M2, the hub
+
+Started 2026-10-29 on the approver's word. Scope and exit per spec 0001
+section 6: jobs, store, routing, CLI and checkpoint resume; A7 to A10 pass.
+Tracks after wave 13 are set by design 0005 and may change with it.
+
+### Wave 13: scouts and design
+
+| Step | Track | Scope | Writes |
+|---|---|---|---|
+| 13a | S4, S5, S6 | Read-only scouts: S4 the node's surfaces for M2 (store, HTTP, scheduler, cancel); S5 trainer state a checkpoint must hold and whether optimizer state serializes; S6 repo conventions for a Go module, the Banking77 data and prompt path end to end, and the A1 grading prompt against the HTTP chat path | Reports in `docs/reports/`, written by the orchestrator |
+| 13b | C3 | Design 0005: hub API, job states, store, routing, node and hub protocol, checkpoint format, job folder lifecycle, CLI, A7 and A8 measurement | New `docs/design/0005-*.md` |
+| 13c | | Spec 0001 amendment for A7 measured inside the A8 run, if the approver accepts it with design 0005 | `docs/specs/0001-uli-v1.md` |
+| 13d | | Approver reads design 0005 | |
+
+### Waves 14 to 16 (planned, fixed by design 0005)
+
+| Wave | Content |
+|---|---|
+| 14 | Failing tests: Go jobs, store and API; Go routing over fake nodes (A9); Swift checkpoint round trip and bit-identical resume; Swift job folder lifecycle (A10); Swift hub client against a fake hub |
+| 15 | Hub core; hub routing; node checkpoint and resume; node job runner; `uli` CLI; `demo/e2e.sh` |
+| 16 | Review R4, full Go and Swift suites, a short end-to-end smoke run, the overnight A7 and A8 run, M2 close |
