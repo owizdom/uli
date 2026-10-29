@@ -1,5 +1,5 @@
 // Design 0004 sections 1 to 3: the EngineV2 driver, the loop observer that trains in the
-// gaps, per-request adapter rows and the fail-closed paths. Track F14.
+// gaps, per-request adapter rows and the fail-closed paths.
 //
 // Written from the package's MIT benchmark driver (BenchCBv2Core, `makeV2Engine`) and the
 // public EngineV2 API. Nothing here reads or copies Layr-Labs/d-inference.

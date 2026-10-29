@@ -1,4 +1,4 @@
-// Regression tests for review finding R1 on track F8: a window's swap-outs count from the last
+// Regression tests for the arm swap-out window: a window's swap-outs count from the last
 // sample before the window, so swap-outs at the window's edges belong to it (design 0002,
 // amendment 7, "the swap-outs during the arm").
 

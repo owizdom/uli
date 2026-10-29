@@ -1,4 +1,4 @@
-// Design 0004 section 11.3, N19 to N30 and N32: the EngineV2 driver (track T7).
+// Design 0004 section 11.3, N19 to N30 and N32: the EngineV2 driver.
 // N31 (the training gate) is in TrainingGateTests.swift.
 
 import Foundation

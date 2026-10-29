@@ -1,7 +1,4 @@
-// Design 0004 section 11.3, N31: the training gate with injected readings (track T7).
-//
-// Note: TrainingGate.check() is a fatalError stub, so running this suite before the gate is
-// implemented stops the process instead of failing a test.
+// Design 0004 section 11.3, N31: the training gate with injected readings.
 
 import Foundation
 import Testing

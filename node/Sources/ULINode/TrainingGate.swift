@@ -1,4 +1,4 @@
-// Design 0004 section 7.1: the gate every training piece passes. Track F14.
+// Design 0004 section 7.1: the gate every training piece passes.
 
 import Foundation
 import MLX

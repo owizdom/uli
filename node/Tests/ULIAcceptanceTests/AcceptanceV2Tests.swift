@@ -1,6 +1,5 @@
 // Design 0004 section 11.4: A4, A5v2, A5b and A3v2 on ~/.uli/models/Qwen3.5-9B-MLX-4bit-mtp,
-// through EngineScheduler. They fail until the EngineScheduler, AdapterStore and
-// export stubs are implemented.
+// through EngineScheduler.
 
 import Foundation
 import MLX

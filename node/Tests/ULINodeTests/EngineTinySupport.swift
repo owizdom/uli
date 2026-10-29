@@ -1,8 +1,7 @@
-// Shared helpers for the EngineV2 driver and gate tests (design 0004 section 11.3, track T7).
+// Shared helpers for the EngineV2 driver and gate tests (design 0004 section 11.3).
 //
-// Every dependency on a test seam that design 0004 section 11.3 calls "internal" is
-// concentrated in `EngineSeam` below, so the implementer of `EngineScheduler` (track F14)
-// adds exactly the members listed there and nothing else in the tests needs to change:
+// Every use of an internal test seam (design 0004 section 10.1) goes through `EngineSeam`
+// below. The seams:
 //
 //   EngineScheduler (internal, reachable through @testable import):
 //     var eventLog: [(kind: String, ids: [UInt64])]
@@ -59,7 +58,7 @@ struct EngineLog {
     }
 }
 
-/// The only place the tests touch driver seams that the stubs do not yet declare.
+/// The only place the tests touch the driver's internal test seams (design 0004 section 10.1).
 enum EngineSeam {
     static func log(_ s: EngineScheduler) -> EngineLog {
         EngineLog(events: s.eventLog.map { .init(kind: $0.kind, ids: $0.ids) })
@@ -115,8 +114,7 @@ enum EngineTiny {
         }
     }
 
-    /// Builds the tiny base, the bank, an optional store and the scheduler. Every step that
-    /// the stubs have not implemented throws, which fails the test without a crash.
+    /// Builds the tiny base, the bank, an optional store and the scheduler.
     static func makeRig(
         withStore: Bool = false, gate: TrainingGate? = nil, config: EngineSchedulerConfig = config()
     ) throws -> Rig {

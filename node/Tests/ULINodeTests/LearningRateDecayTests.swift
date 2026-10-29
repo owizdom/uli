@@ -1,4 +1,4 @@
-// Track F10: linear learning-rate decay over the last epochs of a job.
+// Linear learning-rate decay over the last epochs of a job.
 //
 // The rate of the update applied by micro-step `step` (1-based, the micro-step whose end
 // triggers the update) is
