@@ -55,7 +55,7 @@ Defaults are in `NodeOptions` (`node/Sources/uli-node/NodeOptions.swift`).
 ## Troubleshooting
 
 - Metal library not found: the metallib is missing beside the executable; see the prerequisites.
-- 404 on a valid adapter: `GET /v1/models` shows what the store holds for this base. An adapter stored under a different base revision is refused at load.
+- 404 on a valid adapter: `GET /v1/models` shows what the store holds. An adapter stored under a different base revision is listed but fails its load check, and the request answers 500.
 - Out of memory on a 16 GiB Mac: lower `--kv-mib`, and close other model processes.
 
 ## Related

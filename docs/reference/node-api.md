@@ -46,7 +46,7 @@ Other library routes (`/v1/completions`, `/v1/responses`, `/v1/embeddings`) are 
 | `stop` | A non-empty list is refused with 400 |
 | image, video or audio content parts | Refused with 400 |
 
-Generation stops at `<|im_end|>` or `<|endoftext|>` when the tokenizer has them, or at `max_tokens`. Fields not listed (for example `logprobs`, `top_k`, penalties) are not read by the engine and have no effect.
+Generation stops at `<|im_end|>` or `<|endoftext|>` when the tokenizer has them, or at `max_tokens`. Fields not listed (for example `logprobs`, `top_k`, penalties) are not read by the engine and have no effect. `logprobs` is not supported: the server library's request type has no such field, so the node cannot refuse it (design 0004 amendment 5).
 
 ## Status codes
 
@@ -56,12 +56,11 @@ Refusals use the OpenAI error body with a `code` (`NodeHTTPError` in `node/Sourc
 |---|---|---|
 | 400 | Invalid adapter id | `invalid_adapter_id` |
 | 400 | `tools`, `stop`, media, or `seed` with sampling | `tools_unsupported`, `stop_unsupported`, `media_unsupported`, `seed_unsupported` |
-| 400 | Missing `model` | `missing_model` |
 | 404 | Base id differs from the served one | `model_not_found` |
 | 404 | Adapter id valid but not stored | `adapter_not_found` |
 | 409 | The named adapter is attached to a trainer | `adapter_training` |
 | 409 | Adapter requests are disabled after an engine fault | `adapters_disabled` |
-| 429 | Engine at capacity, or no adapter slot free | `engine_capacity` |
+| 429 | Engine at capacity, or every adapter in memory is pinned (a request over the four-adapter cap waits instead) | `engine_capacity` |
 | 503 | The node is shutting down | `stopped` |
 
 ## Not served
