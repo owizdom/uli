@@ -42,13 +42,16 @@ flowchart TB
 4. `create` draws `lora_a` uniformly in plus or minus 1/sqrt(input dims) from the
    seed and sets `lora_b` to zero, so a new adapter's output equals the base.
 5. For EngineV2 forwards, `bindRows` gives each row its own adapter, or none. It
-   resolves each distinct adapter once and builds a row-index array per adapter, plus
-   the base rows and the permutation that restores row order. A wrapped layer then
-   takes the rows of each adapter, adds that adapter's term to the matching slice of
-   the base output, and joins the slices in row order. Base rows are copied from the
-   base output untouched. When one adapter owns every row the layer adds the term
-   directly, and when every row is base it returns the base output. `clearRows`
-   removes the row binding, and a row binding takes precedence over the single one.
+   resolves each distinct adapter once and records the adapter group of every
+   row (`AdapterBinding.Rows.rowGroup`). A wrapped layer then walks the rows in
+   order. An adapter row gets its low-rank term on its own `[1, L, in]` slice,
+   the single-row formula, added to that row of the base output. A base row is
+   copied from the base output untouched. The slices are joined in row order.
+   Per-row terms make an adapter row's rounding independent of how many rows
+   share the adapter, which A4 needs to match a one-request reference exactly.
+   The cost is one small matmul pair per adapter row per layer. When every row
+   is base the layer returns the base output. `clearRows` removes the row
+   binding, and a row binding takes precedence over the single one.
 6. `AdapterStore` keeps adapters on disk, each in a directory with a sidecar, and
    holds at most `maxResident` of them in the bank. `acquire` loads and pins an
    adapter, `release` unpins it, and the least recently released unpinned adapter

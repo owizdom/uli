@@ -237,7 +237,7 @@ public final class AdapterBank: @unchecked Sendable {
 // Per-row binding for EngineV2 forwards (design 0004 section 3.1).
 extension AdapterBank {
     /// Binds `adapters[i]` to row i of the next forward's batch, `nil` meaning the base
-    /// model. Resolves each distinct adapter once and builds its row-index array here, so
+    /// model. Resolves each distinct adapter once and records each row's adapter here, so
     /// the wrapped layers only read the binding. Throws `unknownAdapter` and leaves the
     /// previous row binding in place.
     func bindRows(_ adapters: [AdapterID?]) throws {
@@ -250,23 +250,12 @@ extension AdapterBank {
             }
         }
         var groups: [AdapterBinding.RowGroup] = []
-        var order: [Int32] = []
-        for (id, entry) in resolved {
-            let indices = adapters.indices.filter { adapters[$0] == id }.map { Int32($0) }
-            order.append(contentsOf: indices)
-            groups.append(
-                .init(
-                    arrays: entry.arrays, scale: entry.config.scale,
-                    rows: MLXArray(indices)))
+        var rowGroup = [Int](repeating: -1, count: adapters.count)
+        for (gi, (id, entry)) in resolved.enumerated() {
+            for r in adapters.indices where adapters[r] == id { rowGroup[r] = gi }
+            groups.append(.init(arrays: entry.arrays, scale: entry.config.scale))
         }
-        let baseIndices = adapters.indices.filter { adapters[$0] == nil }.map { Int32($0) }
-        order.append(contentsOf: baseIndices)
-        var restore = [Int32](repeating: 0, count: order.count)
-        for (position, row) in order.enumerated() { restore[Int(row)] = Int32(position) }
-        binding.rows = .init(
-            count: adapters.count, groups: groups,
-            baseRows: baseIndices.isEmpty ? nil : MLXArray(baseIndices),
-            restore: MLXArray(restore))
+        binding.rows = .init(count: adapters.count, groups: groups, rowGroup: rowGroup)
     }
 
     /// Removes the row binding. The single binding, if any, applies again.
