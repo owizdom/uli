@@ -121,7 +121,7 @@ change bodies, never the signatures 9a wrote.
 |---|---|---|---|
 | 11a | F12 | Done 2026-10-29, on `owizdom/m1-int` (`27c0e07`). Patch `0003` call sites: idle branch, `targetForward` bracket, `checkedModelForward` counter; T5 green | `patches/mlx-swift-lm/0003-engine-loop-observer.patch`, `patches/README.md` |
 | 11a | F13 | Done 2026-10-29, on `owizdom/m1-int` (`27c0e07`). Row binding in the adapter layer and bank, `AdapterStore`, the format, export; T6 green | `node/Sources/ULINode/AdapterLayer.swift`, `AdapterBank.swift`, `AdapterStore.swift`, new `docs/reference/adapter-format.md`, `docs/reference/README.md`, `docs/architecture/adapter-layer.md` |
-| 11b | F14 | `EngineScheduler`, the observer, the training thread, `TrainingGate`; T7 and T8 green | `node/Sources/ULINode/EngineScheduler.swift`, `TrainingGate.swift`, `docs/architecture/scheduler.md`, `docs/architecture/overview.md` |
+| 11b | F14 | Done 2026-10-29, on `owizdom/m1-int` (`688c3ec`), after three review rounds. `EngineScheduler`, the observer, the training thread, `TrainingGate`; T7 and T8 green | `node/Sources/ULINode/EngineScheduler.swift`, `TrainingGate.swift`, `docs/architecture/scheduler.md`, `docs/architecture/overview.md` |
 | 11c | F15 | `uli-node` over `MLXLMServer` (Hummingbird fallback if it does not build); T9 green | `node/Sources/uli-node/**`, new `docs/reference/node-api.md`, new `docs/developer/run-node.md`, `docs/developer/README.md` |
 | 11c | F16 | `uli-bench --engine` with `m0` or `v2`, the `a1-grade` and `a1-equivalence` runs and the A2 and A3 runs on EngineV2, the evidence fields of design 0004 section 8.2, with `ULIMeasureTests` for every new summary field first | `node/Sources/uli-bench/**`, `node/Sources/ULIMeasure/**`, `node/Tests/ULIMeasureTests/**`, `docs/developer/measure.md` |
 
@@ -137,3 +137,15 @@ Constraint during any measurement run: no builds or test runs on the machine.
 | 12d | | A3 and A2 on EngineV2, other applications closed, free memory recorded | Evidence bundles and one report |
 | 12e | | A1 on EngineV2: grade the saved round-2 adapter (`a1-grade`) and the 200-micro-step equivalence check (`a1-equivalence`), design 0004 section 8.1 | Evidence bundles and report |
 | 12f | | M1 close against spec 0001 section 6 | `docs/reports/` |
+
+### M1 follow-ups (not blocking; logged from reviews)
+
+| Item | Source |
+|---|---|
+| A cheaper batch-invariant layout for adapter rows, kept only if A4 still passes (per-row terms cost about 25% decode with four rows on one adapter) | Design 0004 amendment 3 |
+| A test that a request ending while its adapter load is in flight leaves no pin; idle-call cancel routing covered by N39d | F14 review round 2, dropped by the approver |
+| A test for at most one adapter load per forward boundary; N40a checks the adapter request succeeded | F14 review round 3 |
+| `attach` pins the new trainer adapter before releasing the old one, so a load in that window can see five pinned adapters | F14 review round 3 |
+| Errors outside `adapterFile` on `importFile` with an unreadable source, and on acquire of a non-safetensors file with a matching hash | F13 review round 2 |
+| The engine branch with no plan assignments neither forwards nor goes idle, so a pending load waits for the next forward or idle call | F14 review round 3 |
+

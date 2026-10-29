@@ -488,4 +488,10 @@ milestone; log entries are never edited.
   `f2a9832` with the real model: 202 tests, 0 skipped; failing only N33 to N38
   (F15) and A5v2, which failed once while the full suite kept memory pressure
   above normal (the live gate refused, as designed) and passed on a quiet run.
+- F14 review round 3 (`claude-opus-5-5`): no in-scope finding; N40a, N39c and
+  N40b each fail with their change removed; EngineScheduler 21 of 21 and
+  AcceptanceV2 4 of 4 on the real model. Loop closed. Merged into
+  `owizdom/m1-int` at `688c3ec` (tree identical to the reviewed and tested
+  branch). Wave 11b done. Follow-ups listed in `docs/TASKS.md`. Paused for the
+  approver before F15 and F16, at the approver's request.
 
