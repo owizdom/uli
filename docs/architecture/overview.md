@@ -2,7 +2,7 @@
 
 > Last updated: 2026-10-29
 
-How the parts of the uli node fit together on one Mac at M0 and M1, and which
+How the parts of the uli node fit together on one Mac at M0, M1 and M2, and which
 page explains each part. For anyone new to `node/`.
 
 ## Context
@@ -10,7 +10,7 @@ page explains each part. For anyone new to `node/`.
 A node holds one base model in memory, serves requests from it, and trains a
 customer's adapter on the same weights whenever no request is waiting (spec
 0001, section 1). M0 is one node on one Mac with no hub; the hub, routing and
-job API arrive at M2. M1 replaces the M0 serving loop with Darkbloom's EngineV2,
+job API arrive at M2, where the node gains a client of the hub. M1 replaces the M0 serving loop with Darkbloom's EngineV2,
 which batches requests and serves several adapters side by side
 ([design 0004](../design/0004-m1-adapter-serving-on-enginev2.md)).
 
@@ -43,6 +43,17 @@ flowchart TB
   Store[AdapterStore: LRU in memory and on disk] --> Bank2
 ```
 
+At M2 a `JobRunner` joins the node to a hub:
+
+```mermaid
+flowchart TB
+  Hub[Hub: jobs, files, routing] <-->|heartbeat every 2 s, file GET and PUT| JR[JobRunner]
+  JR -->|runOnIdle: create adapter, build Trainer, restore, checkpoint, save| ES2[EngineScheduler]
+  JR -->|attach, detach| ES2
+  Hub -->|chat proxied to the node| NE[NodeEngine]
+  NE -->|cache miss: GET adapter, runOnIdle import| ES2
+```
+
 1. `BaseModel.load` loads the Qwen3.5 artifact through `LLMModelFactory`.
 2. `AdapterBank` replaces the target linear layers once with adapter layers
    that share the base weights. Adapters are plain arrays held by the bank; one
@@ -62,6 +73,12 @@ flowchart TB
    mode, `0002` exposes the model one layer at a time, and `0003` adds the
    engine loop observer.
 
+7. At M2 `JobRunner` (`node/Sources/ULINode/Hub/JobRunner.swift`) sends the hub a heartbeat every
+   2 s and runs the one job the hub assigns: it downloads the dataset into `jobs/<id>/`, builds the
+   `Trainer` through `EngineScheduler.runOnIdle`, attaches it, uploads a checkpoint every
+   `checkpointEvery` updates, and on completion stores the adapter and uploads it. The hub, not the
+   node, remembers the job across a node restart ([design 0005](../design/0005-m2-hub-jobs-and-resume.md)).
+
 ## Invariants
 
 1. One thread runs all GPU work (`Scheduler.run`).
@@ -74,6 +91,11 @@ flowchart TB
 5. On `EngineScheduler`, no piece runs while any request is outstanding, and a
    base row is unchanged by adapter rows in its batch (`EngineScheduler.idleBody`,
    `AdapterBank.bindRows`).
+6. Every MLX call the job runner makes runs on the training thread through `EngineScheduler.runOnIdle`
+   (`JobRunner.prepare`, `JobRunner.checkpoint`, `JobRunner.finish`, `NodeEngine.fetch`).
+7. Training data exists on the node only under `jobs/<id>/` (mode 0700) and is deleted when the job
+   succeeds, fails or is cancelled, and when the node starts (`JobRunner.end`,
+   `JobRunner.clearJobsDirectory`).
 
 ## Failure modes
 
@@ -89,6 +111,7 @@ bank, the trainer and the scheduler.
 | Trainer | `node/Sources/ULINode/Trainer.swift` (`Trainer.advance`) | [Trainer](trainer.md) |
 | Scheduler (M0) | `node/Sources/ULINode/Scheduler.swift` (`Scheduler`) | [Scheduler](scheduler.md) |
 | Engine scheduler (M1) | `node/Sources/ULINode/EngineScheduler.swift` (`EngineScheduler`) | [Scheduler](scheduler.md) |
+| Hub client and job runner (M2) | `node/Sources/ULINode/Hub/` (`HubClient`, `JobRunner`, `ChatTraining`) | [Run the node](../developer/run-node.md) |
 | Training gate | `node/Sources/ULINode/TrainingGate.swift` (`TrainingGate`) | [Scheduler](scheduler.md) |
 | Adapter store | `node/Sources/ULINode/AdapterStore.swift` (`AdapterStore`) | [Adapter format](../reference/adapter-format.md) |
 | Shared value types | `node/Sources/ULINode/Contract.swift` | [Design 0001](../design/0001-node-m0-seams.md) |
@@ -100,4 +123,5 @@ bank, the trainer and the scheduler.
 - [Spec 0001](../specs/0001-uli-v1.md)
 - [Design 0003: layer-granular stepping](../design/0003-layer-granular-stepping.md)
 - [Design 0004: M1 adapter serving on EngineV2](../design/0004-m1-adapter-serving-on-enginev2.md)
+- [Design 0005: M2 hub, jobs and resume](../design/0005-m2-hub-jobs-and-resume.md)
 - [Reports](../reports/README.md)

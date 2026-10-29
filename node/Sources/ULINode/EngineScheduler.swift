@@ -327,7 +327,7 @@ public final class EngineScheduler: ServingScheduler, @unchecked Sendable {
 
     public func detachJob() {
         lock.lock()
-        if let old = trainer { discards.append(old) }
+        if let old = trainer { discards.append(old); recordDetach(old) }
         trainer = nil
         trainerAdapter = nil
         lock.unlock()
@@ -337,7 +337,7 @@ public final class EngineScheduler: ServingScheduler, @unchecked Sendable {
     public func detachJobAndWait() async {
         await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
             lock.lock()
-            if let old = trainer { discards.append(old) }
+            if let old = trainer { discards.append(old); recordDetach(old) }
             trainer = nil
             trainerAdapter = nil
             let pinned = trainerPinned
@@ -960,6 +960,13 @@ public final class EngineScheduler: ServingScheduler, @unchecked Sendable {
     }
 
     fileprivate func lockedOutstanding() -> Int { lock.withLock { outstanding } }
+
+    /// Records how a trainer detached from the job ended; the caller holds `lock`.
+    private func recordDetach(_ t: Trainer) {
+        if jobEnds[ObjectIdentifier(t)] == nil {
+            jobEnds[ObjectIdentifier(t)] = (t, t.isFinished ? .finished : .failed("detached"))
+        }
+    }
 
     fileprivate func recordedEnd(of t: Trainer) -> JobEnd? {
         lock.withLock {
