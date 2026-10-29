@@ -103,3 +103,25 @@ func TestCancelDuringAdapterUpload(t *testing.T) {
 		t.Errorf("adapter of a cancelled job is served")
 	}
 }
+
+// A retried adapter PUT that overlaps the first one deletes the succeeded job's adapter.
+func TestOverlappingAdapterRetry(t *testing.T) {
+	s, id := revSetup(t)
+	ad := bytes.Repeat([]byte("a"), 1<<16)
+	sum := sha256.Sum256(ad)
+	h := map[string]string{"Uli-Sha256": hex.EncodeToString(sum[:])}
+	pr, pw := io.Pipe()
+	done := make(chan *httptest.ResponseRecorder)
+	go func() { done <- revDo(t, s, "PUT", "/v1/jobs/"+id+"/adapter", pr, h) }()
+	pw.Write(ad[:100]) // first attempt stalls mid-body (client timed out, will retry)
+	second := revDo(t, s, "PUT", "/v1/jobs/"+id+"/adapter", bytes.NewReader(ad), h)
+	pw.Write(ad[100:])
+	pw.Close()
+	first := <-done
+	g := revDo(t, s, "GET", "/v1/adapters/t", nil, nil)
+	j := revGetjob(t, s, id)
+	t.Logf("retry=%d first=%d state=%s adapter=%v GET adapter=%d", second.Code, first.Code, j.State, j.Adapter != nil, g.Code)
+	if j.State == "succeeded" && g.Code != 200 {
+		t.Errorf("succeeded job's adapter is gone")
+	}
+}

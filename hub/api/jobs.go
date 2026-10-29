@@ -341,7 +341,9 @@ func (s *Server) putAdapter(w http.ResponseWriter, r *http.Request, ref string) 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if j.State != jobs.Training {
-		_ = s.st.DeleteAdapter(rec.ID)
+		if j.State != jobs.Succeeded {
+			_ = s.st.DeleteAdapter(rec.ID)
+		}
 		fail(w, http.StatusConflict, "job_finished", "the job is "+string(j.State))
 		return
 	}
