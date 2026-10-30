@@ -28,14 +28,14 @@
 \begin{abstract}
 We ask whether a customer's LoRA adapter can be fine-tuned in the idle gaps of a live inference engine on a 16\,GB consumer Mac, on the 4-bit base model the engine already holds in memory, without hurting serving and with exact resumption when the process is killed.
 We build uli, a training scheduler inside the EngineV2 continuous-batching engine on MLX, plus a small hub that accepts jobs, routes them and serves finished adapters.
-On one 16\,GB M1 Pro with Qwen3.5-9B at 4 bits, an adapter trained only in the gaps answers 91.2\% of 500 held-out Banking77 queries from the query alone, against 73.6\% for the same base given the full label list.
-Under a 0.2 requests per second load, the longest training piece a request can wait behind has p99 0.145\,s, and median time to first token stays at 1.41\,s against 1.44\,s with no training.
+On one 16\,GB M1 Pro with Qwen3.5-9B at 4 bits, an adapter trained through the engine's idle calls on an otherwise idle Mac answers 91.2\% of 500 held-out Banking77 queries from the query alone, against 73.6\% for the same base given the full label list; the configuration was chosen over three rounds graded on the same rows, with one seed and one split.
+Under a 0.2 requests per second load, training adds p99 0.134\,s to a request's time to first token, the longest training piece has p99 0.145\,s, and median time to first token stays at 1.41\,s against 1.44\,s with no training.
 Training adds 0.296\,GB of peak memory and never copies the base.
-In an end-to-end run through the hub, the node was killed twice mid-job, and the final adapter matched an uninterrupted run in all 304 arrays.
+In an end-to-end run through the hub, the node was killed mid-job twice, once by the test script and once by the operator after a stall, and the final adapter matched an uninterrupted run in all 304 arrays.
 One failure stays open: a memory-pressure gate held training for about 55 minutes and needed manual help.
 Sharing a base between serving and fine-tuning is not new; our contribution is a measured, narrow data point for consumer Apple Silicon.
 \end{abstract}
-% abstract numbers: 91.2, 73.6, 500, 0.145, 0.2: reports/2026-10-29-m1-close.md (A1, A2)
+% abstract numbers: 91.2, 73.6, 500, 0.145, 0.134, 0.2: reports/2026-10-29-m1-close.md (A1, A2); three rounds 79.0, 86.2, 91.2: reports/2026-10-27-a1-learning.md, 2026-10-28-a1-two-epochs.md, 2026-10-28-a1-three-epochs-decay.md
 % 1.41 and 1.44: reports/evidence/2026-10-29-a2-serving-v2-warmup/summary.json, candidate_ttft_seconds.p50 1.408509834, baseline_ttft_seconds.p50 1.436970417
 % 0.296: reports/2026-10-29-m1-close.md (A3); 304, 55 min: reports/2026-10-30-m2-close.md
 
@@ -54,29 +54,29 @@ The question matters now for two reasons.
 First, networks of provider-owned Macs already serve open models \citep{darkbloom}.
 When checked on 2026-10-27, every model in one such network's catalog required at least 24\,GB of memory, so a 16\,GB Mac served none of them.
 % 24 GB floor: reports/2026-10-27-darkbloom-gap-and-prior-art.md, "Every catalog model has a floor of at least 24 GB."
-Second, the largest hosted fine-tuning service is closing.
-OpenAI's deprecations page states that active customers can no longer create fine-tuning jobs from January 6, 2027, and that fine-tuned models stop serving when their base models shut down; for gpt-4o-mini and gpt-4.1-mini that date is January 14, 2027 \citep{openaideprecations}.
+Second, OpenAI's self-serve fine-tuning stops accepting new jobs from active customers on January 6, 2027 \citep{openaideprecations}.
+The same page states that inference on fine-tuned models continues until the base model shuts down; for gpt-4o-mini and gpt-4.1-mini that date is January 14, 2027.
 Teams that depend on small custom models will need somewhere else to train and serve them.
 
 \paragraph{What we build.}
 uli is a scheduler that runs training as short, resumable pieces inside the inference engine's own idle loop, on the quantized weights the engine serves.
-A request waits behind at most one piece.
+A request is blocked directly by at most one piece.
 Finished adapters are served per request, side by side with other adapters and the base, in one batch.
 A hub accepts a dataset, assigns the job to a node, stores checkpoints so a killed node can resume, deletes training data when the job ends, and proxies chat to the adapter.
 
 \paragraph{What we measure.}
 All results come from one 16\,GB M1 Pro running Qwen3.5-9B at 4 bits \citep{qwen35ckpt}:
 \begin{enumerate}
-\item The adapter learns the task: 91.2\% of 500 held-out Banking77 rows from the query alone, against 73.6\% for the base with every label in its prompt (Section~\ref{sec:learn}).
-\item Serving cost is small: the longest piece a request can wait behind has p99 0.145\,s at 0.2 requests per second, and training adds 0.296\,GB of peak memory (Sections~\ref{sec:serve} and~\ref{sec:mem}).
-\item Resume is exact: after two SIGKILLs mid-job, the final adapter is bit-identical in all 304 arrays to one trained without interruption (Section~\ref{sec:e2e}).
+\item The adapter learns the task: 91.2\% of 500 held-out Banking77 rows from the query alone, against 73.6\% for the base with every label in its prompt, with one seed and one split (Section~\ref{sec:learn}).
+\item Serving cost is small: at 0.2 requests per second training adds p99 0.134\,s to time to first token, the longest training piece has p99 0.145\,s, and training adds 0.296\,GB of peak memory (Sections~\ref{sec:serve} and~\ref{sec:mem}).
+\item Resume is exact: after two SIGKILLs mid-job, one scripted and one by the operator after a stall, the final adapter is bit-identical in all 304 arrays to one trained without interruption (Section~\ref{sec:e2e}).
 \item The loop works end to end through the hub, including routing, adapter serving and data deletion (Section~\ref{sec:e2e}).
 \end{enumerate}
 % 91.2, 500, 73.6, 0.145, 0.2, 0.296: reports/2026-10-29-m1-close.md; 304: reports/2026-10-30-m2-close.md
 
 \paragraph{What we do not claim.}
 Sharing one base model between fine-tuning and serving, and suspending fine-tuning at fine granularity to protect inference latency, are published \citep{he2025llmstation,chen2026deltaserve,oliaro2024flexllm,liu2026local}.
-Our claim is narrower: the mechanism works on consumer Apple Silicon inside a production continuous-batching engine, on a resident 4-bit base, on a 16\,GB machine, with bit-exact resume after a kill, and we report what it costs.
+Our claim is narrower: the mechanism works on Apple Silicon with MLX, in 16\,GB of unified memory that the owner's other applications also use, on a resident 4-bit base, with bit-exact resume after a kill, and we report what it costs.
 We make no claim about provider earnings, other Macs or other base models.
 
 \section{Background and related work}
@@ -134,7 +134,7 @@ The update piece is the only point where a step becomes visible to serving: it r
 uli adds one observer to EngineV2's loop (patch \texttt{0003}).
 When the loop finds no waiting or running request, it calls the observer instead of sleeping.
 The observer runs at most one training piece and returns, and the loop checks for requests again.
-A request that arrives during a piece therefore waits for at most that one piece.
+A request that arrives during a piece is therefore blocked directly by at most that one piece.
 Figure~\ref{fig:timeline} shows the pattern.
 
 \begin{figure}[t]
@@ -151,7 +151,7 @@ Figure~\ref{fig:timeline} shows the pattern.
   \draw[<-,thick] (5.2,1.9) -- ++(0,0.6) node[above,font=\scriptsize] {request arrives during a piece};
   \node[font=\scriptsize,anchor=north] at (4.85,0.6) {waits $\leq$ one piece};
 \end{tikzpicture}
-\caption{Serving and training share one engine loop. Training runs only when the loop is idle, one piece per idle call, so a new request waits for at most the piece already running.}
+\caption{Serving and training share one engine loop. Training runs only when the loop is idle, one piece per idle call, so a new request is blocked directly by at most the piece already running.}
 \label{fig:timeline}
 \end{figure}
 
@@ -201,6 +201,9 @@ We draw 2,000 training rows and 500 held-out rows, stratified by label with seed
 Decoding is greedy, and a completion is correct only if it matches the label exactly.
 The base gets the full label list in its prompt; the adapter gets only the query.
 The pass threshold, adapter accuracy at least base accuracy plus 15 points, was fixed before the result that passed it existed.
+The training configuration was not: three rounds were graded on the same 500 held-out rows, with 1 epoch (79.0\%, a run later marked invalid for two sampler gaps), 2 epochs (86.2\%, below the threshold), and 3 epochs with the rate decayed across the third (91.2\%).
+Every result uses one seed and one split, and each serving and end-to-end test ran once.
+% rounds: reports/2026-10-27-a1-learning.md (79.0, invalid), 2026-10-28-a1-two-epochs.md (86.2), 2026-10-28-a1-three-epochs-decay.md (91.2, Not established 2)
 % data, grading, threshold: docs/specs/0001-uli-v1.md A1 row; reports/2026-10-28-a1-three-epochs-decay.md
 Banking77 stands in for a customer's labelled data; no real customer is involved.
 
@@ -262,6 +265,8 @@ Through the hub (M2) & 100 & 69 of 100 & 90 of 100 & +21 \\
 
 Training through the engine's idle calls computes exactly what the trainer computes alone.
 Over 200 micro-steps, every loss and all 304 adapter arrays were bit-identical between the two, and each of 26,200 idle calls ran one piece.
+This test passed after its gate was reduced to the MLX headroom check alone; its first run was invalid, because memory pressure from other applications made the full gate refuse every piece.
+% amendment 7 and the invalid first run: reports/2026-10-29-m1-close.md
 % reports/2026-10-29-m1-close.md, A1e row
 
 \subsection{Serving cost}
@@ -413,7 +418,7 @@ The rule as written is too strict for unattended use; a fix that pauses only whi
 The second kill in Section~\ref{sec:e2e} was the operator's response to this stall, not a scheduled test.
 
 \paragraph{Memory pressure sets the tail.}
-On the same code, the longest piece p99 moved from 0.136\,s on a quiet machine to 0.83\,s when free memory was under 0.2\,GiB and the Mac was swapping gigabytes per arm.
+On the same code, the longest piece p99 was 0.83\,s when free memory was under 0.2\,GiB and the Mac was swapping gigabytes per arm, and 0.136\,s when the run was repeated on a quiet machine.
 % reports/2026-10-28-m0-close.md, What M0 established item 4; reports/2026-10-28-a2-sublayer-pieces.md
 On a shared consumer machine the owner's other applications decide the tail, and the gate's job is to stop training before that happens.
 
@@ -426,6 +431,9 @@ At heavier load the gaps shrink and training slows; we did not measure where it 
 Every number comes from one 16\,GB M1 Pro and one base model, Qwen3.5-9B at 4 bits.
 No other Mac, memory size or base has been measured.
 Banking77 is a public benchmark standing in for a customer's data.
+The training configuration was chosen over three rounds graded on the same held-out rows, with one seed and one split, so 91.2\% is an optimistic estimate of accuracy on unseen data.
+No graded adapter was trained under serving traffic: the accuracy runs trained on an otherwise idle Mac, the end-to-end run had no chat traffic, and under the serving load of Section~\ref{sec:serve} training reached only 13 and 15 optimizer updates per 10-minute arm.
+% 13 and 15 updates: reports/evidence/2026-10-29-a2-serving-v2-warmup/summary.json, arms 1 and 3 optimizer_updates; idle Mac: reports/2026-10-28-a1-three-epochs-decay.md, Not established 3
 The end-to-end run had no chat traffic during training, so its training-in-gaps evidence comes from the serving tests of Section~\ref{sec:serve}, not from that run.
 The serving tests ran at 0.2 requests per second against a ceiling of about 0.36 on this Mac, so the results say nothing about a busy node.
 % 0.36: reports/2026-10-29-m1-close.md
@@ -433,11 +441,11 @@ The serving tests ran at 0.2 requests per second against a ceiling of about 0.36
 \section{Discussion}
 
 The results answer the question for one machine.
-A 16\,GB consumer Mac can fine-tune a useful adapter in the gaps of its own inference engine, on the weights it serves, at a cost to serving that is hard to see in TTFT, and can resume exactly after being killed.
+A 16\,GB consumer Mac can fine-tune a useful adapter through its own inference engine's idle calls, on the weights it serves, at a cost to serving that is hard to see in TTFT, and can resume exactly after being killed.
 The measurements also show where it is fragile: the gate reads macOS's pressure signal, which can stay at warning long after memory is available.
 
 The timing of this question is not only technical.
-When the main hosted fine-tuning service stops accepting jobs \citep{openaideprecations}, teams that customized small models there must move to other hosts or run open weights themselves.
+When OpenAI's self-serve fine-tuning stops accepting new jobs \citep{openaideprecations}, teams that customized small models there must move to other hosts or run open weights themselves.
 Whether customization stays available to small teams then depends on where open-weight fine-tuning can run.
 Fine-tuning that fits in the idle time of hardware people already own is one answer, and this paper measures its cost on the smallest machine we expect it to run on.
 
@@ -447,8 +455,9 @@ The second is breadth: more Macs, more memory sizes and other bases, with real c
 
 \section{Conclusion}
 
-uli trains a customer's LoRA adapter inside a live inference engine on a 16\,GB M1 Pro, only in the gaps between requests, on the 4-bit base the engine serves.
-The adapter reached 91.2\% of 500 held-out Banking77 rows against 73.6\% for the base; a request waits behind at most one training piece, with p99 0.145\,s; training adds 0.296\,GB of peak memory; and a job killed twice resumed to a bit-identical adapter.
+uli trains a customer's LoRA adapter inside a live inference engine on a 16\,GB M1 Pro, in the engine's idle calls, on the 4-bit base the engine serves.
+The adapter, trained on an otherwise idle Mac, reached 91.2\% of 500 held-out Banking77 rows against 73.6\% for the base.
+Under load, training added p99 0.134\,s to time to first token, and the longest training piece had p99 0.145\,s; training adds 0.296\,GB of peak memory; and a job killed twice resumed to a bit-identical adapter.
 % reports/2026-10-29-m1-close.md; reports/2026-10-30-m2-close.md
 The idea of co-serving is not new; what this adds is evidence that it works, and what it costs, on consumer Apple Silicon.
 
