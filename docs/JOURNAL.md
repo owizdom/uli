@@ -9,7 +9,7 @@ milestone; log entries are never edited.
 
 | Field | Value |
 |---|---|
-| Phase | M2 closed 2026-10-30: A7 to A10 pass through the hub on the 16 GiB M1 Pro ([M2 close](reports/2026-10-30-m2-close.md)); M1 closed 2026-10-29; M0 closed 2026-10-28; F11 parked |
+| Phase | M4 paper drafted 2026-10-30 (`papers/paper/uli.pdf`, 12 pages, three Opus 5.5 review rounds, no number found wrong); M2 closed 2026-10-30: A7 to A10 pass through the hub on the 16 GiB M1 Pro ([M2 close](reports/2026-10-30-m2-close.md)); M1 closed 2026-10-29; M0 closed 2026-10-28; F11 parked |
 | Built | M0 core; M1 on EngineV2 (patch `0003`, `EngineScheduler`, `TrainingGate`, `AdapterStore`, `uli-node` HTTP); M2: the Go hub (jobs, store, routing, API, chat proxy), the `uli` CLI, checkpoint and resume, the node's job runner, `demo/e2e.sh`; 272 node tests, 124 hub tests |
 | Next action | Approver pushes `main`; M3, the Darkbloom patch, on the approver's word; the gate stall is the first M2 follow-up |
 | Blockers | None |
@@ -586,3 +586,4 @@ milestone; log entries are never edited.
   `scripts/test-node.sh` with `ULI_A4_ADAPTER_X` set: 272 tests in 54
   suites, 0 skipped, all pass (605 s).
 - M2 closed: [M2 close](reports/2026-10-30-m2-close.md).
+- M4: the paper drafted on `owizdom/m4-paper` (`papers/paper/`, LaTeX, 12 pages, six figures drawn from evidence bundles). Three independent review rounds (`claude-opus-5-5`, read-only): round 1 ready after fixes (framing, tuning on held-out rows, latency labels, prior art on consumer GPUs); round 2 ready after fixes (repeat run, apps-closed scope, operator steps, scripted A7 FAIL); round 3 wording only. No number was found wrong. Merged into `main`. The PDF is also served at uli-web.vercel.app/uli-paper.pdf.
