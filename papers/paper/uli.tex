@@ -77,7 +77,7 @@ All results come from one M1 Pro (Section~\ref{sec:method}) running Qwen3.5-9B \
 \paragraph{What we do not claim.}
 Sharing one base model between fine-tuning and serving, and suspending fine-tuning at fine granularity to protect inference latency, are published \citep{he2025llmstation,chen2026deltaserve,oliaro2024flexllm,liu2026local}.
 Our claim is narrower: the mechanism works on Apple Silicon with MLX, in unified memory, on a resident 4-bit base, with bit-exact resume after a kill, and we report what it costs.
-The design targets memory the owner's other applications also use, but every passing run had those applications closed; under their pressure the piece bound failed or the gate stopped training (Section~\ref{sec:fail}).
+The design targets memory the owner's other applications also use, but the passing serving and equivalence runs had those applications closed; under their pressure the piece bound failed or the gate stopped training (Section~\ref{sec:fail}).
 We make no claim about provider earnings, other Macs or other base models.
 
 \section{Background and related work}
@@ -93,10 +93,10 @@ LLMStation turns a tuning task into a suspendable pipeline that shares one base 
 DeltaServe converts idle inference capacity into LoRA fine-tuning throughput through a hook interface over existing engines, admitting fine-tuning only when there is headroom under the inference SLO \citep{chen2026deltaserve}.
 LOCAL runs inference and adaptation for an on-device agent on one GPU and manages adapter versions against cached state \citep{liu2026local}.
 LLMStation and DeltaServe already establish training in serving gaps with fine-grained suspension, and FlexLLM shows that inference and fine-tuning can share every iteration instead.
-Three of the four were evaluated on consumer GPUs: LLMStation on RTX 3090s as well as H100s, DeltaServe on a single RTX 5090 with 32\,GB, and LOCAL on a 7B model on one 24\,GB RTX 3090-class GPU.
+Three of the four were evaluated on consumer GPUs: LLMStation on RTX 3090s as well as H100s, DeltaServe on a single RTX 5090 with 32\,GB, and LOCAL on a 7B model on one 24\,GB consumer GPU.
 None of the four reports Apple Silicon, training on a 4-bit base held for serving, or a 16\,GiB unified-memory machine.
 Related systems also exist: FineInfer multiplexes one base between fine-tuning and inference with iteration-level scheduling \citep{he2024fineinfer}, Loquetier runs LoRA fine-tuning and serving in one runtime \citep{zhang2025loquetier}, and ConServe protects online requests from offline inference by preempting the offline work layer by layer \citep{qiao2024conserve}.
-% hardware: LLMStation ATC '25 PDF (1 and 2 x RTX 3090, 4 x H100); DeltaServe arXiv 2607.28848 PDF, consumer setup RTX 5090 (32 GB); LOCAL arXiv 2608.15241 (7B model, single 24 GB consumer GPU, RTX 3090-class)
+% hardware: LLMStation ATC '25 PDF (1 and 2 x RTX 3090, 4 x H100); DeltaServe arXiv 2607.28848 PDF, consumer setup RTX 5090 (32 GB); LOCAL arXiv 2608.15241 (7B model, single 24 GB consumer GPU)
 
 \paragraph{Serving many adapters.}
 S-LoRA and Punica serve many LoRA adapters over one base by batching requests for different adapters together \citep{sheng2023slora,chen2023punica}.
@@ -207,7 +207,7 @@ Decoding is greedy, and a completion is correct only if it matches the label exa
 The base gets the full label list in its prompt; the adapter gets only the query.
 The pass threshold, adapter accuracy at least base accuracy plus 15 points, was fixed before the result that passed it existed.
 The training configuration was not: three rounds were graded on the same 500 held-out rows, with 1 epoch (79.0\%, a run its own report marked invalid for two sampler gaps), 2 epochs (86.2\%, below the threshold), and 3 epochs with the rate decayed across the third (91.2\%).
-Every result uses one seed and one split, and each reported configuration ran once, with two exceptions: the EngineV2 serving test passed on its second full run (Section~\ref{sec:serve}), and the quiet-machine serving test on the earlier loop ran twice (Table~\ref{tab:gran}).
+Every result uses one seed and one split, and each reported configuration ran once, with three exceptions: the EngineV2 serving test passed on its second full run (Section~\ref{sec:serve}), the quiet-machine serving test on the earlier loop ran twice (Table~\ref{tab:gran}), and the equivalence test was rerun after its first run was invalid.
 % repeats: reports/2026-10-29-m1-close.md How A2 got there; reports/2026-10-28-a2-quiet-repeat.md
 % rounds: reports/2026-10-27-a1-learning.md (79.0, invalid), 2026-10-28-a1-two-epochs.md (86.2), 2026-10-28-a1-three-epochs-decay.md (91.2, Not established 2)
 % data, grading, threshold: docs/specs/0001-uli-v1.md A1 row; reports/2026-10-28-a1-three-epochs-decay.md
@@ -349,7 +349,7 @@ A whole micro-step took 2.46 to 7.80\,s.
 Layer pieces brought the longest piece p99 to 1.04\,s.
 Sublayer pieces first measured 0.83\,s under heavy memory pressure, then 0.136\,s and 0.130\,s in two runs on a quiet machine.
 The wait a request actually gains follows piece length only loosely: on the single-request loop its p99 was 4.17\,s under memory pressure and 0.35\,s and 0.68\,s in the two quiet runs, against 0.134\,s on EngineV2.
-The quiet repeat shows that a single run's added-wait p99 can vary about twofold, so the 0.134\,s is one run's value, not a bound.
+On the earlier loop, a single run's added-wait p99 varied about twofold between two runs; the 0.134\,s is one run's value, not a bound.
 
 \begin{table}[t]
 \centering
@@ -460,7 +460,7 @@ The serving tests ran at 0.2 requests per second against a ceiling of about 0.36
 \section{Discussion}
 
 The results answer the question for one machine.
-A consumer Mac can fine-tune a useful adapter through its own inference engine's idle calls, on the weights it serves, on an otherwise idle Mac; in separate serving runs the cost to serving is hard to see in TTFT; and it can resume exactly after being killed.
+This Mac can fine-tune a useful adapter through its own inference engine's idle calls, on the weights it serves, on an otherwise idle Mac; in separate serving runs the cost to serving is hard to see in TTFT; and it can resume exactly after being killed.
 The measurements also show where it is fragile: the gate reads macOS's pressure signal, which can stay at warning long after memory is available.
 
 The timing of this question is not only technical.
