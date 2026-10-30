@@ -9,6 +9,8 @@
 \usepackage{amsmath}
 \usepackage{xcolor}
 \usepackage{tikz}
+\usepackage{graphicx}
+\graphicspath{{figures/}}
 \usetikzlibrary{positioning}
 \usepackage[numbers,sort&compress]{natbib}
 \usepackage[hidelinks]{hyperref}
@@ -106,6 +108,15 @@ A node is one Mac holding one base model in memory and serving requests from it.
 The owner keeps using the Mac for other work, so free memory changes without warning.
 The engine is EngineV2, a continuous-batching engine in an MIT-licensed fork of mlx-swift-lm on MLX \citep{layrmlxswiftlm,mlx2023}.
 Serving always has priority: training may only use time when no request is waiting or running.
+Figure~\ref{fig:system} shows the parts.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{system.pdf}
+% drawn by figures/diagram.py; heartbeat 2 s and checkpoint every 25 updates: docs/design/0005-m2-hub-jobs-and-resume.md
+\caption{One engine, one resident base. Serving rows and the training job share the same 4-bit weights; each request binds its own adapter row, and training runs only in the loop's idle calls.}
+\label{fig:system}
+\end{figure}
 
 \subsection{Training as pieces}
 
@@ -215,7 +226,7 @@ A run with a sampler gap or a missing event is marked invalid.
 \subsection{The adapter learns the task}
 \label{sec:learn}
 
-Table~\ref{tab:acc} gives accuracy.
+Table~\ref{tab:acc} and Figure~\ref{fig:acc} give accuracy.
 On the EngineV2 node the adapter answers 456 of 500 held-out rows from the query alone, against 368 of 500 for the base with every label listed.
 On the earlier single-request loop, the round that passed scored the same 456 of 500, against 369 of 500 for the base.
 % M1: reports/2026-10-29-m1-close.md A1 row; M0: reports/2026-10-28-a1-three-epochs-decay.md Results
@@ -239,6 +250,15 @@ Through the hub (M2) & 100 & 69 of 100 & 90 of 100 & +21 \\
 \end{tabular}
 % row 1: reports/2026-10-28-a1-three-epochs-decay.md; row 2: reports/2026-10-29-m1-close.md; row 3: reports/2026-10-30-m2-close.md (every fifth held-out row)
 \end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.62\linewidth]{accuracy.pdf}
+% data: reports/evidence/2026-10-29-a1-grade-v2/summary.json (base_correct 368, adapter_correct 456, heldout_rows 500);
+%       reports/evidence/2026-10-29-a7-a8-e2e/eval-base.txt and eval-adapter.txt (69 and 90 of 100)
+\caption{The adapter, given only the query, beats the same base given every label: on 500 held-out rows on the EngineV2 node, and again on 100 rows through the hub.}
+\label{fig:acc}
+\end{figure}
 
 Training through the engine's idle calls computes exactly what the trainer computes alone.
 Over 200 micro-steps, every loss and all 304 adapter arrays were bit-identical between the two, and each of 26,200 idle calls ran one piece.
@@ -279,6 +299,32 @@ The added wait a request sees, measured against the same request in the paired b
 The longest piece in any micro-step has p99 0.145\,s, below the 0.25\,s bound we set.
 The first run of this test failed that bound on two pieces in the process's first 30 seconds of training, so the node now runs a short training warm-up first; the warm-up took 4 micro-steps and 16.8\,s.
 % reports/2026-10-29-m1-close.md, "How A2 got there"
+Figure~\ref{fig:strip} shows a real minute of the candidate arm, and Figure~\ref{fig:dist} the full distributions.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{timeline.pdf}
+% data: reports/evidence/2026-10-29-a2-serving-v2-warmup/events.jsonl.gz, first candidate arm, seconds 120 to 180 after arm_start;
+%       request_submitted, first_token and request_finished events, and micro_step_end events; idle spans are the times with no request in flight
+\caption{A real 60\,s window of a candidate arm at 0.2 requests per second. Requests in flight are black, with a white tick at the first token; the loop's idle time between them is red; triangles mark completed training micro-steps. Every micro-step in the window completes inside an idle span.}
+\label{fig:strip}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\begin{minipage}[t]{0.49\linewidth}\centering
+\includegraphics[width=\linewidth]{pieces.pdf}\\[-2pt]
+{\small (a) training piece durations}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.49\linewidth}\centering
+\includegraphics[width=\linewidth]{ttft.pdf}\\[-2pt]
+{\small (b) time to first token}
+\end{minipage}
+% data: reports/evidence/2026-10-29-a2-serving-v2-warmup/events.jsonl.gz (14,934 piece events in the candidate arms; 226 requests per side)
+%       and summary.json (candidate_longest_piece_seconds.p99 0.145293792)
+\caption{Training stays out of serving's way. (a) All 14,934 pieces in the candidate arms; the longest piece per micro-step has p99 0.145\,s, under the 0.25\,s bound. (b) Time to first token for the 226 requests of the serving-only arms and the 226 of the candidate arms: the two distributions overlap from median to tail.}
+\label{fig:dist}
+\end{figure}
 
 Piece granularity decides the wait.
 Table~\ref{tab:gran} traces it across the design's history on the same Mac.
@@ -334,6 +380,16 @@ The job completed all 1,500 of 1,500 updates and 1,500 losses.
 The final adapter is bit-identical, in all 304 arrays, to the adapter from the uninterrupted training run of Table~\ref{tab:acc}'s first row.
 Through the hub, the adapter answered 90 of 100 held-out rows (every fifth row of the 500) against 69 of 100 for the base.
 % reports/2026-10-30-m2-close.md, A7 and A8 rows
+Figure~\ref{fig:overnight} shows the job's loss with both resumes.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{overnight.pdf}
+% data: reports/evidence/2026-10-29-a7-a8-e2e/job-final.json (1,500 losses, resumes from 100 and 1025)
+%       and job-before-restart2.json (progress.updates 1040 when the stall was found)
+\caption{The overnight job's loss at each of its 1,500 optimizer updates, on a log scale. Both resumes restart from the last checkpoint, at 100 and 1025; the stall was found at update 1040. The finished adapter matches an uninterrupted run in all 304 arrays.}
+\label{fig:overnight}
+\end{figure}
 Checkpoints took about 0.05\,s to write, and the finished adapter is 62\,MB.
 After the job ended, none of 20 training queries appeared under the node's store or in its logs, and the hub recorded that the node had deleted the data; the same held for a smaller job that succeeded, one that was cancelled and one that failed.
 % reports/2026-10-30-m2-close.md, A10 row and The overnight run
