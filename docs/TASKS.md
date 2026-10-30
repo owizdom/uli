@@ -1,6 +1,6 @@
 # Tasks
 
-> Last updated: 2026-10-29
+> Last updated: 2026-10-30
 
 Tracks for the current wave, each with the files it alone may write.
 [Spec 0001](specs/0001-uli-v1.md) was approved on 2026-10-27. Wave 0 (scouts) is done;
@@ -171,12 +171,12 @@ Tracks after wave 13 are set by design 0005 and may change with it.
 
 | Step | Track | Scope | Owned files |
 |---|---|---|---|
-| 14a | C4 | Section 8 as compiling stubs; the wire fixtures; the new test target | `hub/go.mod`, `hub/wire/wire.go`, `hub/jobs/jobs.go`, `hub/store/store.go`, `hub/routing/routing.go`, `hub/api/api.go`, `hub/cli/cli.go`, `hub/cmd/uli/main.go`, `hub/testdata/wire/*.json`, `node/Sources/ULINode/Contract.swift`, `node/Sources/ULINode/Trainer.swift` (declarations only), `node/Sources/ULINode/EngineScheduler.swift` (declarations only), new `node/Sources/ULINode/Checkpoint.swift`, new `node/Sources/ULINode/Hub/*.swift`, `node/Package.swift` |
-| 14b | T10 | HJ, HS, HP tests and the Go tripwire | `hub/jobs/*_test.go`, `hub/store/*_test.go`, `hub/api/api_test.go`, `hub/api/protocol_test.go`, `hub/wire/*_test.go`, `scripts/test-hub.sh` |
-| 14b | T11 | A9: HR1 to HR18 | `hub/routing/*_test.go`, `hub/api/a9_test.go` |
-| 14b | T12 | HC tests and goldens, DC tests | `hub/cli/*_test.go`, `hub/cli/testdata/**`, `hub/cmd/uli/*_test.go`, `demo/banking77/test_to_chat.py` |
-| 14b | T13 | NC1 to NC9 | New `node/Tests/ULINodeTests/CheckpointTests.swift`, `RunOnIdleTests.swift` |
-| 14b | T14 | NL1 to NL8, NH1 to NH6 | `node/Tests/ULINodeHubTests/**` |
+| 14a, done | C4 | Section 8 as compiling stubs; the wire fixtures; the new test target | `hub/go.mod`, `hub/wire/wire.go`, `hub/jobs/jobs.go`, `hub/store/store.go`, `hub/routing/routing.go`, `hub/api/api.go`, `hub/cli/cli.go`, `hub/cmd/uli/main.go`, `hub/testdata/wire/*.json`, `node/Sources/ULINode/Contract.swift`, `node/Sources/ULINode/Trainer.swift` (declarations only), `node/Sources/ULINode/EngineScheduler.swift` (declarations only), new `node/Sources/ULINode/Checkpoint.swift`, new `node/Sources/ULINode/Hub/*.swift`, `node/Package.swift` |
+| 14b, done | T10 | HJ, HS, HP tests and the Go tripwire | `hub/jobs/*_test.go`, `hub/store/*_test.go`, `hub/api/api_test.go`, `hub/api/protocol_test.go`, `hub/wire/*_test.go`, `scripts/test-hub.sh` |
+| 14b, done | T11 | A9: HR1 to HR18 | `hub/routing/*_test.go`, `hub/api/a9_test.go` |
+| 14b, done | T12 | HC tests and goldens, DC tests | `hub/cli/*_test.go`, `hub/cli/testdata/**`, `hub/cmd/uli/*_test.go`, `demo/banking77/test_to_chat.py` |
+| 14b, done | T13 | NC1 to NC9 | New `node/Tests/ULINodeTests/CheckpointTests.swift`, `RunOnIdleTests.swift` |
+| 14b, done | T14 | NL1 to NL8, NH1 to NH6 | `node/Tests/ULINodeHubTests/**` |
 
 Every 14b test fails on `unimplemented`, never on a compile error.
 
@@ -184,12 +184,12 @@ Every 14b test fails on `unimplemented`, never on a compile error.
 
 | Step | Track | Scope | Owned files |
 |---|---|---|---|
-| 15a | F23 | Hub core: jobs, store, API, proxy, key; T10 green | `hub/jobs/*.go`, `hub/store/*.go`, `hub/api/*.go`, `hub/wire/*.go` (not tests), new `docs/reference/hub-api.md`, `docs/reference/README.md` |
-| 15a | F18 | `NextJob`, `Route`, `Live`; T11 green with F23 | `hub/routing/*.go` (not tests) |
-| 15a | F19 | Checkpoint, restore, `runOnIdle`, `queueDepth`, `jobEnd`; T13 green | `node/Sources/ULINode/Trainer.swift`, `Checkpoint.swift`, `EngineScheduler.swift`, `docs/architecture/trainer.md`, `docs/architecture/scheduler.md` |
-| 15a | F21 | The CLI; T12's HC tests green | `hub/cli/*.go`, `hub/cmd/uli/*.go` (not tests), new `docs/developer/hub-and-cli.md`, `docs/developer/README.md` |
-| 15b | F20 | `ChatTraining`, `HubClient`, `JobRunner`, `RequestMeter`, `uli-node` flags, wiring and fetch; T14 green; needs F19 | `node/Sources/ULINode/Hub/*.swift`, `node/Sources/uli-node/**`, `docs/reference/node-api.md`, `docs/developer/run-node.md`, `docs/architecture/overview.md` |
-| 15b | F22 | `to_chat.py`, `demo/e2e.sh` with `--smoke`, the evidence bundle; DC tests green | `demo/banking77/to_chat.py`, `demo/banking77/README.md`, new `demo/e2e.sh`, new `changelog.d/m2-hub.md` |
+| 15a, done | F23 | Hub core: jobs, store, API, proxy, key; T10 green | `hub/jobs/*.go`, `hub/store/*.go`, `hub/api/*.go`, `hub/wire/*.go` (not tests), new `docs/reference/hub-api.md`, `docs/reference/README.md` |
+| 15a, done | F18 | `NextJob`, `Route`, `Live`; T11 green with F23 | `hub/routing/*.go` (not tests) |
+| 15a, done | F19 | Checkpoint, restore, `runOnIdle`, `queueDepth`, `jobEnd`; T13 green | `node/Sources/ULINode/Trainer.swift`, `Checkpoint.swift`, `EngineScheduler.swift`, `docs/architecture/trainer.md`, `docs/architecture/scheduler.md` |
+| 15a, done | F21 | The CLI; T12's HC tests green | `hub/cli/*.go`, `hub/cmd/uli/*.go` (not tests), new `docs/developer/hub-and-cli.md`, `docs/developer/README.md` |
+| 15b, done | F20 | `ChatTraining`, `HubClient`, `JobRunner`, `RequestMeter`, `uli-node` flags, wiring and fetch; T14 green; needs F19 | `node/Sources/ULINode/Hub/*.swift`, `node/Sources/uli-node/**`, `docs/reference/node-api.md`, `docs/developer/run-node.md`, `docs/architecture/overview.md` |
+| 15b, done | F22 | `to_chat.py`, `demo/e2e.sh` with `--smoke`, the evidence bundle; DC tests green | `demo/banking77/to_chat.py`, `demo/banking77/README.md`, new `demo/e2e.sh`, new `changelog.d/m2-hub.md` |
 
 ### Wave 16: review, measurement, close
 
@@ -197,8 +197,30 @@ Constraint during any measurement run: no builds or test runs on the machine.
 
 | Step | Track | Scope | Writes |
 |---|---|---|---|
-| 16a | R4 | Independent read-only review of waves 14 and 15 against spec 0001 (G9 to G13, sections 3, 4.5, 4.6, 4.7) and this design, in scope per the review gate | Findings to the orchestrator; fixes go to a new F track with a regression test |
-| 16b | | `scripts/test-node.sh` and `scripts/test-hub.sh`, full | Run logs with SHA in the journal |
-| 16c | | `demo/e2e.sh --smoke` (7.1) | Evidence bundle; the overnight run waits for it to pass |
-| 16d | | `demo/e2e.sh` overnight (7.2) | Evidence bundle and report |
-| 16e | | M2 close against spec 0001 section 6 | `docs/reports/` |
+| 16a, done | R4 | Independent read-only review of waves 14 and 15 against spec 0001 (G9 to G13, sections 3, 4.5, 4.6, 4.7) and this design, in scope per the review gate | Findings to the orchestrator; fixes go to a new F track with a regression test |
+| 16b, done | | `scripts/test-node.sh` and `scripts/test-hub.sh`, full | Run logs with SHA in the journal |
+| 16c, done | | `demo/e2e.sh --smoke` (7.1) | Evidence bundle; the overnight run waits for it to pass |
+| 16d, done | | `demo/e2e.sh` overnight (7.2) | Evidence bundle and report |
+| 16e, done | | M2 close against spec 0001 section 6 | `docs/reports/` |
+
+16d ran two resumes: the gate stalled under memory pressure and the operator
+restarted the node. The approver closed A7 on spec 0001's criterion
+([M2 close](reports/2026-10-30-m2-close.md)).
+
+### M2 follow-ups (not blocking; logged from the run and reviews)
+
+| Item | Source |
+|---|---|
+| The gate refuses training at any pressure other than normal, and a paused node never leaves macOS's warning state on its own; it held a job for about 55 min with 44% of memory available. The node does not log which check refuses | Overnight run, M2 close |
+| The job record showed `epoch`, `percent` and `elapsedSeconds` as 0 at every mid-run check; the final record has them | Overnight run |
+| A job id of `..` would make the runner delete the node's jobs root | R4 |
+| A NaN loss can hang the heartbeat | R4 |
+| The job runner logs nothing; a failed prepare is not retried | R4 |
+| Heartbeats can pause during job work | R4 |
+| `jobEnds` keeps detached trainers and their AdamW state for the life of the process | R4 |
+| The default node id calls `ProcessInfo.hostName`, which can block on DNS, even without `--hub` | R4 |
+| Concurrent checkpoint PUTs for one job on the hub | R4 |
+| The hub holds the `resuming` mark in memory only | R4 |
+| A late overlapping adapter PUT with different bytes overwrites the adapter and its `adapter.json`; the node retries with the same file, so the design's flow does not produce it | R4a round 3 |
+| `uli eval` aborts the whole run on one failed request; `uli watch` exits on a transient hub error | R4 |
+| `uli hub` handles SIGINT only | R4 |

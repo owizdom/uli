@@ -1,6 +1,6 @@
 # Reports
 
-> Last updated: 2026-10-29
+> Last updated: 2026-10-30
 
 Dated measurements and findings. Frozen once landed; a newer report supersedes
 an older one instead of editing it. Reports and evidence from 2026-10-28 cite
@@ -31,3 +31,4 @@ commit hashes from before a message-only rewrite of `main`; the
 | 2026-10-29 | [M2 scout S4: the node's surfaces for the hub](2026-10-29-m2-scout-s4-node.md): store, HTTP and scheduler are in place; no hub client, job folder, checkpoint, adapter remove or training cancel yet |
 | 2026-10-29 | [M2 scout S5: checkpoint state](2026-10-29-m2-scout-s5-checkpoint.md): data order and learning rate derive from the micro-step count; AdamW moments can be read but not restored through the public API |
 | 2026-10-29 | [M2 scout S6: conventions, data and prompts](2026-10-29-m2-scout-s6-conventions-prompts.md): the node's chat path renders A1's prompt with the same template; graders must apply A1's first-line rule |
+| 2026-10-30 | [M2 close](2026-10-30-m2-close.md): A7 to A10 pass; adapter 90 of 100 against the base's 69 through the hub; two SIGKILLs resumed from the last checkpoint and the adapter equals A1 round 2's in all 304 arrays; the gate held training off for about 55 min under memory pressure |

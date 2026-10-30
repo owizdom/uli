@@ -1,8 +1,8 @@
 # Design 0005: M2, the hub, jobs and checkpoint resume
 
-> Last updated: 2026-10-29
+> Last updated: 2026-10-30
 
-Status: Approved by the approver, 2026-10-29, with section 14's questions answered as recommended (section 14). No test or code exists for it yet.
+Status: Approved by the approver, 2026-10-29, with section 14's questions answered as recommended (section 14). Implemented in waves 14 and 15; M2 closed 2026-10-30 ([M2 close](../reports/2026-10-30-m2-close.md)). The overnight run had two resumes, so section 7.2's A7 rule of exactly one failed; the approver closed A7 on spec 0001's criterion.
 
 How uli gets from a node that trains in process (M1) to the loop a customer
 uses: submit a dataset, watch the job, cancel it, and chat with the finished
