@@ -65,7 +65,7 @@ Finished adapters are served per request, side by side with other adapters and t
 A hub accepts a dataset, assigns the job to a node, stores checkpoints so a killed node can resume, deletes training data when the job ends, and proxies chat to the adapter.
 
 \paragraph{What we measure.}
-All results come from one 16\,GB M1 Pro running Qwen3.5-9B at 4 bits \citep{qwen35ckpt}:
+All results come from one 16\,GB M1 Pro running Qwen3.5-9B \citep{qwen35} at 4 bits \citep{qwen35ckpt}:
 \begin{enumerate}
 \item The adapter learns the task: 91.2\% of 500 held-out Banking77 rows from the query alone, against 73.6\% for the base with every label in its prompt, with one seed and one split (Section~\ref{sec:learn}).
 \item Serving cost is small: at 0.2 requests per second training adds p99 0.134\,s to time to first token, the longest training piece has p99 0.145\,s, and training adds 0.296\,GB of peak memory (Sections~\ref{sec:serve} and~\ref{sec:mem}).
@@ -91,8 +91,10 @@ FlexLLM fuses inference and parameter-efficient fine-tuning at the token level o
 LLMStation turns a tuning task into a suspendable pipeline that shares one base with serving, pausing backward work per layer or operator \citep{he2025llmstation}.
 DeltaServe converts idle inference capacity into LoRA fine-tuning throughput through a hook interface over existing engines, admitting fine-tuning only when there is headroom under the inference SLO \citep{chen2026deltaserve}.
 LOCAL runs inference and adaptation for an on-device agent on one GPU and manages adapter versions against cached state \citep{liu2026local}.
-These systems already establish the idea of training in serving gaps and of fine-grained suspension.
-They target datacenter GPUs or a single discrete GPU; none reports Apple Silicon, a resident 4-bit base, or a 16\,GB unified-memory machine.
+These systems already establish the idea of training in serving gaps and of fine-grained suspension, and three of them were evaluated on consumer GPUs: LLMStation on RTX 3090s as well as H100s, DeltaServe on a single RTX 5090 with 32\,GB, and LOCAL on a single 24\,GB consumer GPU with an FP16 or BF16 model.
+None of the four reports Apple Silicon, training on a 4-bit base held for serving, or a 16\,GB unified-memory machine shared with the owner's other applications.
+Closer variants also exist: FineInfer multiplexes one base between fine-tuning and inference with iteration-level scheduling \citep{he2024fineinfer}, Loquetier runs LoRA fine-tuning and serving in one runtime \citep{zhang2025loquetier}, and ConServe preempts offline inference layer by layer to protect online requests \citep{qiao2024conserve}.
+% hardware: LLMStation ATC '25 PDF (1 and 2 x RTX 3090, 4 x H100); DeltaServe arXiv 2607.28848 PDF, consumer setup RTX 5090 (32 GB); LOCAL arXiv 2608.15241 (single 24 GB consumer GPU, 7B in FP16/BF16)
 
 \paragraph{Serving many adapters.}
 S-LoRA and Punica serve many LoRA adapters over one base by batching requests for different adapters together \citep{sheng2023slora,chen2023punica}.
@@ -191,7 +193,7 @@ A command-line tool submits, watches, cancels and evaluates jobs and chats with 
 
 \paragraph{Machine and model.}
 One Apple M1 Pro MacBook Pro with 14 GPU cores and 16\,GiB of unified memory, running macOS 26.2.
-The base is Qwen3.5-9B quantized to 4 bits for MLX, 6.11\,GB on disk \citep{qwen35ckpt}.
+The base is Qwen3.5-9B \citep{qwen35} quantized to 4 bits for MLX, 6.11\,GB per the network's catalog \citep{qwen35ckpt}.
 % machine: reports/2026-10-27-a3-memory.md; 6.11 GB: reports/2026-10-27-darkbloom-gap-and-prior-art.md
 Qwen3.5 interleaves gated-delta layers with attention layers; patch \texttt{0001} routes the gated-delta layers to their differentiable path in training mode.
 
@@ -232,7 +234,7 @@ A run with a sampler gap or a missing event is marked invalid.
 Table~\ref{tab:acc} and Figure~\ref{fig:acc} give accuracy.
 All three rows grade the same weights.
 The adapter was trained once on the earlier single-request loop; the EngineV2 row grades that same file again on the EngineV2 node, and the end-to-end run of Section~\ref{sec:e2e} trained a new adapter through the hub that is bit-identical to it in all 304 arrays.
-That identity is itself a result: three engines and two training paths produced or served one set of weights.
+That identity is itself a result: training on two different engine loops, one of them through the hub with two restarts, produced the same weights.
 On the EngineV2 node the adapter answers 456 of 500 held-out rows from the query alone, against 368 of 500 for the base with every label listed.
 On the earlier loop it scored the same 456 of 500, against 369 of 500 for the base.
 % regrade of the same file: reports/evidence/2026-10-29-a1-grade-v2/metadata.json, --adapter 2026-10-28-a1-learning-2ac7bfcb.adapter.safetensors; 304 arrays: reports/evidence/2026-10-29-a7-a8-e2e/e2e.log
