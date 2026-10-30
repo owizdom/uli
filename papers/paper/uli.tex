@@ -230,8 +230,12 @@ A run with a sampler gap or a missing event is marked invalid.
 \label{sec:learn}
 
 Table~\ref{tab:acc} and Figure~\ref{fig:acc} give accuracy.
+All three rows grade the same weights.
+The adapter was trained once on the earlier single-request loop; the EngineV2 row grades that same file again on the EngineV2 node, and the end-to-end run of Section~\ref{sec:e2e} trained a new adapter through the hub that is bit-identical to it in all 304 arrays.
+That identity is itself a result: three engines and two training paths produced or served one set of weights.
 On the EngineV2 node the adapter answers 456 of 500 held-out rows from the query alone, against 368 of 500 for the base with every label listed.
-On the earlier single-request loop, the round that passed scored the same 456 of 500, against 369 of 500 for the base.
+On the earlier loop it scored the same 456 of 500, against 369 of 500 for the base.
+% regrade of the same file: reports/evidence/2026-10-29-a1-grade-v2/metadata.json, --adapter 2026-10-28-a1-learning-2ac7bfcb.adapter.safetensors; 304 arrays: reports/evidence/2026-10-29-a7-a8-e2e/e2e.log
 % M1: reports/2026-10-29-m1-close.md A1 row; M0: reports/2026-10-28-a1-three-epochs-decay.md Results
 The adapter's 44 misses are mostly neighbouring intents, such as two top-up intents or two transfer states, and no label accounts for more than 3 of them.
 % reports/2026-10-28-a1-three-epochs-decay.md, Misses
@@ -240,15 +244,15 @@ Training on the idle Mac took 25,673\,s (7.13 hours) for 420,789 training tokens
 
 \begin{table}[t]
 \centering
-\caption{Banking77 held-out accuracy. The base sees all 77 labels in its prompt; the adapter sees only the query.}
+\caption{Banking77 held-out accuracy. All rows hold the same adapter weights. The base sees all 77 labels in its prompt; the adapter sees only the query.}
 \label{tab:acc}
 \begin{tabular}{@{}lllll@{}}
 \toprule
-Run & Rows & Base & Adapter & Gain \\
+Grading path & Rows & Base & Adapter & Gain \\
 \midrule
-Single-request loop (M0) & 500 & 73.8\% (369) & 91.2\% (456) & +17.4 \\
-EngineV2 node (M1) & 500 & 73.6\% (368) & 91.2\% (456) & +17.6 \\
-Through the hub (M2) & 100 & 69 of 100 & 90 of 100 & +21 \\
+Single-request loop (M0), trained here & 500 & 73.8\% (369) & 91.2\% (456) & +17.4 \\
+EngineV2 node (M1), same file & 500 & 73.6\% (368) & 91.2\% (456) & +17.6 \\
+Through the hub (M2), retrained, identical & 100 & 69 of 100 & 90 of 100 & +21 \\
 \bottomrule
 \end{tabular}
 % row 1: reports/2026-10-28-a1-three-epochs-decay.md; row 2: reports/2026-10-29-m1-close.md; row 3: reports/2026-10-30-m2-close.md (every fifth held-out row)
@@ -279,7 +283,7 @@ Table~\ref{tab:serve} gives both, with the serving-only baseline beside the cand
 
 \begin{table}[t]
 \centering
-\caption{Serving at 0.2 requests per second, 200 prompt and 64 output tokens, EngineV2 node. Baseline arms run no training; candidate arms run a job in the gaps.}
+\caption{Serving at 0.2 requests per second, 200 prompt and 64 output tokens, EngineV2 node, 226 requests per side. Baseline arms run no training; candidate arms run a job in the gaps. Added wait is the candidate's time to first token minus the paired baseline request's.}
 \label{tab:serve}
 \begin{tabular}{@{}lll@{}}
 \toprule
@@ -289,19 +293,20 @@ TTFT p50 & 1.44\,s & 1.41\,s \\
 TTFT p99 & 8.95\,s & 8.87\,s \\
 Failed requests & 0 & 0 \\
 \midrule
-Added wait p99, paired by request & \multicolumn{2}{c}{0.134\,s} \\
-Longest training piece per micro-step, p99 & n/a & 0.145\,s \\
+Added wait p99 (max), paired by request & n/a & 0.134\,s (0.169\,s) \\
+Longest piece per micro-step, p99 (max), 114 micro-steps & n/a & 0.145\,s (0.147\,s) \\
 Optimizer updates per minute, slowest arm & n/a & 1.3 \\
 \bottomrule
 \end{tabular}
-% baseline 1.436970417 and 8.948028041, candidate 1.408509834 and 8.867070541, added wait p99 0.13370779300000013, longest piece p99 0.145293792, failed 0:
+% baseline 1.436970417 and 8.948028041, candidate 1.408509834 and 8.867070541, added wait p99 0.13370779300000013 max 0.16875633400000023 count 226, longest piece p99 0.145293792 max 0.146818625 count 114, failed 0:
 %   reports/evidence/2026-10-29-a2-serving-v2-warmup/summary.json
 % 1.41, 8.87, 0.145, 1.3, 0.134: reports/2026-10-29-m1-close.md A2 row
 \end{table}
 
 TTFT under this load is long because the Mac is slow, not because of training: the candidate's median and p99 are both at or below the baseline's.
-The added wait a request sees, measured against the same request in the paired baseline, has p99 0.134\,s.
-The longest piece in any micro-step has p99 0.145\,s, below the 0.25\,s bound we set.
+The added wait a request sees, measured against the same request in the paired baseline, has p99 0.134\,s and a maximum of 0.169\,s.
+The longest piece in any of the 114 micro-steps has p99 0.145\,s and a maximum of 0.147\,s, below the 0.25\,s bound we set.
+The one-piece bound covers direct blocking only; added wait also carries the engine's other effects, and on earlier code it exceeded the longest piece (Table~\ref{tab:gran}).
 The first run of this test failed that bound on two pieces in the process's first 30 seconds of training, so the node now runs a short training warm-up first; the warm-up took 4 micro-steps and 16.8\,s.
 % reports/2026-10-29-m1-close.md, "How A2 got there"
 Figure~\ref{fig:strip} shows a real minute of the candidate arm, and Figure~\ref{fig:dist} the full distributions.
@@ -334,25 +339,26 @@ Figure~\ref{fig:strip} shows a real minute of the candidate arm, and Figure~\ref
 Piece granularity decides the wait.
 Table~\ref{tab:gran} traces it across the design's history on the same Mac.
 A whole micro-step took 2.46 to 7.80\,s.
-Layer pieces brought the longest piece p99 to 1.04\,s, and sublayer pieces to 0.136\,s on a quiet machine.
-Under heavy memory pressure the same sublayer code reached 0.83\,s.
+Layer pieces brought the longest piece p99 to 1.04\,s.
+Sublayer pieces first measured 0.83\,s under heavy memory pressure, then 0.136\,s when the run was repeated on a quiet machine.
+Added wait follows piece length only loosely: on the single-request loop its p99 was 0.35\,s on the quiet machine and 4.17\,s under memory pressure, against 0.134\,s on EngineV2.
 
 \begin{table}[t]
 \centering
-\caption{Longest wait a request can see behind training, by piece granularity. The first row is micro-step duration with no serving load; the rest are longest-piece p99 under the load of Table~\ref{tab:serve}. Rows 2 to 4 ran on the earlier single-request loop, row 5 on EngineV2.}
+\caption{Training's cost to waiting requests, by piece granularity. The first row is micro-step duration with no serving load, measured on battery power; the rest ran under the load of Table~\ref{tab:serve}. Rows 1 to 4 ran on the earlier single-request loop, row 5 on EngineV2.}
 \label{tab:gran}
-\begin{tabular}{@{}lll@{}}
+\begin{tabular}{@{}llll@{}}
 \toprule
-Granularity & Machine state & Longest wait \\
+Granularity & Machine state & Longest piece p99 & Added wait p99 \\
 \midrule
-Whole micro-step & no serving load & 2.46 to 7.80\,s per micro-step \\
-Layer pieces (66 per micro-step) & not recorded & 1.04\,s \\
-Sublayer pieces & heavy memory pressure & 0.83\,s \\
-Sublayer pieces & quiet, 5.8\,GiB free & 0.136\,s \\
-Sublayer pieces, EngineV2 & normal pressure & 0.145\,s \\
+Whole micro-step & battery, no load & 2.46 to 7.80\,s each & n/a \\
+Layer pieces (66 per micro-step) & not recorded & 1.04\,s & 0.56\,s \\
+Sublayer pieces & heavy memory pressure & 0.83\,s & 4.17\,s \\
+Sublayer pieces & quiet, 5.8\,GiB free & 0.136\,s & 0.35\,s \\
+Sublayer pieces, EngineV2 & normal pressure & 0.145\,s & 0.134\,s \\
 \bottomrule
 \end{tabular}
-% row 1: reports/2026-10-27-a3-memory.md; row 2: reports/2026-10-27-layered-a3-a2.md; row 3: reports/2026-10-28-a2-sublayer-pieces.md;
+% row 1: reports/2026-10-27-a3-memory.md (commit 1abf869e, battery power); added wait p99: layered 0.56, sublayer 4.17, quiet 0.35 from the same reports; row 2: reports/2026-10-27-layered-a3-a2.md; row 3: reports/2026-10-28-a2-sublayer-pieces.md;
 % row 4: reports/2026-10-28-a2-quiet-machine.md; row 5: reports/2026-10-29-m1-close.md
 \end{table}
 
@@ -360,7 +366,7 @@ Sublayer pieces, EngineV2 & normal pressure & 0.145\,s \\
 \label{sec:mem}
 
 With a job attached, MLX's peak memory rose by 0.296\,GB over serving alone, against a 1.0\,GB bound.
-Active memory rose by 258.6\,MB, under the bound of adapter plus optimizer state plus 64\,MB, 260.6\,MB.
+Active memory rose by 258.6\,MB, under the bound of adapter plus optimizer state plus 64\,MiB, 260.6\,MB.
 The base is not copied.
 % reports/2026-10-29-m1-close.md, A3 row
 The first measurement, before training was split into layer pieces, added 1.19\,GB of peak memory; keeping one layer's activations at a time removed most of it.
@@ -395,7 +401,8 @@ Figure~\ref{fig:overnight} shows the job's loss with both resumes.
 \caption{The overnight job's loss at each of its 1,500 optimizer updates, on a log scale. Both resumes restart from the last checkpoint, at 100 and 1025; the stall was found at update 1040. The finished adapter matches an uninterrupted run in all 304 arrays.}
 \label{fig:overnight}
 \end{figure}
-Checkpoints took about 0.05\,s to write, and the finished adapter is 62\,MB.
+Checkpoints took 0.05 to 0.17\,s to write, and the finished adapter is 62\,MB.
+% 0.169653333 at update 100: job-before-kill.json; 0.05406375 at update 1475: job-final.json
 After the job ended, none of 20 training queries appeared under the node's store or in its logs, and the hub recorded that the node had deleted the data; the same held for a smaller job that succeeded, one that was cancelled and one that failed.
 % reports/2026-10-30-m2-close.md, A10 row and The overnight run
 The run took 8 hours 29 minutes of wall-clock time, about 55 minutes of it paused.
