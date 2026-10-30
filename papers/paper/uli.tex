@@ -285,18 +285,18 @@ Table~\ref{tab:serve} gives both, with the serving-only baseline beside the cand
 
 \begin{table}[t]
 \centering
-\caption{Serving at 0.2 requests per second, 200 prompt and 64 output tokens, EngineV2 node, 226 requests per side. Baseline arms run no training; candidate arms run a job in the gaps. Added wait is the candidate's time to first token minus the paired baseline request's.}
+\caption{Serving at 0.2 requests per second, 200 prompt and 64 output tokens, EngineV2 node, 226 requests per side. Baseline arms run no training; candidate arms run a job in the gaps. Added wait is the candidate's time to first token minus the paired baseline request's; the longest piece is taken per micro-step, over 114 micro-steps.}
 \label{tab:serve}
 \begin{tabular}{@{}lll@{}}
 \toprule
-Measure & Baseline (no training) & Candidate (training in gaps) \\
+Measure & Baseline & Candidate \\
 \midrule
 TTFT p50 & 1.44\,s & 1.41\,s \\
 TTFT p99 & 8.95\,s & 8.87\,s \\
 Failed requests & 0 & 0 \\
 \midrule
-Added wait p99 (max), paired by request & n/a & 0.134\,s (0.169\,s) \\
-Longest piece per micro-step, p99 (max), 114 micro-steps & n/a & 0.145\,s (0.147\,s) \\
+Added wait p99 (max) & n/a & 0.134\,s (0.169\,s) \\
+Longest piece p99 (max) & n/a & 0.145\,s (0.147\,s) \\
 Optimizer updates per minute, slowest arm & n/a & 1.3 \\
 \bottomrule
 \end{tabular}
