@@ -41,7 +41,7 @@ def arrow(x0, y0, x1, y1, color=INK, style="-|>", lw=0.7, ls="-"):
 
 # The Mac
 box(34, 2, 64, 42, fc="white", ec=GREY, lw=0.6)
-ax.text(35.5, 41.3, "one 16 GB Mac (uli-node)", fontsize=8, color=GREY, va="center")
+ax.text(35.5, 41.3, "one Mac (uli-node)", fontsize=8, color=GREY, va="center")
 
 # Engine loop strip
 box(36, 27.5, 59, 10, fc=PALE, ec="none")
@@ -67,7 +67,9 @@ ax.text(87, 19, "train", fontsize=6.5, color=RED, va="center")
 
 # Requests and hub
 box(2, 30, 21, 8, "requests\n/v1/chat/completions", ec=INK, size=7)
-arrow(23.2, 34, 35.8, 34, color=INK)
+arrow(12.5, 29.8, 12.5, 23.2, color=INK)
+arrow(23.2, 21.5, 35.8, 32, color=INK)
+ax.text(28.2, 27.6, "chat,\nproxied", fontsize=6.2, ha="center", va="center", color=GREY, linespacing=1.1)
 box(2, 6, 21, 17, fc="white", ec=INK)
 ax.text(12.5, 20.5, "hub", fontsize=8, ha="center", va="center", weight="bold")
 ax.text(12.5, 13.2, "jobs, datasets,\ncheckpoints, adapters,\nrouting", fontsize=6.8, ha="center", va="center", color=INK, linespacing=1.3)

@@ -136,9 +136,9 @@ for s, e in busy:
 if cursor < t1:
     idle.append((cursor, t1))
 for a, b in idle:
-    ax.plot([(a - t0) / 1e9, (b - t0) / 1e9], [0, 0], color=RED, lw=2.6, solid_capstyle="butt")
+    ax.plot([(a - t0) / 1e9, (b - t0) / 1e9], [0, 0], color="#c8c8c8", lw=2.6, solid_capstyle="butt")
 for t in ms_end:
-    ax.plot([(t - t0) / 1e9], [0.42], marker="v", color=INK, ms=3.2, mew=0)
+    ax.plot([(t - t0) / 1e9], [0.42], marker="v", color=RED, ms=3.6, mew=0)
 lanes = []
 for s, f, e in reqs:
     lane = next((i for i, end in enumerate(lanes) if end < s), None)
@@ -190,7 +190,7 @@ ax.set_yticks(y)
 ax.set_yticklabels([r[0] for r in rows])
 ax.tick_params(axis="y", length=0)
 ax.spines["left"].set_visible(False)
-ax.set_xlim(60, 100)
+ax.set_xlim(0, 100)
 ax.set_ylim(-0.6, len(rows) - 0.4)
 ax.set_xlabel("held-out accuracy (%)")
 ax.scatter([], [], s=20, color=GREY, label="base, all 77 labels in prompt")
