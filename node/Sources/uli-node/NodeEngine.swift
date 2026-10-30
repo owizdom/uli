@@ -1,6 +1,7 @@
 // uli's engine behind MLXLMServer (design 0004 section 6): `MLXServerEngine` over
 // `EngineScheduler.stream`.
 
+import CryptoKit
 import Foundation
 import Hummingbird
 import MLXLMCommon
@@ -61,10 +62,18 @@ final class NodeEngine: MLXServerEngine, @unchecked Sendable {
     private let base: BaseModel
     private let baseID: String
     private let stopTokens: Set<Int>
+    private let hub: (any HubTransport)?
+    private let meter: RequestMeter
+    private let fetches = FetchGate()
     private let lock = NSLock()
     private var nextID: UInt64 = 1 << 41
 
-    init(scheduler: EngineScheduler, store: AdapterStore, base: BaseModel, baseID: String) {
+    init(
+        scheduler: EngineScheduler, store: AdapterStore, base: BaseModel, baseID: String,
+        hub: (any HubTransport)? = nil, meter: RequestMeter = RequestMeter()
+    ) {
+        self.hub = hub
+        self.meter = meter
         self.scheduler = scheduler
         self.store = store
         self.base = base
@@ -83,8 +92,9 @@ final class NodeEngine: MLXServerEngine, @unchecked Sendable {
 
     // MARK: Naming
 
-    /// `<base-id>` or `<base-id>:<adapter-id>`. Unknown base 404, invalid adapter id 400.
-    private func resolve(_ model: String?) throws -> AdapterID? {
+    /// `<base-id>` or `<base-id>:<adapter-id>`. Unknown base 404, invalid adapter id 400. With a
+    /// hub, an adapter the store lacks is fetched first.
+    private func resolve(_ model: String?) async throws -> AdapterID? {
         guard let model else {
             throw NodeHTTPError(status: .badRequest, message: "model is required", code: "missing_model")
         }
@@ -96,10 +106,57 @@ final class NodeEngine: MLXServerEngine, @unchecked Sendable {
         }
         guard parts.count == 2 else { return nil }
         let adapter = try NodeHTTPError.mapped { try AdapterStore.validate(String(parts[1])) }
-        guard store.storedIDs.contains(adapter) else {
-            throw NodeHTTPError.from(ULIError.unknownAdapter(adapter))
+        if !store.storedIDs.contains(adapter) {
+            guard let hub else { throw NodeHTTPError.from(ULIError.unknownAdapter(adapter)) }
+            try await fetch(adapter, from: hub)
         }
         return adapter
+    }
+
+    /// Downloads the adapter into the store, one fetch at a time. A request that waited finds
+    /// the adapter stored and fetches nothing.
+    private func fetch(_ adapter: AdapterID, from hub: any HubTransport) async throws {
+        await fetches.enter()
+        do {
+            try await fetchWhileHeld(adapter, from: hub)
+        } catch {
+            await fetches.leave()
+            throw error
+        }
+        await fetches.leave()
+    }
+
+    private func fetchWhileHeld(_ adapter: AdapterID, from hub: any HubTransport) async throws {
+        if store.storedIDs.contains(adapter) { return }
+        let file = store.storeDirectory
+            .appendingPathComponent(".fetch-\(UUID().uuidString).safetensors")
+        defer { try? FileManager.default.removeItem(at: file) }
+        func failed(_ reason: String) -> NodeHTTPError {
+            NodeHTTPError(
+                status: .badGateway, message: "fetching adapter '\(adapter)' failed: \(reason)",
+                code: "adapter_fetch_failed")
+        }
+        let info: HubAdapterInfo?
+        do {
+            info = try await hub.fetchAdapter(adapter.raw, to: file)
+        } catch {
+            throw failed("\(error)")
+        }
+        guard let info else { throw NodeHTTPError.from(ULIError.unknownAdapter(adapter)) }
+        let digest = SHA256.hash(data: try Data(contentsOf: file, options: .mappedIfSafe))
+        guard digest.map({ String(format: "%02x", $0) }).joined() == info.sha256 else {
+            throw failed("the bytes do not hash to the hub's sha256")
+        }
+        let store = self.store
+        do {
+            try await scheduler.runOnIdle {
+                try store.importFile(
+                    file, id: adapter, config: AdapterConfig(rank: info.rank, scale: info.scale),
+                    origin: .hub)
+            }
+        } catch {
+            throw failed("\(error)")
+        }
     }
 
     private func newID() -> UInt64 {
@@ -119,7 +176,7 @@ final class NodeEngine: MLXServerEngine, @unchecked Sendable {
     func streamChatCompletion(
         request: OpenAIChatCompletionRequest
     ) async throws -> AsyncThrowingStream<MLXServerGenerationEvent, Error> {
-        let adapter = try resolve(request.model)
+        let adapter = try await resolve(request.model)
         if request.tools?.isEmpty == false {
             throw NodeHTTPError(
                 status: .badRequest, message: "tools are not supported", code: "tools_unsupported")
@@ -155,6 +212,7 @@ final class NodeEngine: MLXServerEngine, @unchecked Sendable {
         }
         let id = inference.id
         let scheduler = self.scheduler
+        let meter = self.meter
         let promptCount = prompt.count
         return AsyncThrowingStream { continuation in
             let task = Task {
@@ -165,6 +223,7 @@ final class NodeEngine: MLXServerEngine, @unchecked Sendable {
                         case .delta(_, let text):
                             continuation.yield(.content(text))
                         case .finished(let completion, let reason):
+                            meter.record(now: Double(DispatchTime.now().uptimeNanoseconds) / 1e9)
                             continuation.yield(.info(Self.info(completion, reason, promptCount)))
                         }
                         event = try await source.value.next()
@@ -219,6 +278,28 @@ final class NodeEngine: MLXServerEngine, @unchecked Sendable {
                 status: .badRequest, message: "tools are not supported", code: "tools_unsupported")
         }
         return TokenizeResponse(tokens: try renderPrompt(request.messages))
+    }
+}
+
+/// Lets one task at a time through.
+private actor FetchGate {
+    private var busy = false
+    private var waiting: [CheckedContinuation<Void, Never>] = []
+
+    func enter() async {
+        if busy {
+            await withCheckedContinuation { waiting.append($0) }
+        } else {
+            busy = true
+        }
+    }
+
+    func leave() {
+        if waiting.isEmpty {
+            busy = false
+        } else {
+            waiting.removeFirst().resume()
+        }
     }
 }
 

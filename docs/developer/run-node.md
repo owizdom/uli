@@ -2,7 +2,7 @@
 
 > Last updated: 2026-10-29
 
-How to start `uli-node` on a Mac, import an M0 adapter and query the server. For developers and operators with a built node.
+How to start `uli-node` on a Mac, import an M0 adapter, query the server and join a hub. For developers and operators with a built node.
 
 ## Prerequisites
 
@@ -45,21 +45,40 @@ How to start `uli-node` on a Mac, import an M0 adapter and query the server. For
 | `--port N` | 8080 | Listen port |
 | `--adapters DIR` | `~/.uli/node/adapters` | Adapter store |
 | `--kv-mib N` | 768 | KV cache budget in MiB |
+| `--hub URL` | unset | Hub to register with. Unset keeps the node standalone |
+| `--node-id ID` | the host name, lowercased, other characters replaced by `-` | Name the hub knows the node by; must match `^[a-z0-9][a-z0-9._-]{0,63}$` |
+| `--advertise URL` | `http://<host>:<port>` | URL the hub reaches the node at |
+| `--jobs DIR` | `~/.uli/node/jobs` | Where job files live while a job runs |
 
 Defaults are in `NodeOptions` (`node/Sources/uli-node/NodeOptions.swift`).
 
+## Join a hub
+
+1. Start the hub; see [Run the hub and the uli CLI](hub-and-cli.md). A node on the hub's Mac needs its own port, for example `--port 8081`.
+2. Give the node the hub's key: `ULI_API_KEY`, else the file `~/.uli/hub/api-key`. The node exits with status 2 before loading the model when neither exists.
+3. Start the node with the hub flags:
+
+   ```sh
+   node/.build/debug/uli-node serve --port 8081 --hub http://127.0.0.1:8080 --node-id mac
+   ```
+
+The node deletes everything under its jobs directory before its first heartbeat. A job in progress at a restart therefore restarts from the hub's latest checkpoint. The job directory `<jobs>/<id>/` has mode 0700, holds the dataset with mode 0600, and is deleted when the job succeeds, fails or is cancelled.
+
 ## Verify
 
-`curl -s localhost:8080/health` returns `{"status":"ok", ...}`, and `curl -s localhost:8080/v1/models` lists the base and `<base-id>:intents`.
+`curl -s localhost:8080/health` returns `{"status":"ok", ...}`, and `curl -s localhost:8080/v1/models` lists the base and `<base-id>:intents`. With a hub, `GET /v1/nodes` on the hub shows the node with `live` true within a few seconds.
 
 ## Troubleshooting
 
 - Metal library not found: the metallib is missing beside the executable; see the prerequisites.
 - 404 on a valid adapter: `GET /v1/models` shows what the store holds. An adapter stored under a different base revision is listed but fails its load check, and the request answers 500.
+- `--node-id must match` or `--hub needs a URL` at startup: fix the flag; the node validates both before loading the model.
+- The node never appears on the hub: check the key, that `--hub` is reachable from the node, and that the base id matches the base the job names.
 - Out of memory on a 16 GiB Mac: lower `--kv-mib`, and close other model processes.
 
 ## Related
 
 - [Node HTTP API](../reference/node-api.md)
+- [Hub and CLI](hub-and-cli.md)
 - [Adapter file format](../reference/adapter-format.md)
 - [Run a measurement](measure.md)

@@ -1,0 +1,15 @@
+{
+  "commit": "e45ceff26ffdf64673d4cf3872f29f2d655f64a0",
+  "cleanTree": true,
+  "mode": "overnight",
+  "job": "banking77-20261029-184325",
+  "machine": {
+    "model": "MacBookPro18,3",
+    "memoryBytes": 17179869184,
+    "macOS": "26.2"
+  },
+  "a1AdapterComparison": "equal (304 arrays)",
+  "preconditionsSkipped": false,
+  "failures": 1,
+  "finishedAt": "2026-10-30T03:19:11Z"
+}

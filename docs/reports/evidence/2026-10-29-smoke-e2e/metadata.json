@@ -1,0 +1,15 @@
+{
+  "commit": "5aa453734aa0f95ea11896c20950306fb3ae9d2e",
+  "cleanTree": true,
+  "mode": "smoke",
+  "job": "",
+  "machine": {
+    "model": "MacBookPro18,3",
+    "memoryBytes": 17179869184,
+    "macOS": "26.2"
+  },
+  "a1AdapterComparison": "",
+  "preconditionsSkipped": false,
+  "failures": 0,
+  "finishedAt": "2026-10-29T18:42:35Z"
+}

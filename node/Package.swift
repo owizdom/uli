@@ -91,6 +91,20 @@ let package = Package(
                 .product(name: "MLXLMCommon", package: "mlx-swift-lm"),
                 .product(name: "MLX", package: "mlx-swift"),
             ]),
+        // Job lifecycle and hub client tests (design 0005 section 10.6), over a fake hub.
+        .testTarget(
+            name: "ULINodeHubTests",
+            dependencies: [
+                "ULINode",
+                "uli-node",
+                .product(name: "MLXLMServer", package: "mlx-swift-lm"),
+                .product(name: "Hummingbird", package: "hummingbird"),
+                .product(name: "HummingbirdTesting", package: "hummingbird"),
+                .product(name: "MLXLLM", package: "mlx-swift-lm"),
+                .product(name: "MLXLMCommon", package: "mlx-swift-lm"),
+                .product(name: "MLX", package: "mlx-swift"),
+                .product(name: "MLXNN", package: "mlx-swift"),
+            ]),
         .testTarget(name: "ULIMeasureTests", dependencies: ["ULIMeasure"]),
     ]
 )

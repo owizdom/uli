@@ -106,6 +106,13 @@ public final class EngineScheduler: ServingScheduler, @unchecked Sendable {
         func targetForwardDidEnd() { current?.didEnd() }
     }
 
+    /// One closure queued by `runOnIdle`: `run` executes it and returns the action that resumes
+    /// its caller, `fail` resumes the caller with an error without running it.
+    fileprivate struct IdleJob {
+        let run: @Sendable () -> @Sendable () -> Void
+        let fail: @Sendable (Error) -> Void
+    }
+
     private final class PieceResult: @unchecked Sendable {
         var report: MicroStepReport?
         var error: Error?
@@ -157,6 +164,13 @@ public final class EngineScheduler: ServingScheduler, @unchecked Sendable {
     private var idleThread: Thread?
     private var loadNanos: [UInt64] = []
     private var idleEngineCalls = 0
+    /// Closures queued by `runOnIdle`, oldest first.
+    private var idleJobs: [IdleJob] = []
+    /// Resume actions of closures that ran; they fire when the next idle call has decided what
+    /// to run, so a caller resumes after the engine has moved past its closure.
+    private var finishedIdleJobs: [@Sendable () -> Void] = []
+    /// How each trainer's job ended; the trainer is held so its identity stays unique.
+    private var jobEnds: [ObjectIdentifier: (trainer: Trainer, end: JobEnd)] = [:]
 
     // Training thread handoff.
     private let pieceStart = DispatchSemaphore(value: 0)
@@ -252,10 +266,13 @@ public final class EngineScheduler: ServingScheduler, @unchecked Sendable {
     public func stop() async {
         lock.withLock { stopRequested = true }
         await engine.shutdown()
-        let (all, wasStarted) = lock.withLock { () -> ([Record], Bool) in
+        let (all, wasStarted, queued) = lock.withLock { () -> ([Record], Bool, [IdleJob]) in
             stopped = true
-            return (Array(records.values), started)
+            defer { idleJobs = [] }
+            return (Array(records.values), started, idleJobs)
         }
+        for job in queued { job.fail(ULIError.stopped) }
+        resumeFinishedIdleJobs()
         for rec in all { complete(rec, .failure(ULIError.stopped)) }
         if wasStarted {
             lock.withLock { pieceWork = nil }
@@ -310,7 +327,7 @@ public final class EngineScheduler: ServingScheduler, @unchecked Sendable {
 
     public func detachJob() {
         lock.lock()
-        if let old = trainer { discards.append(old) }
+        if let old = trainer { discards.append(old); recordDetach(old) }
         trainer = nil
         trainerAdapter = nil
         lock.unlock()
@@ -320,7 +337,7 @@ public final class EngineScheduler: ServingScheduler, @unchecked Sendable {
     public func detachJobAndWait() async {
         await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
             lock.lock()
-            if let old = trainer { discards.append(old) }
+            if let old = trainer { discards.append(old); recordDetach(old) }
             trainer = nil
             trainerAdapter = nil
             let pinned = trainerPinned
@@ -773,11 +790,26 @@ public final class EngineScheduler: ServingScheduler, @unchecked Sendable {
     /// Runs at most one training piece. Refuses, without running anything, when the node is
     /// stopping, has no unfinished trainer, has any outstanding request, or the gate says no.
     private func idleBody() -> Bool {
+        let ran = idleStep()
+        resumeFinishedIdleJobs()
+        return ran
+    }
+
+    private func resumeFinishedIdleJobs() {
+        let resumes = lock.withLock { () -> [@Sendable () -> Void] in
+            defer { finishedIdleJobs = [] }
+            return finishedIdleJobs
+        }
+        for resume in resumes { resume() }
+    }
+
+    private func idleStep() -> Bool {
         processDiscards()
         if idleUntargeted() > 0, !lock.withLock({ adapterRequestsDisabled }) {
             failAdapterRequestsClosed()
         }
         if loadOne() { return true }
+        if runIdleJob() { return true }
         lock.lock()
         guard started, !stopRequested, let t = trainer, !t.isFinished else {
             lock.unlock()
@@ -809,6 +841,7 @@ public final class EngineScheduler: ServingScheduler, @unchecked Sendable {
         logLocked("pieceStart")
         let hook = pieceHook
         lock.unlock()
+        resumeFinishedIdleJobs()
 
         let result = PieceResult()
         nonisolated(unsafe) let model = base.model as Module
@@ -835,9 +868,33 @@ public final class EngineScheduler: ServingScheduler, @unchecked Sendable {
             discards.append(t)
         }
         let jobEnded = result.error != nil || t.isFinished
+        if let error = result.error {
+            let end: JobEnd =
+                if case ULIError.jobFinished = error { .finished }
+                else { .failed("adapter \(t.adapterID): \(error)") }
+            jobEnds[ObjectIdentifier(t)] = (t, end)
+        } else if t.isFinished {
+            jobEnds[ObjectIdentifier(t)] = (t, .finished)
+        }
         lock.unlock()
         if jobEnded { releaseTrainerPin(ifTrainer: t) }
         processDiscards()
+        return true
+    }
+
+    /// Runs the oldest `runOnIdle` closure on the training thread when the node is started, not
+    /// stopping and has no outstanding request. True when it ran one.
+    private func runIdleJob() -> Bool {
+        lock.lock()
+        guard started, !stopRequested, outstanding == 0, !idleJobs.isEmpty else {
+            lock.unlock()
+            return false
+        }
+        let job = idleJobs.removeFirst()
+        lock.unlock()
+        nonisolated(unsafe) var resume: (@Sendable () -> Void)?
+        runOnTrainingThread { resume = job.run() }
+        if let resume { lock.withLock { finishedIdleJobs.append(resume) } }
         return true
     }
 
@@ -894,6 +951,30 @@ public final class EngineScheduler: ServingScheduler, @unchecked Sendable {
         for w in waiters { w.resume() }
     }
 
+    fileprivate func enqueueIdle(_ job: IdleJob) -> Bool {
+        lock.withLock {
+            guard !stopRequested, !stopped else { return false }
+            idleJobs.append(job)
+            return true
+        }
+    }
+
+    fileprivate func lockedOutstanding() -> Int { lock.withLock { outstanding } }
+
+    /// Records how a trainer detached from the job ended; the caller holds `lock`.
+    private func recordDetach(_ t: Trainer) {
+        if jobEnds[ObjectIdentifier(t)] == nil {
+            jobEnds[ObjectIdentifier(t)] = (t, t.isFinished ? .finished : .failed("detached"))
+        }
+    }
+
+    fileprivate func recordedEnd(of t: Trainer) -> JobEnd? {
+        lock.withLock {
+            if let recorded = jobEnds[ObjectIdentifier(t)] { return recorded.end }
+            return trainer === t && t.isFinished ? .finished : nil
+        }
+    }
+
     // MARK: Training thread
 
     private func runOnTrainingThread(_ work: @escaping @Sendable () -> Void) {
@@ -911,4 +992,37 @@ public final class EngineScheduler: ServingScheduler, @unchecked Sendable {
             pieceDone.signal()
         }
     }
+}
+
+// MARK: - Jobs on the training thread (design 0005 section 8)
+
+/// How a trainer's job ended on the scheduler.
+public enum JobEnd: Sendable, Equatable { case finished, failed(String) }
+
+extension EngineScheduler {
+    /// Runs `body` on the training thread at an idle call and returns its value or rethrows its
+    /// error. The call comes after any adapter load and before a training piece, with no request
+    /// outstanding, so the closure never overlaps a forward or a piece. Fails with
+    /// `ULIError.stopped` when the scheduler stops first.
+    public func runOnIdle<T: Sendable>(_ body: @escaping @Sendable () throws -> T) async throws -> T {
+        try await withCheckedThrowingContinuation { (c: CheckedContinuation<T, Error>) in
+            let job = IdleJob(
+                run: {
+                    do {
+                        let value = try body()
+                        return { c.resume(returning: value) }
+                    } catch {
+                        return { c.resume(throwing: error) }
+                    }
+                },
+                fail: { c.resume(throwing: $0) })
+            if !enqueueIdle(job) { job.fail(ULIError.stopped) }
+        }
+    }
+
+    /// Requests outstanding plus waiting.
+    public var queueDepth: Int { lockedOutstanding() }
+
+    /// Nil while the trainer is attached and unfinished.
+    public func jobEnd(of trainer: Trainer) -> JobEnd? { recordedEnd(of: trainer) }
 }

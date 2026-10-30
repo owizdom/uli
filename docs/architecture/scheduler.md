@@ -222,6 +222,19 @@ M0 `Scheduler`:
 9. A request ends once: a recorded failure wins over the engine's outcome, and
    a stopped node reports `ULIError.stopped` for anything the shutdown cut
    short (`EngineScheduler.complete`).
+10. A `runOnIdle` closure runs on the training thread, after any adapter load
+    and before a piece, only on a started node that is not stopping and has no
+    request outstanding. At most one closure or one piece runs per idle call,
+    so a closure never overlaps a forward or a piece. Closures run oldest
+    first. The caller resumes once the next idle call has chosen its work, so
+    a following piece has already started. `stop()` fails the queued closures
+    with `ULIError.stopped`
+    (`EngineScheduler.runIdleJob`, `EngineScheduler.runOnIdle`).
+11. `queueDepth` is the count of requests submitted and not yet ended,
+    including those waiting in the node's own queue.
+12. `jobEnd(of:)` is nil while the trainer is attached and unfinished. It is
+    `.finished` once the last micro-step ran, and `.failed` with a message
+    naming the adapter when a piece threw (`EngineScheduler.idleBody`).
 
 ## Failure modes
 
@@ -279,6 +292,8 @@ M0 `Scheduler`, in `node/Sources/ULINode/Scheduler.swift`:
 | Row binding | `EngineScheduler.willBegin`, `EngineScheduler.didEnd`, `AdapterBank.bindRows` |
 | Fail closed | `EngineScheduler.failAdapterRequestsClosed`, `EngineScheduler.fail` |
 | Idle call and one piece | `EngineScheduler.idle`, `EngineScheduler.idleBody`, `EngineScheduler.trainingLoop` |
+| Closures at idle | `EngineScheduler.runOnIdle`, `EngineScheduler.runIdleJob` |
+| Queue depth and job end | `EngineScheduler.queueDepth`, `EngineScheduler.jobEnd(of:)`, `JobEnd` |
 | Detach and discard | `EngineScheduler.detachJobAndWait`, `EngineScheduler.processDiscards` |
 | Shutdown | `EngineScheduler.stop` |
 | Test seams | `EngineScheduler.eventLog`, `testPieceHook`, `testIdleEndHook`, `testForceUntargetedForwards` |

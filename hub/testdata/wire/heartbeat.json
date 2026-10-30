@@ -1,0 +1,20 @@
+{
+  "node": "macbook-pro",
+  "instance": "6c1f3d0e-6a2b-4e8f-9a4d-2b7d1c0e9f31",
+  "url": "http://127.0.0.1:8081",
+  "base": "qwen3.5-9b",
+  "baseIdentity": {"artifact": "Qwen3.5-9B-MLX-4bit-mtp", "revision": "556dcba57d", "weightHash": "<sha256>"},
+  "adapters": {"stored": ["banking77"], "resident": [], "maxResident": 5},
+  "queueDepth": 0,
+  "load": {"requestsPerMinute": 12.0, "trainingShare": 0.42, "longestPieceSeconds": 0.15},
+  "job": {
+    "id": "j-7f3a0c11",
+    "phase": "training",
+    "microSteps": 2460,
+    "updates": 615,
+    "losses": {"from": 601, "values": [0.43, 0.41]},
+    "outcome": "",
+    "error": "",
+    "dataDeleted": false
+  }
+}

@@ -1,6 +1,6 @@
 # Trainer
 
-> Last updated: 2026-10-28
+> Last updated: 2026-10-29
 
 How the node trains one adapter one micro-step at a time, on the frozen base
 model it also serves, split into pieces so a scheduler can run a serving step
@@ -109,6 +109,25 @@ flowchart TB
     calls, which read it when they build their graph. Micro-steps that apply an update
     report the rate in `MicroStepReport.learningRate`; the others report nil.
 
+## Checkpoint and restore
+
+`Trainer.checkpoint(job:)` returns a `TrainerCheckpoint`: the adapter arrays, the AdamW
+first moment, second moment and step of every key, the counters, the example count and the
+training config. It throws `ULIError.checkpoint` naming the boundary while a partial update is
+pending, because the accumulated gradients are not part of a checkpoint. A suspended
+micro-step does not change the result. `TrainerCheckpoint.write(to:)` and `read(from:)` use one
+safetensors file: arrays under `adapter/`, `m/`, `v/` and `step/` plus the key, and metadata for
+the format, version, counters, config and job.
+
+`Trainer.restore(_:)` runs before the first micro-step. It checks, in order, that no
+micro-step has run, the example count, the config, and the key set and shapes of the adapter
+and moments. Each failure throws `ULIError.checkpoint` naming the check and leaves the trainer
+unchanged. It then builds each key's state with `AdamW.newState`, overwrites its three arrays in
+place with `MLXArray._updateInternal`, replaces the bank's arrays and sets the counters, so
+every later update still runs mlx's own `applySingle`. The data order, the learning rate and
+the epoch follow from the counters, the seed and the config, so a resumed job continues
+bit for bit.
+
 ## Invariants
 
 1. Only the adapter's arrays receive gradients; the base model's arrays are
@@ -143,6 +162,9 @@ flowchart TB
     exactly when `optimizerUpdated` is true, and it equals `Trainer.learningRate` at that
     micro-step.
 
+12. A checkpoint exists only at an update boundary, and restoring one changes no arithmetic of
+    the update: resumed and uninterrupted training agree bit for bit (`CheckpointTests`).
+
 ## Failure modes
 
 | Failure | Behavior |
@@ -153,6 +175,8 @@ flowchart TB
 | A piece throws | The suspended micro-step is dropped and the error propagates |
 | A completion fully truncated away | Loss 0 and zero gradient for that micro-step |
 | A sequence under 2 tokens | One piece, the update, with loss 0 and zero gradient |
+| `checkpoint` between micro-steps of one update | `ULIError.checkpoint` naming the boundary |
+| `restore` on a started trainer, or a checkpoint that differs in examples, config or shapes | `ULIError.checkpoint` naming the check; the trainer is unchanged |
 
 ## Defaults
 
@@ -178,6 +202,7 @@ flowchart TB
 | Report fields | `MicroStepReport.computeNanos`, `MicroStepReport.longestPieceKind`, `MicroStepReport.learningRate`, `Trainer.makeReport` |
 | Raw gradients for tests | `Trainer.lastStepGradients` |
 | Dropping a suspended step | `Trainer.discardSuspended` |
+| Checkpoint and restore | `Trainer.checkpoint(job:)`, `Trainer.restore(_:)`, `Trainer.isAtUpdateBoundary`, `TrainerCheckpoint` in `node/Sources/ULINode/Checkpoint.swift` |
 | Progress counters | `Trainer.isFinished`, `Trainer.microSteps`, `Trainer.optimizerUpdates` |
 
 ## Related

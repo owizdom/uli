@@ -1,0 +1,129 @@
+26c26
+< ROOT=$(cd "$(dirname "$0")/.." && pwd)
+---
+> ROOT=/Users/macbook/Desktop/code/uli-wt/m2-int
+203,216d202
+< check_tools
+< check_files
+< check_ports
+< check_hub_store
+< if [ "$SKIP_PRECONDITIONS" -eq 1 ]; then
+<     echo "e2e: skipping AC power, clean tree and memory pressure checks" >&2
+< else
+<     check_measurement_conditions
+< fi
+< 
+< [ ! -e "$EVIDENCE_DIR" ] || die "evidence directory exists: $EVIDENCE_DIR (set ULI_EVIDENCE_DIR)"
+< mkdir -p "$EVIDENCE_DIR"
+< if [ "$SMOKE" -eq 1 ]; then mkdir -p "$STATE_DIR"; fi
+< log "e2e start: $([ "$SMOKE" -eq 1 ] && echo smoke || echo overnight), evidence $EVIDENCE_DIR"
+220,225c206
+< log "build: uli-node (release) and uli"
+< (cd "$ROOT/node" && swift build -c release --product uli-node) > "$LOG_DIR/build.log" 2>&1 \
+<     || die "swift build failed; see $LOG_DIR/build.log"
+< NODE_BIN=$(cd "$ROOT/node" && swift build -c release --show-bin-path)
+< cp "$ROOT/vendor/mlx.metallib" "$NODE_BIN/mlx.metallib"
+< (cd "$ROOT/hub" && go build -o bin/uli ./cmd/uli) >> "$LOG_DIR/build.log" 2>&1 || die "go build failed; see $LOG_DIR/build.log"
+---
+> NODE_BIN=$ROOT/node/.build/arm64-apple-macosx/release
+227,228d207
+< log "to_chat: writing chat datasets beside the Banking77 data"
+< python3 -I "$ROOT/demo/banking77/to_chat.py" --dir "$DATA_DIR"
+235c214
+< ULI_API_KEY=$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')
+---
+> : "${ULI_API_KEY:?}"
+293,297c272
+< check_pressure_if_enforced
+< log "hub: starting on $HUB_URL, store $HUB_DIR"
+< start_hub
+< log "node: starting, base $BASE_ID"
+< start_node
+---
+> HUB_PID=${FINISH_HUB_PID:?}
+624a600,612
+> 
+> finish_run() {
+>     local name rec pre post ck n rc
+>     name=${FINISH_JOB:?}
+>     SUBMITTED=1
+>     NODE_PID=${FINISH_NODE_PID:?}
+>     log "second restart: training paused by the memory-pressure gate since about 00:04 UTC; the run script was stopped without cleanup and this finish continues it"
+>     job_json "$name" > "$LOG_DIR/job-before-restart2.json"
+>     kill_node
+>     sleep 10
+>     job_json "$name" > "$LOG_DIR/job-after-restart2.json"
+>     log "restarting the node"
+>     start_node
+625a614,680
+>     log "waiting for the job to end"
+>     rc=0
+>     wait_job "$name" '.state == "succeeded"' 43200 || rc=$?
+>     finish_watch "$rc" || log "uli watch exited non-zero"
+>     wait_deleted "$name" || true
+>     job_json "$name" > "$LOG_DIR/job-final.json"
+>     api "$HUB_URL/v1/nodes" > "$LOG_DIR/nodes.json"
+>     [ "$rc" -eq 0 ] || log "the job did not succeed (wait status $rc)"
+> 
+>     # A8: every fifth held-out row through the hub, the adapter with the query only, the base with the label list.
+>     # An eval that stops with an error still leaves its summary and answers; A8 then fails.
+>     local eval_rc=0
+>     if [ "$(jq -r .state "$LOG_DIR/job-final.json")" = "succeeded" ]; then
+>         uli eval "$BASE_ID:$name" "$HELDOUT" --every 5 --record "$name" --answers "$LOG_DIR/eval-adapter-answers.jsonl" \
+>             2>&1 | tee "$LOG_DIR/eval-adapter.txt" || eval_rc=1
+>         uli eval "$BASE_ID" "$HELDOUT" --every 5 --system-file "$BASE_SYSTEM" --record "$name" --answers "$LOG_DIR/eval-base-answers.jsonl" \
+>             2>&1 | tee "$LOG_DIR/eval-base.txt" || eval_rc=1
+>     else
+>         : > "$LOG_DIR/eval-adapter.txt"
+>         : > "$LOG_DIR/eval-base.txt"
+>     fi
+>     job_json "$name" > "$LOG_DIR/job-final.json"
+>     rec=$LOG_DIR/job-final.json
+>     pre=$LOG_DIR/job-before-kill.json
+>     post=$LOG_DIR/job-after-kill.json
+> 
+>     local ac at bc bt
+>     read -r ac at <<< "$(eval_counts "$LOG_DIR/eval-adapter.txt")"
+>     read -r bc bt <<< "$(eval_counts "$LOG_DIR/eval-base.txt")"
+>     ac=${ac:-0}; at=${at:-0}; bc=${bc:-0}; bt=${bt:-0}
+> 
+>     # A8: succeeded, 100 rows each, adapter correct at least base correct plus 15 points.
+>     n=1
+>     if [ "$eval_rc" -eq 0 ] && [ "$(jq -r .state "$rec")" = "succeeded" ] && [ "$at" -eq 100 ] && [ "$bt" -eq 100 ] \
+>         && [ $((ac * 100)) -ge $((bc * 100 + 15 * at)) ]; then n=0; fi
+>     A8_RESULT=$n
+>     verdict A8 "$n" "state=$(jq -r .state "$rec") adapter=$ac/$at base=$bc/$bt (need adapter >= base + 15 points on 100 rows) evalFailed=$eval_rc"
+> 
+>     # A7: the pre-kill record trains with a checkpoint; one resume from that checkpoint's updates; the job completes.
+>     ck=$(jq -r '.checkpoint.updates // 0' "$post")
+>     n=1
+>     if [ "$(jq -r .state "$pre")" = "training" ] && [ "$(jq -r '.checkpoint != null' "$pre")" = "true" ] \
+>         && [ "$(jq -r .state "$post")" = "training" ] \
+>         && [ "$(jq '.resumes | length' "$rec")" = "1" ] && [ "$(jq -r '.resumes[0].fromUpdates' "$rec")" = "$ck" ] \
+>         && [ "$(jq -r .state "$rec")" = "succeeded" ] \
+>         && [ "$(jq -r .progress.updates "$rec")" = "$(jq -r .totals.updates "$rec")" ] \
+>         && [ "$(jq -r .totals.updates "$rec")" = "1500" ] && [ "$(jq '.losses | length' "$rec")" = "1500" ] \
+>         && [ "$A8_RESULT" -eq 0 ]; then n=0; fi
+>     verdict A7 "$n" "before-kill=$(jq -r .state "$pre") checkpoint=$ck resumes=$(jq -c '.resumes' "$rec") updates=$(jq -r .progress.updates "$rec")/$(jq -r .totals.updates "$rec") losses=$(jq '.losses | length' "$rec") A8=$A8_RESULT"
+> 
+>     # A10 live part: no job files on the node, 20 training queries of 30+ characters nowhere under the node store,
+>     # and dataDeleted on the job.
+>     local found=0 q checked=0
+>     jobs_dir_empty || found=$((found + 1))
+>     while IFS= read -r q; do
+>         checked=$((checked + 1))
+>         if grep -rqF -e "$q" "$NODE_DIR" "$LOG_DIR/node.log" "$LOG_DIR/hub.log" 2> /dev/null; then found=$((found + 1)); fi
+>     done < <(jq -r 'select(.messages | length >= 2) | .messages[-2].content | select(length >= 30)' "$TRAIN" | head -n 20)
+>     n=1
+>     if [ "$found" -eq 0 ] && [ "$checked" -eq 20 ] && [ "$(jq -r .dataDeleted "$rec")" = "true" ]; then n=0; fi
+>     verdict A10-live "$n" "queries checked=$checked found=$found dataDeleted=$(jq -r .dataDeleted "$rec")"
+> 
+>     ADAPTER_COMPARE=$(compare_adapters "$A1_ADAPTER" "$HUB_DIR/adapters/$name/adapter.safetensors" 2>&1 || true)
+>     log "adapter versus A1 round 2: $ADAPTER_COMPARE"
+>     JOB_NAME=$name
+> }
+> 
+657c712
+< if [ "$SMOKE" -eq 1 ]; then smoke_run; else overnight_run; fi
+---
+> finish_run

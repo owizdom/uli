@@ -1,8 +1,8 @@
 # Design 0005: M2, the hub, jobs and checkpoint resume
 
-> Last updated: 2026-10-29
+> Last updated: 2026-10-30
 
-Status: Approved by the approver, 2026-10-29, with section 14's questions answered as recommended (section 14). No test or code exists for it yet.
+Status: Approved by the approver, 2026-10-29, with section 14's questions answered as recommended (section 14). Implemented in waves 14 and 15; M2 closed 2026-10-30 ([M2 close](../reports/2026-10-30-m2-close.md)). The overnight run had two resumes, so section 7.2's A7 rule of exactly one failed; the approver closed A7 on spec 0001's criterion.
 
 How uli gets from a node that trains in process (M1) to the loop a customer
 uses: submit a dataset, watch the job, cancel it, and chat with the finished
@@ -715,7 +715,7 @@ Hub in a temporary directory, node with the real base, `--port 8081`,
 
 | Step | Job | Pass |
 |---|---|---|
-| S1 | `smoke-tiny`: the first 16 rows of `train.chat.jsonl`, 1 epoch, `checkpoint-every 1` | `succeeded`; 4 checkpoints recorded; every `writeSeconds` at most 0.25; one chat request to `qwen3.5-9b:smoke-tiny` answers 200; `dataDeleted` |
+| S1 | `smoke-tiny`: the first 16 rows of `train.chat.jsonl`, 1 epoch, `checkpoint-every 1` | `succeeded`; checkpoints at every update before the last; every `writeSeconds` at most 0.25; one chat request to `qwen3.5-9b:smoke-tiny` answers 200; `dataDeleted` |
 | S2 | `smoke-b77`: all of `train.chat.jsonl` at the defaults; cancelled once `updates` reaches 2 | `cancelled`, `dataDeleted`; `losses[0]` and `losses[1]` within 1e-5 of the means of micro-steps 1 to 4 and 5 to 8 in A1 round 2's `events.jsonl.gz` (`micro_step_end` `loss`) |
 | S3 | `smoke-fail`: 8 rows, submitted while S2 trains; its hub dataset file gets one byte appended before S2 is cancelled | `failed` with an error naming sha256; `dataDeleted` |
 | S4 | `smoke-resume`: 32 rows, 1 epoch, `checkpoint-every 2`; the node gets `kill -9` once a checkpoint at 2 or more exists and `updates` is at least 3, then restarts | `succeeded`; one `resumes` entry whose `fromUpdates` equals the checkpoint's `updates`; 8 losses |

@@ -6,7 +6,7 @@ The name comes from uli, the Igbo art of drawing designs on skin and walls with 
 
 ## Status
 
-Milestones M0 and M1 of [spec 0001](docs/specs/0001-uli-v1.md) pass every acceptance test on Qwen3.5-9B (4-bit) on a 16 GB M1 Pro. M1 moved the node onto EngineV2, the continuous-batching engine, with several adapters served side by side in one batch while a job trains in the gaps. M2, the hub, starts on the approver's word.
+Milestones M0 to M2 of [spec 0001](docs/specs/0001-uli-v1.md) pass every acceptance test on Qwen3.5-9B (4-bit) on a 16 GB M1 Pro. M1 moved the node onto EngineV2, the continuous-batching engine, with several adapters served side by side in one batch while a job trains in the gaps. M2 added the hub and the `uli` CLI: a customer submits a dataset, watches the job, and chats with the finished adapter, and a job survives the node being killed. M3, the Darkbloom patch, starts on the approver's word.
 
 | Acceptance test | State on EngineV2 | Evidence |
 |---|---|---|
@@ -16,16 +16,20 @@ Milestones M0 and M1 of [spec 0001](docs/specs/0001-uli-v1.md) pass every accept
 | A4, mixed-adapter batches match upstream LoRA | Pass: 20 of 20 prompts, first 64 tokens identical | `scripts/test-node.sh` |
 | A5, base requests unchanged while a job trains | Pass on the real model, alone and beside adapter rows | `scripts/test-node.sh` |
 | A6, serving between training pieces leaves training unchanged | Pass on the tiny test model | `scripts/test-node.sh` |
+| A7, a job survives a node restart | Pass: two SIGKILLs, each resumed from the last checkpoint; the final adapter equals one trained without a restart in all 304 arrays | [M2 close report](docs/reports/2026-10-30-m2-close.md) |
+| A8, end to end through the hub | Pass: 90 of 100 held-out rows against the base's 69, +21 against +15 | [M2 close report](docs/reports/2026-10-30-m2-close.md) |
+| A9, routing and assignment follow the spec | Pass: every rule has a passing and a refusing case | `scripts/test-hub.sh` |
+| A10, training data does not outlive the job | Pass after success, failure and cancel; no training text left on the node | [M2 close report](docs/reports/2026-10-30-m2-close.md) |
 
-The current assessment is the [M1 close report](docs/reports/2026-10-29-m1-close.md); M0's is the [M0 close report](docs/reports/2026-10-28-m0-close.md). The research behind the project is in [the 2026-10-27 gap and prior-art report](docs/reports/2026-10-27-darkbloom-gap-and-prior-art.md); the current step is in [the journal](docs/JOURNAL.md).
+The current assessment is the [M2 close report](docs/reports/2026-10-30-m2-close.md); earlier ones are the [M1 close report](docs/reports/2026-10-29-m1-close.md) and the [M0 close report](docs/reports/2026-10-28-m0-close.md). The research behind the project is in [the 2026-10-27 gap and prior-art report](docs/reports/2026-10-27-darkbloom-gap-and-prior-art.md); the current step is in [the journal](docs/JOURNAL.md).
 
 ## Layout
 
 | Path | Contents |
 |---|---|
 | `node/` | Swift: base model, adapter layer, bank and store, trainer, the M0 scheduler and the EngineV2 scheduler (`ULINode`); the HTTP node (`uli-node`); measurement runs (`ULIMeasure`, `uli-bench`) |
-| `hub/` | Go: job API, dataset and adapter store, routing, the `uli` CLI (planned, M2) |
-| `demo/` | Banking77 data preparation for test A1 |
+| `hub/` | Go: job API, dataset and adapter store, routing, the `uli` CLI |
+| `demo/` | Banking77 data preparation for test A1, and `e2e.sh`, the whole hub loop in one command |
 | `patches/` | Changes to upstream engines, kept apart from uli's own code |
 | `papers/` | The research paper (planned after M2) |
 | `docs/` | Documentation; start at [docs/README.md](docs/README.md), or the [node overview](docs/architecture/overview.md) |

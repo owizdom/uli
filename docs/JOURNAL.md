@@ -1,6 +1,6 @@
 # Journal
 
-> Last updated: 2026-10-29
+> Last updated: 2026-10-30
 
 Snapshot first, then an append-only log. The snapshot is rewritten at every
 milestone; log entries are never edited.
@@ -9,9 +9,9 @@ milestone; log entries are never edited.
 
 | Field | Value |
 |---|---|
-| Phase | M1 closed 2026-10-29: A1 to A6 pass on EngineV2 on the 16 GiB M1 Pro ([M1 close](reports/2026-10-29-m1-close.md)); M0 closed 2026-10-28; F11 parked |
-| Built | M0 core; M1 on EngineV2: patch `0003` loop observer, `EngineScheduler` with per-row adapters and training in idle calls, `TrainingGate`, `AdapterStore`, `uli-node` HTTP, `uli-bench --engine v2`; 248 tests |
-| Next action | Approver starts M2, the hub (jobs, store, routing, CLI, checkpoint resume; exit A7 to A10) |
+| Phase | M2 closed 2026-10-30: A7 to A10 pass through the hub on the 16 GiB M1 Pro ([M2 close](reports/2026-10-30-m2-close.md)); M1 closed 2026-10-29; M0 closed 2026-10-28; F11 parked |
+| Built | M0 core; M1 on EngineV2 (patch `0003`, `EngineScheduler`, `TrainingGate`, `AdapterStore`, `uli-node` HTTP); M2: the Go hub (jobs, store, routing, API, chat proxy), the `uli` CLI, checkpoint and resume, the node's job runner, `demo/e2e.sh`; 272 node tests, 124 hub tests |
+| Next action | Approver pushes `main`; M3, the Darkbloom patch, on the approver's word; the gate stall is the first M2 follow-up |
 | Blockers | None |
 | Pins | d-inference `bab16fe8a`; `mlx-swift-lm` `aee6ebb6` plus patches `0001`, `0002`, `0003`; `mlx-swift` `eedca444` (resolved by the pin; d-inference uses `4926d3d9`) |
 
@@ -550,3 +550,39 @@ milestone; log entries are never edited.
   including A4, A5v2, A5b and A3v2. R3's findings 2 and 3 written into the
   design as amendment 8. `owizdom/m1-int` merged into `main`. M1 closed:
   [M1 close](reports/2026-10-29-m1-close.md).
+- M2 wave 13: scouts S4 to S6 reported; design 0005 approved with section
+  14's answers as recommended; spec 0001 now measures A7 inside the A8 run.
+- Waves 14 and 15 on `owizdom/m2-int`: seam C4, tests T10 to T14, then F23
+  (hub core), F18 (routing), F21 (CLI), F19 (checkpoint), F22 (demo) and F20
+  (node runner). Implementers and test-writers `claude-sonnet-5-5`; the
+  orchestrator committed for them.
+- R4 (`claude-opus-5-5`, read-only) in three parts: the hub, checkpoint and
+  the end-to-end script, and the node runner. In-scope findings fixed with
+  regression tests in F24 to F26; every loop closed. Out-of-scope findings are
+  the M2 follow-ups in TASKS.
+- Smoke run 1 failed S1 (`dataDeleted` read before the node's next heartbeat)
+  and stopped silently on a broken pipe under `pipefail`. F27 fixed both.
+  Smoke run 2 at `5aa4537`: S1 to S4 and the live A10 check pass; bundle at
+  `e45ceff`.
+- Overnight run started 18:43 UTC at `e45ceff`, clean tree, AC power,
+  pressure normal.
+
+### 2026-10-30
+
+- From about 23:58 UTC memory pressure sat at warning with 44% of memory
+  available, and the gate refused every piece at update 1040. `purge` and a
+  2 GB allocation left it at warning. At 00:46 the operator stopped the run
+  script without its cleanup, killed and restarted the node, and continued
+  the run's own A8, A7 and A10 steps (bundle `operator/`). Pressure returned
+  to warning once the model reloaded. Three chat requests through the hub
+  returned it to normal at 00:52 and training ran to the end.
+- Overnight verdicts: A8 passes, adapter 90 of 100 against the base's 69. A10
+  passes: 20 of 20 training queries absent, `dataDeleted` true. A7's scripted
+  verdict fails on two resumes (100 and 1025, each the last checkpoint); 1,500
+  of 1,500 updates and losses; the adapter equals the A1 round 2 adapter in
+  all 304 arrays. The approver closed A7 on spec 0001's criterion without a
+  rerun.
+- At `e45ceff`: `scripts/test-hub.sh` 124 tests, 0 failed, 0 skipped;
+  `scripts/test-node.sh` with `ULI_A4_ADAPTER_X` set: 272 tests in 54
+  suites, 0 skipped, all pass (605 s).
+- M2 closed: [M2 close](reports/2026-10-30-m2-close.md).

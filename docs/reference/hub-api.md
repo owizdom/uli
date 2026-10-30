@@ -1,0 +1,85 @@
+# Hub HTTP API
+
+> Last updated: 2026-10-29
+
+The routes, parameters, headers and status codes of the uli hub, for anyone writing a client or a node. Every route needs the key. Routes are dispatched in `hub/api/api.go` (`Server.ServeHTTP`).
+
+## Authentication
+
+Every route, including the node routes, needs `Authorization: Bearer <key>`. A missing or wrong key answers 401 `unauthorized` before the route is looked at (`Server.authorized`).
+
+## Errors
+
+An error is `{"error": {"message", "type", "code"}}`. `type` is `invalid_request_error` below 500 and `server_error` from 500 (`fail` in `hub/api/api.go`).
+
+| Status | `code` | When |
+|---|---|---|
+| 400 | `invalid_request` | Bad JSON, a missing or unparsable parameter, a heartbeat without `base` or `instance` |
+| 400 | `invalid_dataset` | A dataset row breaks a rule; the message names the first bad line |
+| 400 | `invalid_name` | A job name or adapter id fails `^[a-z0-9][a-z0-9._-]{0,63}$` (`jobs.ValidateName`) |
+| 400 | `checksum_mismatch` | Uploaded bytes do not hash to `Uli-Sha256` |
+| 401 | `unauthorized` | Missing or wrong key |
+| 404 | `job_not_found`, `adapter_not_found`, `file_not_found`, `checkpoint_not_found`, `not_found` | The job, adapter, file or route does not exist |
+| 405 | `method_not_allowed` | Wrong method on a known route |
+| 409 | `name_taken` | A job of that name exists, finished or not |
+| 409 | `job_finished` | Cancel, checkpoint or adapter upload for a job that is not `training` (a queued job can be cancelled) |
+| 409 | `stale_checkpoint` | The checkpoint's `Uli-Updates` is not above the stored one |
+| 409 | `adapter_training` | Chat names an adapter whose job is `queued` or `training` |
+| 413 | `too_large` | Body above the route's cap |
+| 502 | `node_unreachable` | The proxy could not reach the node |
+| 503 | `no_node_for_model` | No live node holds the base |
+
+## Customer routes
+
+| Route | Body | Answer |
+|---|---|---|
+| `POST /v1/jobs?name=&base=&epochs=&decay_epochs=&learning_rate=&seed=&checkpoint_every=` | The dataset JSONL, at most 64 MiB | 201 and the job record. `name` and `base` are required; other parameters take `jobs.DefaultConfig` |
+| `GET /v1/jobs` | | Every job record, newest first |
+| `GET /v1/jobs/{ref}` | | One job record; `ref` is the job id or name |
+| `POST /v1/jobs/{ref}/cancel` | | 200 and the record |
+| `POST /v1/jobs/{ref}/eval` | `{"model", "correct", "total"}` | 200 and the record; stored as `eval.adapter` when `model` contains a colon, else `eval.base` |
+| `GET /v1/nodes` | | Every node heard from since the hub started: `beat`, `seenAt` and `live` |
+| `POST /v1/chat/completions` | OpenAI chat request, at most 1 MiB | The node's answer, streamed through, with headers `Uli-Node` and `Uli-Adapter-Cached` |
+
+Progress figures `epoch`, `percent`, `elapsedSeconds` and `etaSeconds` are computed on each read (`Server.view`); `etaSeconds` is null until 5 updates have run since the job was last sent to a node process (`Job.ETA`). Cancelling a queued job sets `dataDeleted`. Cancelling a training job leaves it false until the node confirms in a heartbeat.
+
+## Node routes
+
+| Route | Purpose |
+|---|---|
+| `POST /v1/nodes/{node}/heartbeat` | Registers the node and reports its job. The reply carries `assign` and `cancel` (`wire.HeartbeatReply`). `node` in the body must equal the path |
+| `GET /v1/jobs/{ref}/dataset` | The dataset bytes, with `Uli-Sha256`. 404 once the job's files are deleted |
+| `GET /v1/jobs/{ref}/checkpoint` | The latest checkpoint bytes, with `Uli-Sha256` |
+| `PUT /v1/jobs/{ref}/checkpoint` | A new checkpoint, at most 1 GiB. Headers `Uli-Updates`, `Uli-Micro-Steps`, `Uli-Sha256`, `Uli-Write-Seconds` |
+| `PUT /v1/jobs/{ref}/adapter` | The trained adapter, at most 512 MiB. Header `Uli-Sha256`. The job becomes `succeeded` and its dataset and checkpoint are deleted |
+| `GET /v1/adapters/{id}` | Adapter bytes. Headers `Uli-Sha256`, `Uli-Rank`, `Uli-Scale`, `Uli-Base` |
+
+The receiver of each file checks its sha256. The hub writes through a temporary file and a rename, so a refused upload leaves the earlier file in place (`hub/store/store.go`, `writeStream`).
+
+## Chat routing
+
+The `model` field is `<base>` or `<base>:<adapter>` (`Server.chat` in `hub/api/nodes.go`).
+
+1. An adapter id that fails the name rule answers 400.
+2. A named adapter must be stored with the same base. Otherwise a job of that name that is `queued` or `training` answers 409 `adapter_training`, and anything else answers 404 `adapter_not_found`.
+3. `routing.Route` picks among live nodes holding the base: adapter stored first, then lower `queueDepth`, then lower node id.
+4. When the adapter's record has a `system` text and no message has role `system`, the hub inserts that message first.
+5. The request is forwarded to the node's `/v1/chat/completions` through `httputil.ReverseProxy` with flushing on, so SSE streams through. The hub's `Authorization` header is not forwarded.
+
+## Assignment and reports
+
+On each heartbeat the hub first applies the node's job report, then asks `routing.NextJob` for a job (`Server.heartbeat`).
+
+| Rule | Behavior |
+|---|---|
+| Losses | `losses.values` are written from index `losses.from` minus 1 and the history is cut after the last one, so a repeated report changes nothing (`Server.applyReport`) |
+| Resend | A `training` job whose node reports no job is sent again with its latest checkpoint. A new `instance` moves the ETA anchor and the next report adds a `resumes` entry with `fromUpdates` equal to `losses.from` minus 1 |
+| Outcome `failed` | The job becomes `failed` with the node's `error`, and the hub deletes its dataset and checkpoint |
+| Outcome `cancelled` | A job still `training` becomes `cancelled` |
+| Outcome `succeeded` | No state change; the job succeeds when the adapter upload verifies |
+| `cancel` | Lists the reported job id when the hub does not hold it as `training` on that node |
+
+## Related
+
+- [Node API](node-api.md): the routes the hub proxies chat to.
+- [Spec 0001](../specs/0001-uli-v1.md): section 4.5 is the hub's contract.

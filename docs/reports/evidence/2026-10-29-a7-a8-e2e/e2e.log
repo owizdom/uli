@@ -1,0 +1,18 @@
+18:43:13 e2e start: overnight, evidence /Users/macbook/Desktop/code/uli-wt/m2-int/docs/reports/evidence/2026-10-29-a7-a8-e2e
+18:43:13 build: uli-node (release) and uli
+18:43:18 to_chat: writing chat datasets beside the Banking77 data
+18:43:18 hub: starting on http://127.0.0.1:8080, store /Users/macbook/.uli/hub
+18:43:19 node: starting, base qwen3.5-9b
+18:43:25 submit: banking77-20261029-184325 at A1's configuration
+19:16:19 kill -9 node pid 5602
+19:16:30 restarting the node
+19:16:36 waiting for the job to end
+00:46:38 second restart: training paused by the memory-pressure gate since about 00:04 UTC; the run script was stopped without cleanup and this finish continues it
+00:46:38 kill -9 node pid 9774
+00:46:48 restarting the node
+00:46:54 waiting for the job to end
+03:18:58 A8 PASS state=succeeded adapter=90/100 base=69/100 (need adapter >= base + 15 points on 100 rows) evalFailed=0
+03:18:58 A7 FAIL before-kill=training checkpoint=100 resumes=[{"at":"2026-10-29T21:16:40.854231+02:00","fromUpdates":100},{"at":"2026-10-30T02:46:58.80697+02:00","fromUpdates":1025}] updates=1500/1500 losses=1500 A8=0
+03:19:11 A10-live PASS queries checked=20 found=0 dataDeleted=true
+03:19:11 adapter versus A1 round 2: equal (304 arrays)
+03:19:13 e2e: 1 verdict(s) failed; evidence in /Users/macbook/Desktop/code/uli-wt/m2-int/docs/reports/evidence/2026-10-29-a7-a8-e2e
