@@ -443,7 +443,6 @@ Banking77 is a public benchmark standing in for a customer's data.
 The training configuration was chosen over three rounds graded on the same held-out rows, with one seed and one split, so 91.2\% is an optimistic estimate of accuracy on unseen data.
 No graded adapter was trained under serving traffic: the accuracy runs trained on an otherwise idle Mac, the end-to-end run had no chat traffic, and under the serving load of Section~\ref{sec:serve} training reached only 13 and 15 optimizer updates per 10-minute arm.
 % 13 and 15 updates: reports/evidence/2026-10-29-a2-serving-v2-warmup/summary.json, arms 1 and 3 optimizer_updates; idle Mac: reports/2026-10-28-a1-three-epochs-decay.md, Not established 3
-The end-to-end run had no chat traffic during training, so its training-in-gaps evidence comes from the serving tests of Section~\ref{sec:serve}, not from that run.
 The serving tests ran at 0.2 requests per second against a ceiling of about 0.36 on this Mac, so the results say nothing about a busy node.
 % 0.36: reports/2026-10-29-m1-close.md
 
