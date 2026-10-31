@@ -1,23 +1,23 @@
-From cac1862ccdd20ffc7521c9cb10baef77b2983d66 Mon Sep 17 00:00:00 2001
+From 12a6d9495a8220b94e85b074170ab6e99060ad24 Mon Sep 17 00:00:00 2001
 From: owizdom <gokun4621@gmail.com>
 Date: Sat, 31 Oct 2026 05:57:15 +0200
 Subject: [PATCH 2/4] provider: uli research hooks, inert unless
  DARKBLOOM_ULI_RESEARCH=1
 
-the ULIResearch registry, the host protocol and its types, the new optional parameters and their call sites; a slot abandoned after slotDidBuild is retired.
+the ULIResearch registry, the host protocol and its types, the new optional parameters and their call sites; a slot abandoned after slotDidBuild is retired; an admitted adapter request renders with thinking off.
 ---
  .../Bridge/EngineV2Bridge+Accounting.swift    |   8 +-
  .../Bridge/EngineV2Bridge+Admission.swift     |   1 +
  .../Bridge/EngineV2Bridge+Submission.swift    |  13 +-
  .../Factory/EngineV2Factory+Production.swift  |  12 +-
  .../Engine/Factory/EngineV2SlotFactory.swift  |  29 ++++-
- ...odelBatchSchedulerEngine+Translation.swift |   3 +
+ ...odelBatchSchedulerEngine+Translation.swift |   9 +-
  .../MultiModelBatchSchedulerEngine.swift      |   3 +-
  .../ProviderCore/Research/ULIResearch.swift   | 116 ++++++++++++++++++
  .../Server/LocalChatRequest.swift             |   2 +-
  .../Server/LocalChatUploadResponder.swift     |  17 +++
  .../Server/StandaloneServer.swift             |   8 +-
- 11 files changed, 197 insertions(+), 15 deletions(-)
+ 11 files changed, 202 insertions(+), 16 deletions(-)
  create mode 100644 provider-swift/Sources/ProviderCore/Research/ULIResearch.swift
 
 diff --git a/provider-swift/Sources/ProviderCore/Inference/Engine/Bridge/EngineV2Bridge+Accounting.swift b/provider-swift/Sources/ProviderCore/Inference/Engine/Bridge/EngineV2Bridge+Accounting.swift
@@ -232,7 +232,7 @@ index faec07ae7..5d68865c8 100644
 +    var engine: (any CBv2Engine)?
 +}
 diff --git a/provider-swift/Sources/ProviderCore/Inference/Engine/Scheduler/MultiModelBatchSchedulerEngine+Translation.swift b/provider-swift/Sources/ProviderCore/Inference/Engine/Scheduler/MultiModelBatchSchedulerEngine+Translation.swift
-index 3b0db3228..03b2934f4 100644
+index 3b0db3228..7a431d8f1 100644
 --- a/provider-swift/Sources/ProviderCore/Inference/Engine/Scheduler/MultiModelBatchSchedulerEngine+Translation.swift
 +++ b/provider-swift/Sources/ProviderCore/Inference/Engine/Scheduler/MultiModelBatchSchedulerEngine+Translation.swift
 @@ -36,6 +36,9 @@ public struct ChatTemplateControls: Sendable, Equatable {
@@ -245,6 +245,19 @@ index 3b0db3228..03b2934f4 100644
  
      public init(
          reasoningEffort: String? = nil,
+@@ -126,7 +129,11 @@ extension MultiModelBatchSchedulerEngine {
+         // none/off/0 spellings disable through reasoning_effort. `minimal` is
+         // preserved as an effort value and intentionally is not rewritten to
+         // false.
+-        if requiresToolCall && Qwen35TemplateFix.applies(to: fixContext)
++        if controls.uliAdmission != nil {
++            // uli research: adapters train with thinking off, so an admitted adapter request
++            // renders with it off whatever control it carries (uli design 0006 section 10.6).
++            context["enable_thinking"] = false
++        } else if requiresToolCall && Qwen35TemplateFix.applies(to: fixContext)
+             && !ToolChoiceEnforcementPolicy.nativeStructuredTarget(fixContext)
+         {
+             // Legacy Qwen text routing cannot separate reasoning before XML
 diff --git a/provider-swift/Sources/ProviderCore/Inference/Engine/Scheduler/MultiModelBatchSchedulerEngine.swift b/provider-swift/Sources/ProviderCore/Inference/Engine/Scheduler/MultiModelBatchSchedulerEngine.swift
 index b3c768dc1..fbb2cd89b 100644
 --- a/provider-swift/Sources/ProviderCore/Inference/Engine/Scheduler/MultiModelBatchSchedulerEngine.swift

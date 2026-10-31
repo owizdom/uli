@@ -1,9 +1,9 @@
-From 5bf621c9b2be3023556ea26ea2e7822d7a8dacb9 Mon Sep 17 00:00:00 2001
+From 6c7c06d3f97038fb3802aa9c193a6956f4e2d3dc Mon Sep 17 00:00:00 2001
 From: owizdom <gokun4621@gmail.com>
 Date: Sat, 31 Oct 2026 06:20:13 +0200
 Subject: [PATCH 4/4] provider: uli research tests
 
-R1 to R11 and L1 in a ULIResearchTests target, with a tiny Qwen3.5 vision fixture. ULI_ONLY_RESEARCH_TESTS=1 builds that target alone.
+R1 to R13 and L1 in a ULIResearchTests target, with a tiny Qwen3.5 vision fixture. ULI_ONLY_RESEARCH_TESTS=1 builds that target alone.
 ---
  provider-swift/Package.swift                  |  29 ++
  .../ULIResearchTests/BridgeHookTests.swift    | 154 +++++++
@@ -15,7 +15,8 @@ R1 to R11 and L1 in a ULIResearchTests target, with a tiny Qwen3.5 vision fixtur
  .../Tests/ULIResearchTests/RetireTests.swift  | 135 ++++++
  .../ULIResearchTests/ServerHookTests.swift    |  53 +++
  .../Tests/ULIResearchTests/Support.swift      | 423 ++++++++++++++++++
- 10 files changed, 1280 insertions(+)
+ .../ULIResearchTests/ThinkingTests.swift      |  51 +++
+ 11 files changed, 1331 insertions(+)
  create mode 100644 provider-swift/Tests/ULIResearchTests/BridgeHookTests.swift
  create mode 100644 provider-swift/Tests/ULIResearchTests/ChatRouteTests.swift
  create mode 100644 provider-swift/Tests/ULIResearchTests/FactoryHookTests.swift
@@ -25,6 +26,7 @@ R1 to R11 and L1 in a ULIResearchTests target, with a tiny Qwen3.5 vision fixtur
  create mode 100644 provider-swift/Tests/ULIResearchTests/RetireTests.swift
  create mode 100644 provider-swift/Tests/ULIResearchTests/ServerHookTests.swift
  create mode 100644 provider-swift/Tests/ULIResearchTests/Support.swift
+ create mode 100644 provider-swift/Tests/ULIResearchTests/ThinkingTests.swift
 
 diff --git a/provider-swift/Package.swift b/provider-swift/Package.swift
 index 26195ca45..e19f3ba46 100644
@@ -1374,6 +1376,63 @@ index 000000000..912bcfa8e
 +        id: CBv2RequestID(id), promptTokens: prompt,
 +        sampling: CBv2SamplingParams(temperature: 0, topP: 1),
 +        maxTokens: maxTokens, stopTokens: [], prefixCacheEnabled: false)
++}
+diff --git a/provider-swift/Tests/ULIResearchTests/ThinkingTests.swift b/provider-swift/Tests/ULIResearchTests/ThinkingTests.swift
+new file mode 100644
+index 000000000..d05b3b60b
+--- /dev/null
++++ b/provider-swift/Tests/ULIResearchTests/ThinkingTests.swift
+@@ -0,0 +1,51 @@
++// R13 (uli design 0006 section 10.9.3, section 10.6 rule 9): an admitted adapter request renders
++// with thinking off whatever thinking control it carries; a base request keeps the provider's rules.
++
++import Foundation
++import MLXLMServer
++import Testing
++
++@testable import ProviderCore
++
++private func request(_ extra: String = "") throws -> OpenAIChatCompletionRequest {
++    let body = #"{"model":"Qwen3.5-9B","messages":[{"role":"user","content":"hi"}]\#(extra)}"#
++    return try JSONDecoder().decode(OpenAIChatCompletionRequest.self, from: Data(body.utf8))
++}
++
++private func thinking(
++    _ request: OpenAIChatCompletionRequest, _ controls: ChatTemplateControls, admitted: Bool
++) -> Bool? {
++    var controls = controls
++    if admitted { controls.uliAdmission = ULIChatAdmission(adapter: "x", release: {}) }
++    let context = MultiModelBatchSchedulerEngine.templateAdditionalContext(
++        for: request, controls: controls, modelType: "qwen3_5")
++    return context?["enable_thinking"] as? Bool
++}
++
++extension ResearchSuite {
++    @Suite("Thinking")
++    struct ThinkingTests {
++        @Test("R13 an admitted adapter request renders with thinking off under every thinking control")
++        func r13_adapterRendersWithThinkingOff() throws {
++            let cases: [(String, OpenAIChatCompletionRequest, ChatTemplateControls)] = [
++                ("no control", try request(), ChatTemplateControls()),
++                ("enable_thinking true", try request(), ChatTemplateControls(enableThinking: true)),
++                ("reasoning.enabled true", try request(#","reasoning":{"enabled":true}"#), ChatTemplateControls()),
++                ("reasoning_effort high", try request(), ChatTemplateControls(reasoningEffort: "high")),
++            ]
++            for (name, request, controls) in cases {
++                #expect(thinking(request, controls, admitted: true) == false, "\(name)")
++            }
++        }
++
++        @Test("R13 a base request keeps the provider's thinking rules")
++        func r13_baseKeepsProviderRules() throws {
++            #expect(thinking(try request(), ChatTemplateControls(), admitted: false) == nil)
++            #expect(thinking(try request(), ChatTemplateControls(reasoningEffort: "high"), admitted: false) == nil)
++            #expect(thinking(try request(), ChatTemplateControls(enableThinking: true), admitted: false) == true)
++            #expect(
++                thinking(try request(#","reasoning":{"enabled":true}"#), ChatTemplateControls(), admitted: false)
++                    == true)
++        }
++    }
 +}
 -- 
 2.50.1 (Apple Git-155)
