@@ -264,6 +264,15 @@ Ordered by dependency: 18a in parallel, then 18b, then 18c, then the 18d runs. I
 | 18c | F32 | `ULIProviderHost` and its registration in `runLocalStandalone` (patch `0002`); R11 and L1 green; needs F30 and F31 | `patches/d-inference/0002-uli-research-host.patch`, `patches/README.md`, new `docs/developer/run-provider.md`, `docs/developer/README.md` |
 | 18d | | M3-A1 with both builds; then on the development Mac M3-A2 in its 16 GB form, L2 and P1, with no builds or test runs during them | Run logs with SHA in the journal |
 
+### Wave 20: Track E, the cloud run
+
+Design 0006 section 10.13, approved 2026-10-31. T21 lands failing tests first, then E1 makes them pass.
+
+| Track | Scope | Owned files |
+|---|---|---|
+| T21 | Offline unit tests of the M3-A3, M3-A4, M3-A5 and M3-A7 pass rules: TTFT parsing from SSE and the p99 difference, the job-record checks, the accuracy band, the log scans | new `scripts/m3/test_e2e_checks.py`, new fixtures under `scripts/m3/fixtures/e2e/` |
+| E1 | `demo/m3-provider.sh` (section 10.13 steps 1 to 6) and `scripts/m3/check_e2e.py` with the pass rules; T21 green, `scripts/m3/test-m3.sh` still green | new `demo/m3-provider.sh`, new `scripts/m3/check_e2e.py`, new `scripts/m3/ttft.py`, `scripts/m3/test-m3.sh` (test discovery only) |
+
 ### Wave 19: review R5 and its fix
 
 Review R5 (`claude-opus-5-5`) found one in-scope finding: a slot that fails after `slotDidBuild` left the host attached to a dead engine (design 0006 amendment R5-1).

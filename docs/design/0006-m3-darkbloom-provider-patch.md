@@ -605,3 +605,26 @@ Approved by the approver, 2026-10-31, with change 10 added. Each is deliberate.
 7. M3-A3 to M3-A7 have pass rules (section 6) but no step-by-step procedure like design 0005 section 7. Track E's `demo/m3-provider.sh` waits for that procedure, written as an amendment to this design with the run line of section 10.7.
 
 Tracks for waves 17 and 18 are in the M3 section of [docs/TASKS.md](../TASKS.md).
+
+### 10.13 Amendment: the M3-A3 to M3-A7 procedure (answers question 7)
+
+Approved by Wisdom Okechukwu on 2026-10-31.
+
+`demo/m3-provider.sh` runs on the rented 24 GB Mac. It builds nothing and fails if the hub binary, the `uli` CLI or the patched provider is missing. No other load runs on the Mac. The cloud Mac's SwiftPM 6.4 defaults to the `swiftbuild` system, which compiles `.metal` files and needs Xcode; every provider build there uses `swift build --build-system native` with the prebuilt metallib, as the local Swift 6.3 build does by default.
+
+1. Start the hub in a temporary directory as in design 0005 section 7.1. Start the patched provider with the run line of section 10.7, `DARKBLOOM_ULI_RESEARCH=1`, `ULI_HUB_URL=http://127.0.0.1:8080`, `ULI_BASE_ID=qwen3.5-9b`, and without `DARKBLOOM_ULI_ZERO_LOAD_HEADROOM`. Wait for `uli-research: attached` on standard error and for the node in `uli nodes`.
+2. A4's paired arm without training: 120 streamed requests to `http://127.0.0.1:8000/v1/chat/completions`, one started every 5 s (0.2 per second), model `qwen3.5-9b`, temperature 0, `max_tokens` 16, user messages from `heldout.chat.jsonl` in order. Time to first token is the time from sending to the first SSE chunk with non-empty `delta.content`.
+3. `uli submit ~/.uli/data/banking77/train.chat.jsonl --base qwen3.5-9b --name m3-banking77-<UTC date and time>`, defaults equal to A1 round 2.
+4. A4's training arm: once the job reports `updates` of at least 10, the same 120 requests as step 2.
+5. `uli watch` until the job ends. Then `uli eval qwen3.5-9b:<name> heldout.chat.jsonl --every 5 --record <name>`, then `scripts/m3/collect.py` for the 20 M3-A2 rows with model `<base>`.
+6. Check A10's live part as in design 0005 section 7.2 step 6, against `ULI_JOBS_DIR` and `~/.uli/node/`, and against the provider log.
+
+| Test | Pass |
+|---|---|
+| M3-A3 | The job reaches `succeeded` with `updates` equal to `totals.updates` and as many losses, with no command between steps 3 and 5 other than the scripted load. The provider log holds no line matching `unhealthy` (case-insensitive). Every `uli-research: attached` and slot retire line is recorded |
+| M3-A4 | p99 time to first token of step 4 minus p99 of step 2 is at most 0.25 s. All 240 requests answer 200 |
+| M3-A5 | Adapter accuracy on the 100 rows is between 87 and 93. The 20 base rows of step 5 pass `scripts/m3/check_a2.py` against arm 1 of the M3-A2 exit form |
+| M3-A6 | M3-A3 to M3-A5 pass in this run, on 24 GB, without the headroom switch |
+| M3-A7 | `ULI_JOBS_DIR` is empty after the job, and none of 20 training queries of 30 characters or more appears under `~/.uli/node/` or in the provider log (`grep -rF`) |
+
+The run has no kill and resume step; M2's A7 measured resume. Expected wall time is about 7.5 h, most of it training [INFERENCE: A1 round 2 trained in 25,673 s on the 16 GiB M1 Pro]. The evidence bundle goes under `docs/reports/evidence/<date>-m3-a3-a7/` with the shape of design 0005 section 7.3, plus both TTFT series and the provider log.
