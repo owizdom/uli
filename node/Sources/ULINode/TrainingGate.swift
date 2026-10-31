@@ -8,41 +8,54 @@ import ULIMeasure
 /// nil (train) or the first reason that refuses. Serving is never gated.
 public final class TrainingGate: @unchecked Sendable {
     public enum Reason: String, Sendable, CaseIterable {
-        case mlxHeadroom, pressure, lowFree, swapping, unreadable
+        case mlxHeadroom, criticalPressure, warningLowAvailable, lowFree, swapping, unreadable
     }
 
     public struct Reading: Sendable {
         public var mlxActive: Int, mlxLimit: Int
-        public var pressure: Int?, freeBytes: Int?, swapouts: Int?
+        public var pressure: Int?, freeBytes: Int?, availableBytes: Int?, swapouts: Int?
+        public var physicalBytes: Int
 
+        /// `availableBytes` is memory the system can hand out without swapping: free, inactive,
+        /// speculative and purgeable pages.
         public init(
             mlxActive: Int, mlxLimit: Int,
-            pressure: Int? = nil, freeBytes: Int? = nil, swapouts: Int? = nil
+            pressure: Int? = nil, freeBytes: Int? = nil, availableBytes: Int? = nil,
+            swapouts: Int? = nil, physicalBytes: Int = 0
         ) {
             self.mlxActive = mlxActive
             self.mlxLimit = mlxLimit
             self.pressure = pressure
             self.freeBytes = freeBytes
+            self.availableBytes = availableBytes
             self.swapouts = swapouts
+            self.physicalBytes = physicalBytes
         }
     }
 
     private let headroomBytes: Int
     private let minFreeBytes: Int
     private let swapQuietSeconds: Double
+    private let minAvailableFractionOnWarning: Double
     private let now: @Sendable () -> Double
     private let read: @Sendable () -> Reading
+    private let log: @Sendable (String) -> Void
 
     private let lock = NSLock()
     private var lastSwapouts: Int?
     private var lastRiseAt: Double?
+    private var lastRefusal: Reason?
 
     public init(
         headroomBytes: Int = Scheduler.defaultHeadroomBytes,
         minFreeBytes: Int = 1 << 30, swapQuietSeconds: Double = 10,
+        minAvailableFractionOnWarning: Double = 0.20,
         now: @escaping @Sendable () -> Double,
-        read: @escaping @Sendable () -> Reading
+        read: @escaping @Sendable () -> Reading,
+        log: @escaping @Sendable (String) -> Void = { _ in }
     ) {
+        self.minAvailableFractionOnWarning = minAvailableFractionOnWarning
+        self.log = log
         self.headroomBytes = headroomBytes
         self.minFreeBytes = minFreeBytes
         self.swapQuietSeconds = swapQuietSeconds
@@ -62,14 +75,37 @@ public final class TrainingGate: @unchecked Sendable {
                 return Reading(
                     mlxActive: Memory.activeMemory, mlxLimit: Memory.memoryLimit,
                     pressure: SystemProbe.memoryPressure(), freeBytes: vm?.freeBytes,
-                    swapouts: vm?.swapouts)
+                    availableBytes: vm?.availableBytes, swapouts: vm?.swapouts,
+                    physicalBytes: Int(clamping: ProcessInfo.processInfo.physicalMemory))
+            },
+            log: { line in
+                FileHandle.standardError.write(Data((line + "\n").utf8))
             })
     }
 
-    /// Reads the machine once. The swap-out counter is tracked on every call, so a rise is
+    /// Reads the machine once, logging a line when the verdict changes. The swap-out counter is tracked on every call, so a rise is
     /// seen even when an earlier reason refused first.
     public func check() -> Reason? {
         let reading = read()
+        let verdict = decide(reading)
+        let line: String? = lock.withLock {
+            guard verdict != lastRefusal else { return nil }
+            lastRefusal = verdict
+            if let verdict { return "TrainingGate: refusing training: \(verdict.rawValue) \(Self.describe(reading))" }
+            return "TrainingGate: training allowed again \(Self.describe(reading))"
+        }
+        if let line { log(line) }
+        return verdict
+    }
+
+    private static func describe(_ r: Reading) -> String {
+        func v(_ x: Int?) -> String { x.map(String.init) ?? "nil" }
+        return "mlxActive=\(r.mlxActive) mlxLimit=\(r.mlxLimit) pressure=\(v(r.pressure)) "
+            + "freeBytes=\(v(r.freeBytes)) availableBytes=\(v(r.availableBytes)) "
+            + "swapouts=\(v(r.swapouts)) physicalBytes=\(r.physicalBytes)"
+    }
+
+    private func decide(_ reading: Reading) -> Reason? {
         let at = now()
         let recentSwap: Bool = lock.withLock {
             if let swapouts = reading.swapouts {
@@ -83,7 +119,13 @@ public final class TrainingGate: @unchecked Sendable {
         guard let pressure = reading.pressure, let free = reading.freeBytes,
             reading.swapouts != nil
         else { return .unreadable }
-        if pressure != 1 { return .pressure }
+        if pressure >= 4 { return .criticalPressure }
+        if pressure != 1 {
+            guard let available = reading.availableBytes else { return .unreadable }
+            if Double(available) < minAvailableFractionOnWarning * Double(reading.physicalBytes) {
+                return .warningLowAvailable
+            }
+        }
         if free < minFreeBytes { return .lowFree }
         if recentSwap { return .swapping }
         return nil
