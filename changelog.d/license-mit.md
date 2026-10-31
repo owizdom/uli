@@ -1,0 +1,1 @@
+- uli is open source under the MIT License, with a contributing guide in `CONTRIBUTING.md`.
