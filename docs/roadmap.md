@@ -1,8 +1,8 @@
 # uli roadmap, November 2026 to October 2027
 
-> Last updated: 2026-10-30
+> Last updated: 2026-10-31
 
-Status: Proposed, 2026-10-30. Awaiting the approver. Each phase becomes one or more milestones with its own spec, failing tests, review and close report, as M0 to M2 were.
+Status: Approved by Wisdom Okechukwu, 2026-10-31. M3 comes first, then Phase 0. Each phase becomes one or more milestones with its own spec, failing tests, review and close report, as M0 to M2 were.
 
 ## Where uli stands
 
@@ -40,7 +40,16 @@ Every feature below belongs to one pillar. A phase moves several pillars a step 
 | 5. Reliability and operations | Structured logs with no customer text; metrics for every gate decision; node health; upgrades that do not kill jobs; soak runs on M1 to M5 Macs from 16 to 192 GB |
 | 6. Research | Every claim measured and published with its limits; a second paper on fleet scheduling and multi-tenant interference |
 
-## Phase 0: harden v1 (November 2026, three weeks)
+## Next: M3, the Darkbloom patch (November 2026)
+
+M3 follows M2, as spec 0001 set out: a research-only patch to the d-inference provider that exposes the training gaps and runs one uli job in local direct mode (spec 0001, G14).
+
+- Two prerequisites first. Every Darkbloom catalog model needs a Mac with 24 GB or more, and the development Mac has 16 GB. The provider is proprietary, so the patch needs Darkbloom's agreement.
+- Map uli's data handling onto Darkbloom's existing privacy model, as spec 0001 section 4.6 requires before any pitch.
+
+Exit: one job runs in local direct mode on a Mac that meets the model's memory floor (spec 0001, section 6).
+
+## Phase 0: harden v1 (after M3, three weeks)
 
 Make the measured system safe to leave running and close the paper's main caveat.
 
@@ -52,7 +61,7 @@ Make the measured system safe to leave running and close the paper's main caveat
 
 Exit: the loaded job finishes without help and grades within 3 points of 90/100 on the same rows, with added wait p99 still under 0.25 s; the batch numbers are in a report.
 
-## Phase 1: first real users (late November 2026 to January 2027)
+## Phase 1: first real users (December 2026 to January 2027)
 
 Make uli something a real team can use with its own data, timed to OpenAI's self-serve fine-tuning closing to new jobs on January 6, 2027.
 
@@ -71,7 +80,6 @@ Exit: three design-partner teams each train at least one model on their own data
 
 Run many customers on many Macs, including Darkbloom's.
 
-- M3, the Darkbloom provider patch: one uli job inside Darkbloom's provider on a Mac of 24 GB or more, research use under the provider licence.
 - A hub that places jobs fleet-wide by chip, memory and headroom, and moves a job to another Mac when its node dies, resuming from the last checkpoint.
 - More bases, each passing an A1-style learning test before it is offered: Qwen3.5 at several sizes, a dense Gemma, a Llama 8B.
 - Adapter paging: hundreds of adapters per node, an in-memory cache with a disk tier, and the cold-load time measured.
@@ -117,7 +125,7 @@ Exit targets are set at the Phase 3 close from real usage, not guessed now.
 |---|---|---|
 | End of Phase 0 | Training under load misses the quality or wait bound | Rework the scheduler before Phase 1 |
 | End of Phase 1 | Fewer than two design partners after real effort | Lead with the private mode on a single Mac, which reuses all the engine work |
-| Phase 2 | Darkbloom declines the integration | Run the fleet on Macs we recruit, or stay local-first |
+| M3 | Darkbloom declines the integration | Run the fleet on Macs we recruit, or stay local-first |
 | Every phase close | A cost per job above what hosted fine-tuning charges for the same task | Fix the cost before adding features |
 
 ## What uli will not build
