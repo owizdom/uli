@@ -568,7 +568,7 @@ The comparisons are functions with their own offline unit tests in `scripts/m3/`
 
 ### 10.10 Changes to this design and to shipped contracts
 
-Each is deliberate.
+Approved by the approver, 2026-10-31, with change 10 added. Each is deliberate.
 
 1. Section 5.1 named d-inference patch `0002` "uli-job-routes": "the design 0005 node routes on the local server, compiled only when the research flag is set". The node opens no job route (design 0005 section 3.1), and the hub calls only `/v1/chat/completions` (`hub/api/nodes.go:182-200`). Patch `0002` is therefore `0002-uli-research-host`: the package graph, the `ULIResearchHost` target and its registration. Every patch is compiled in and inert while `DARKBLOOM_ULI_RESEARCH` is not `1`, so one patched build serves M3-A1 and M3-A2.
 2. A third d-inference patch, `0003-uli-research-tests`, holds the provider-side tests, so test and implementation tracks own different files.
@@ -579,6 +579,7 @@ Each is deliberate.
 7. Every M3 run sets `[backend] mtp_mode = "off"`, and the host refuses a slot with an MTP assistant.
 8. Adapter requests through the provider are text only, carry no tools, skip the prefix cache, and get no fetch on a cache miss (section 10.6). Base requests keep every provider behaviour.
 9. Design 0004 section 10 gains `EngineScheduler`'s hosted members. Design 0005 section 8 is unchanged: `JobRunner` takes an `EngineScheduler`, hosted or not.
+10. M3-A1's suite runs on the rented Mac, on macOS 27 with Xcode 27. The provider's test targets link `DarkbloomClusterRuntime`, which reads `vm_statistics64` fields that exist only in the macOS 27 SDK, so the suite does not compile on the development Mac's SDK 26.5. The provider itself builds there with d-inference patch `0000`, which makes two closures name a shadowed property through `self` so the code compiles on Swift 6.3, the minimum its build guide states.
 
 ### 10.11 Pre-mortem additions
 
