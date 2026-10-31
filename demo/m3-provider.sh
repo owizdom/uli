@@ -26,6 +26,8 @@
 
 set -euo pipefail
 
+# The headroom switch as the script saw it, before it is removed from the provider's environment (M3-A6).
+ORIG_HEADROOM=${DARKBLOOM_ULI_ZERO_LOAD_HEADROOM:-}
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 
 usage() {
@@ -145,6 +147,30 @@ job_json() {
     api "$HUB_URL/v1/jobs/$1"
 }
 
+# job_to NAME FILE: saves the job record; a hub failure goes through die so the bundle is still written.
+job_to() {
+    local rec
+    rec=$(job_json "$1") || die "hub request failed for job $1"
+    printf '%s\n' "$rec" > "$2"
+}
+
+# wait_terminal NAME: re-polls the job record every POLL seconds until the state is succeeded, failed or
+# cancelled; transient failures are retried, 10 in a row are fatal.
+wait_terminal() {
+    local rec state fails=0
+    while :; do
+        if rec=$(job_json "$1" 2> /dev/null); then
+            fails=0
+            state=$(echo "$rec" | jq -r .state 2> /dev/null || echo "")
+            case "$state" in succeeded | failed | cancelled) return 0 ;; esac
+        else
+            fails=$((fails + 1))
+            [ "$fails" -lt 10 ] || die "10 consecutive hub failures polling job $1"
+        fi
+        sleep "$POLL"
+    done
+}
+
 node_live() {
     api "$HUB_URL/v1/nodes" 2> /dev/null | jq -e '[.. | objects | select(.live == true)] | length > 0' > /dev/null 2>&1
 }
@@ -165,6 +191,9 @@ start_hub() {
 
 start_provider() {
     mkdir -p "$NODE_DIR/adapters" "$NODE_DIR/jobs"
+    # The provider's load gate counts the page cache left by earlier model loads as unavailable; on the 24 GB
+    # cloud Mac a load was refused until purge.
+    sudo -n purge || log "warning: purge failed"
     env -u DARKBLOOM_ULI_ZERO_LOAD_HEADROOM \
         DARKBLOOM_ULI_RESEARCH=1 ULI_HUB_URL="$HUB_URL" ULI_BASE_ID="$BASE_ID" ULI_API_KEY="$ULI_API_KEY" \
         ULI_NODE_ID="$NODE_ID" ULI_ADAPTERS_DIR="$NODE_DIR/adapters" ULI_JOBS_DIR="$NODE_DIR/jobs" \
@@ -290,7 +319,7 @@ SUBMITTED=1
 rc=0
 wait_job "$JOB_NAME" '.progress.updates >= 10' 14400 || rc=$?
 [ "$rc" -eq 0 ] || die "the job never reached 10 updates (wait status $rc)"
-job_json "$JOB_NAME" > "$LOG_DIR/job-at-10.json"
+job_to "$JOB_NAME" "$LOG_DIR/job-at-10.json"
 log "step 4: 120 requests, training"
 "$PY" -I "$M3/ttft.py" run "$PROVIDER_URL" "$BASE_ID" "$LOG_DIR/ttft-train.json" --data "$HELDOUT" --count 120 --interval 5 \
     || die "the training ttft run failed"
@@ -299,8 +328,10 @@ log "step 4: 120 requests, training"
 log "step 5: watching $JOB_NAME"
 wrc=0
 "$ULI" watch "$JOB_NAME" >> "$LOG_DIR/watch.log" 2>&1 || wrc=$?
+# runWatch returns on any failed hub GET, so a watch that exits early is not the end of the job.
+wait_terminal "$JOB_NAME"
 wait_deleted "$JOB_NAME" || log "dataDeleted did not turn true in 120 s"
-job_json "$JOB_NAME" > "$LOG_DIR/job-final.json"
+job_to "$JOB_NAME" "$LOG_DIR/job-final.json"
 api "$HUB_URL/v1/nodes" > "$LOG_DIR/nodes.json" || true
 [ "$wrc" -eq 0 ] || log "uli watch exited $wrc"
 
@@ -313,7 +344,7 @@ else
     : > "$LOG_DIR/eval-adapter.txt"
     EVAL_RC=1
 fi
-job_json "$JOB_NAME" > "$LOG_DIR/job-final.json"
+job_to "$JOB_NAME" "$LOG_DIR/job-final.json"
 read -r AC AT <<< "$(eval_counts "$LOG_DIR/eval-adapter.txt")"
 AC=${AC:-0}
 AT=${AT:-0}
@@ -333,29 +364,40 @@ grep -iE 'uli-research: attached|retire' "$LOG_DIR/provider.log" > "$LOG_DIR/att
 # ---------------------------------------------------------------- verdicts
 
 log "checks"
-run_check M3-A3 a3 "$LOG_DIR/job-final.json" "$LOG_DIR/provider.log"
+# The scans read the provider's stdout and stderr, and the hub log for the leak scan.
+cat "$LOG_DIR/provider.log" "$LOG_DIR/provider.stdout.log" > "$LOG_DIR/scan-provider.log"
+cat "$LOG_DIR/scan-provider.log" "$LOG_DIR/hub.log" > "$LOG_DIR/scan-all.log"
+run_check M3-A3 a3 "$LOG_DIR/job-final.json" "$LOG_DIR/scan-provider.log"
 run_check M3-A4 a4 "$LOG_DIR/ttft-no-train.json" "$LOG_DIR/ttft-train.json"
 if [ "$EVAL_RC" -ne 0 ] || [ "$AT" -ne 100 ] || [ "$BASE_RC" -ne 0 ]; then
     verdict M3-A5 1 "eval or base collection failed (evalFailed=$EVAL_RC rows=$AT baseFailed=$BASE_RC)"
 else
     run_check M3-A5 a5 "$ACCURACY" "$A2_ARM1" "$LOG_DIR/base-rows.json" "$LOG_DIR/provider.log"
 fi
-run_check M3-A7 a7 "$NODE_DIR/jobs" "$LOG_DIR/training-queries.txt" "$NODE_DIR" "$LOG_DIR/provider.log"
+run_check M3-A7 a7 "$NODE_DIR/jobs" "$LOG_DIR/training-queries.txt" "$NODE_DIR" "$LOG_DIR/scan-all.log"
 n=1
 if [ "$(jq -r .dataDeleted "$LOG_DIR/job-final.json")" = "true" ]; then n=0; fi
 verdict A10-live-dataDeleted "$n" "dataDeleted=$(jq -r .dataDeleted "$LOG_DIR/job-final.json")"
-# M3-A6: A3 to A5 in this run, on this machine, without the headroom switch (removed from the provider's environment).
+# M3-A6: A3 to A5 in this run, on 24 GB, without the headroom switch (seen by this script, removed for the provider).
+a_word() { case "$SUMMARY" in *"$1 FAIL"*) echo fail ;; *"$1 PASS"*) echo pass ;; *) echo fail ;; esac; }
 n=0
-case "$SUMMARY" in *"M3-A3 FAIL"* | *"M3-A4 FAIL"* | *"M3-A5 FAIL"*) n=1 ;; esac
-verdict M3-A6 "$n" "A3 to A5 in one run, no DARKBLOOM_ULI_ZERO_LOAD_HEADROOM"
+"$PY" -I "$M3/check_e2e.py" a6 "$(sysctl -n hw.memsize)" "${ORIG_HEADROOM:--}" \
+    "$(a_word M3-A3)" "$(a_word M3-A4)" "$(a_word M3-A5)" 2>&1 | tee -a "$LOG_DIR/checks.log" || n=1
+verdict M3-A6 "$n" "see checks.log"
 
+# The final lines go to the log before the bundle hashes it; after the bundle they go to stdout only.
+if [ "$FAILURES" -eq 0 ]; then
+    FINAL="m3-provider: every verdict passed; evidence in $EVIDENCE_DIR"
+    STATUS=0
+else
+    FINAL="m3-provider: $FAILURES verdict(s) failed; evidence in $EVIDENCE_DIR"
+    STATUS=1
+fi
+log "summary: $(printf '%s' "$SUMMARY" | tr '\n' ';')"
+log "$FINAL"
 write_bundle
 echo
 echo "summary:"
 printf '%s' "$SUMMARY"
-if [ "$FAILURES" -eq 0 ]; then
-    log "m3-provider: every verdict passed; evidence in $EVIDENCE_DIR"
-    exit 0
-fi
-log "m3-provider: $FAILURES verdict(s) failed; evidence in $EVIDENCE_DIR"
-exit 1
+echo "$FINAL"
+exit "$STATUS"

@@ -282,5 +282,34 @@ class Cli(unittest.TestCase):
         self.assertEqual(run_cli("a7", "x").returncode, 2)
 
 
+GIB24 = 24 * 1024 ** 3
+
+
+class A6Tests(unittest.TestCase):
+    def test_exactly_24_gib_passes(self):
+        self.assertEqual(check_e2e.compare_a6(GIB24, None, True, True, True), [])
+        self.assertEqual(check_e2e.compare_a6(GIB24, "", True, True, True), [])
+
+    def test_small_machine_fails(self):
+        self.assertTrue(check_e2e.compare_a6(16 * 1024 ** 3, None, True, True, True))
+
+    def test_headroom_set_fails(self):
+        self.assertTrue(check_e2e.compare_a6(GIB24, "1", True, True, True))
+
+    def test_any_prior_failure_fails(self):
+        for flags in ((False, True, True), (True, False, True), (True, True, False)):
+            self.assertTrue(check_e2e.compare_a6(GIB24, None, *flags), flags)
+
+    def test_cli(self):
+        ok = run_cli("a6", GIB24, "-", "pass", "pass", "pass")
+        self.assertEqual(ok.returncode, 0, ok.stderr)
+        self.assertIn("M3-A6: PASS", ok.stdout)
+        self.assertEqual(run_cli("a6", 16 * 1024 ** 3, "-", "pass", "pass", "pass").returncode, 1)
+        self.assertEqual(run_cli("a6", GIB24, "1", "pass", "pass", "pass").returncode, 1)
+        self.assertEqual(run_cli("a6", GIB24, "-", "pass", "fail", "pass").returncode, 1)
+        self.assertEqual(run_cli("a6", GIB24, "-", "pass").returncode, 2)
+        self.assertEqual(run_cli("a6", "x", "-", "pass", "pass", "pass").returncode, 1)
+
+
 if __name__ == "__main__":
     unittest.main()

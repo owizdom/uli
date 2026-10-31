@@ -6,6 +6,7 @@ usage:
   check_e2e.py a4 TTFT_NO_TRAIN.json TTFT_TRAIN.json
   check_e2e.py a5 ACCURACY ARM1.json BASE_ROWS.json PROVIDER.log
   check_e2e.py a7 JOBS_DIR QUERIES.txt NODE_DIR [PROVIDER.log]
+  check_e2e.py a6 MEMSIZE HEADROOM A3 A4 A5   (HEADROOM "-" when unset; A3..A5 "pass" or "fail")
 
 Exit 0 on pass, 1 on fail, 2 on a usage error. Hub job fields are those of
 hub/jobs/jobs.go: state, progress.updates, totals.updates, losses.
@@ -23,6 +24,7 @@ A4_MAX_DELTA = 0.25
 A5_LOW, A5_HIGH = 87, 93
 A7_QUERIES = 20
 A7_MIN_CHARS = 30
+A6_MIN_MEMORY = 24 * 1024 ** 3
 
 
 def p99(values):
@@ -96,6 +98,18 @@ def compare_a7(jobs_dir_entries, queries, files):
     return errors
 
 
+def compare_a6(memsize_bytes, headroom_env, a3_ok, a4_ok, a5_ok):
+    errors = []
+    if memsize_bytes < A6_MIN_MEMORY:
+        errors.append(f"machine has {memsize_bytes} bytes, below the 24 GiB ({A6_MIN_MEMORY}) the criterion names")
+    if headroom_env:
+        errors.append("DARKBLOOM_ULI_ZERO_LOAD_HEADROOM was set in the script's environment")
+    for name, ok in (("M3-A3", a3_ok), ("M3-A4", a4_ok), ("M3-A5", a5_ok)):
+        if not ok:
+            errors.append(f"{name} did not pass in this run")
+    return errors
+
+
 def _read_tree(root):
     files = {}
     for path in sorted(Path(root).rglob("*")):
@@ -125,6 +139,14 @@ def main(argv):
             if len(args) == 5:
                 files["provider log"] = Path(args[4]).read_text(encoding="utf-8", errors="replace")
             return m3lib.report("M3-A7", compare_a7(entries, queries, files))
+        if len(args) == 6 and args[0] == "a6":
+            flags = []
+            for word in args[3:6]:
+                if word not in ("pass", "fail"):
+                    raise ValueError(f"expected 'pass' or 'fail', got {word!r}")
+                flags.append(word == "pass")
+            headroom = None if args[2] == "-" else args[2]
+            return m3lib.report("M3-A6", compare_a6(int(args[1]), headroom, *flags))
     except (OSError, ValueError) as error:
         return m3lib.report(f"M3-{args[0].upper()}", [str(error)])
     print(__doc__, file=sys.stderr)
