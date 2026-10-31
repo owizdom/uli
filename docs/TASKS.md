@@ -236,3 +236,30 @@ restarted the node. The approver closed A7 on spec 0001's criterion
 | C5 | Seam contract for track D: hook signatures at d-inference `6ffeaf06c`, package graph, adapter attach on the vision path, adapter chat routing, node routes; tracks for waves 17 and 18 | `docs/design/0006-m3-darkbloom-provider-patch.md` section 10, `docs/TASKS.md` M3 section |
 | P1 | Patches `0001` and `0002` rebased onto `mlx-swift-lm` `7933a0fa`, `0003` carried over; a provider bootstrap that builds `vendor/d-inference` at `6ffeaf06c`, patched or not; an apply check for both patch sets (M3-A1, apply part) | new `patches/mlx-swift-lm-7933a0fa/**`, new `scripts/bootstrap-provider.sh`, new `scripts/check-patches.sh`, `patches/README.md`, `docs/developer/build.md` |
 | T15 | M3-G1 as failing tests: the gate on warning pressure with ample and with low available memory, on critical pressure, and the logged reason and inputs | `node/Tests/ULINodeTests/TrainingGateTests.swift` |
+
+### Wave 17: seam stubs, gate fix, failing tests
+
+Starts once P1 and T15 have merged. 17a runs first, its two tracks in parallel in worktrees under `~/Desktop/code/uli-wt/`. The 17b tracks run in parallel after C6. Each 17b test fails on `unimplemented` or on a missing call site, never on a compile error. Design 0006 section 10 is the contract for every track below.
+
+| Step | Track | Scope | Owned files |
+|---|---|---|---|
+| 17a | C6 | Section 10 as compiling stubs. The hosted `EngineScheduler` members and `HostedNode` throw `ULIError.unimplemented` or return refusing values. Patch `0001` carries `ULIResearch`, the host protocol, its types and the new parameters, with no call sites. Patch `0002` carries the package graph and a stub `ULIResearchHost` target. The Darkbloom `LICENSE` goes beside the first patch. Gate: `scripts/test-node.sh` passes unchanged, and the patched provider builds | `node/Package.swift`, `node/Sources/ULINode/EngineScheduler.swift` (declarations only), new `node/Sources/ULINode/Hub/HostedNode.swift`, new `patches/d-inference/0001-uli-research-hooks.patch`, new `patches/d-inference/0002-uli-research-host.patch`, new `patches/d-inference/LICENSE`, `scripts/bootstrap-provider.sh` (patch list and exports only) |
+| 17a | F28 | The gate fix of section 5.4 (D4); T15's M3-G1 tests green | `node/Sources/ULINode/TrainingGate.swift`, `docs/architecture/scheduler.md` (gate section only) |
+| 17b | T16 | HS1 to HS10 (section 10.9.1) | new `node/Tests/ULINodeTests/HostedSchedulerTests.swift`, new `node/Tests/ULINodeTests/HostedTinySupport.swift` |
+| 17b | T17 | HN1 to HN6 (section 10.9.2) | new `node/Tests/ULINodeHubTests/HostedNodeTests.swift` |
+| 17b | T18 | R1 to R11 and L1 (section 10.9.3), with the `ULIResearchTests` target and the tiny Qwen3.5 fixture | new `patches/d-inference/0003-uli-research-tests.patch` |
+| 17b | T19 | M3-A1, both forms of M3-A2, L2 and P1 (section 10.9.4), with offline unit tests of their comparisons | new `scripts/m3/**` |
+
+Track E (`demo/m3-provider.sh`, M3-A3 to M3-A7) is not in wave 17: it waits for the procedure of design 0006 section 10.12, question 7.
+
+### Wave 18: implementation
+
+Ordered by dependency: 18a in parallel, then 18b, then 18c, then the 18d runs. Implementers change bodies, never the signatures C6 wrote.
+
+| Step | Track | Scope | Owned files |
+|---|---|---|---|
+| 18a | F29 | `EngineScheduler`'s hosted mode (section 10.8); HS1 to HS10 green, and every existing node suite still green | `node/Sources/ULINode/EngineScheduler.swift`, `docs/architecture/scheduler.md` |
+| 18a | F30 | Patch `0001`'s call sites and registry (section 10.4); R1 to R10 green against the fake host | `patches/d-inference/0001-uli-research-hooks.patch` |
+| 18b | F31 | `HostedNode`; HN1 to HN6 green; needs F29 | `node/Sources/ULINode/Hub/HostedNode.swift`, new `docs/reference/provider-host.md`, `docs/reference/README.md` |
+| 18c | F32 | `ULIProviderHost` and its registration in `runLocalStandalone` (patch `0002`); R11 and L1 green; needs F30 and F31 | `patches/d-inference/0002-uli-research-host.patch`, `patches/README.md`, new `docs/developer/run-provider.md`, `docs/developer/README.md` |
+| 18d | | M3-A1 with both builds; then on the development Mac M3-A2 in its 16 GB form, L2 and P1, with no builds or test runs during them | Run logs with SHA in the journal |
