@@ -1,0 +1,28 @@
+From 35ad681783786da3bfff9cc040a5ab5b1a1fb2a5 Mon Sep 17 00:00:00 2001
+From: owizdom <gokun4621@gmail.com>
+Date: Tue, 27 Oct 2026 14:37:51 +0200
+Subject: [PATCH] qwen35: differentiate the gated-delta recurrence in training
+ mode
+
+The Qwen3.5 text forward called gatedDeltaUpdate without useKernel, so it
+always took the Metal kernel, which has no gradient. A model in training
+mode now takes the ops path, as Qwen3Next and the VLM Qwen3.5 already do.
+---
+ Libraries/MLXLLM/Models/Qwen35.swift | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/Libraries/MLXLLM/Models/Qwen35.swift b/Libraries/MLXLLM/Models/Qwen35.swift
+index 151b25c5..486806c0 100644
+--- a/Libraries/MLXLLM/Models/Qwen35.swift
++++ b/Libraries/MLXLLM/Models/Qwen35.swift
+@@ -750,6 +750,7 @@ final class Qwen35GatedDeltaNet: Module, ParameterUpdateObserving {
+             q: q, k: k, v: v, a: a, b: b,
+             aLog: aLog, dtBias: dtBias,
+             state: state, mask: mask,
++            useKernel: !training,
+             useBlockedSeq: qkNormalization == .qwen4L2,
+             fuseQwen35Gates: qkNormalization == .qwen35RMSScaled && Qwen35DecodeFusions.isEnabled)
+     }
+-- 
+2.50.1 (Apple Git-155)
+

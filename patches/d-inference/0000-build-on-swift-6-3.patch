@@ -1,0 +1,40 @@
+From d258a7937403e703c8603671d3a475f09855dab9 Mon Sep 17 00:00:00 2001
+From: owizdom <gokun4621@gmail.com>
+Date: Sat, 31 Oct 2026 05:17:32 +0200
+Subject: [PATCH] provider: build on swift 6.3 again
+
+two closures named a property that a local of the same name shadows; swift 6.4 accepts both, swift 6.3 rejects them. name the property through self.
+---
+ .../Calibration/GLM5NextCalibrationInstalledOwner.swift         | 2 +-
+ .../ProviderCore/Inference/Prompting/PromptTokenCache.swift     | 2 +-
+ 2 files changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/provider-swift/Sources/ProviderCore/Inference/Distributed/Calibration/GLM5NextCalibrationInstalledOwner.swift b/provider-swift/Sources/ProviderCore/Inference/Distributed/Calibration/GLM5NextCalibrationInstalledOwner.swift
+index 0cf889485..74114c28c 100644
+--- a/provider-swift/Sources/ProviderCore/Inference/Distributed/Calibration/GLM5NextCalibrationInstalledOwner.swift
++++ b/provider-swift/Sources/ProviderCore/Inference/Distributed/Calibration/GLM5NextCalibrationInstalledOwner.swift
+@@ -197,7 +197,7 @@ final class GLM5NextCalibrationInstalledOwner: @unchecked Sendable {
+                                     publish: @escaping Publish) throws {
+         checkpoint(.localContext)
+         let context = try lock.withLock { () throws -> CommitContext in
+-            guard !cancelled, phase == .launchQueued, let context else { throw invalid("Finite launch cancelled") }
++            guard !cancelled, phase == .launchQueued, let context = self.context else { throw invalid("Finite launch cancelled") }
+             try requireBoundary()
+             return context
+         }
+diff --git a/provider-swift/Sources/ProviderCore/Inference/Prompting/PromptTokenCache.swift b/provider-swift/Sources/ProviderCore/Inference/Prompting/PromptTokenCache.swift
+index 55a82ea53..2c1de5482 100644
+--- a/provider-swift/Sources/ProviderCore/Inference/Prompting/PromptTokenCache.swift
++++ b/provider-swift/Sources/ProviderCore/Inference/Prompting/PromptTokenCache.swift
+@@ -416,7 +416,7 @@ final class PromptTokenCache: @unchecked Sendable {
+     private func encodePieces(_ texts: [String]) -> [[Int]] {
+         let bytes = texts.reduce(0) { $0 + $1.utf8.count }
+         guard workers > 1, texts.count > 1, bytes >= PromptTokenCachePolicy.parallelEncodeMinimumBytes else {
+-            return texts.map { upstream.encode(text: $0, addSpecialTokens: false) }
++            return texts.map { self.upstream.encode(text: $0, addSpecialTokens: false) }
+         }
+         // Longest piece first, each to the least-loaded worker.
+         var lanes = Array(repeating: [Int](), count: min(workers, texts.count))
+-- 
+2.50.1 (Apple Git-155)
+
