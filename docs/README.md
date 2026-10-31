@@ -1,12 +1,13 @@
 # uli documentation
 
-> Last updated: 2026-10-27
+> Last updated: 2026-10-30
 
 Index of every uli doc. Each page has one job; pick the section that matches
 your question. Rules for writing docs are in [AGENTS.md](AGENTS.md).
 
 ## Plan and state
 
+- [Roadmap](roadmap.md): November 2026 to October 2027 in phases, each with an exit test.
 - [Specs](specs/README.md): what will be built and how it is judged done.
 - [Tasks](TASKS.md): current tracks and the files each owns.
 - [Journal](JOURNAL.md): snapshot of where the build is, plus the evidence log.

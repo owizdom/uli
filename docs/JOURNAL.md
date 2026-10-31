@@ -1,6 +1,6 @@
 # Journal
 
-> Last updated: 2026-10-30
+> Last updated: 2026-10-31
 
 Snapshot first, then an append-only log. The snapshot is rewritten at every
 milestone; log entries are never edited.
@@ -11,7 +11,7 @@ milestone; log entries are never edited.
 |---|---|
 | Phase | M4 paper drafted 2026-10-30 (`papers/paper/uli.pdf`, 12 pages, three Opus 5.5 review rounds, no number found wrong); M2 closed 2026-10-30: A7 to A10 pass through the hub on the 16 GiB M1 Pro ([M2 close](reports/2026-10-30-m2-close.md)); M1 closed 2026-10-29; M0 closed 2026-10-28; F11 parked |
 | Built | M0 core; M1 on EngineV2 (patch `0003`, `EngineScheduler`, `TrainingGate`, `AdapterStore`, `uli-node` HTTP); M2: the Go hub (jobs, store, routing, API, chat proxy), the `uli` CLI, checkpoint and resume, the node's job runner, `demo/e2e.sh`; 272 node tests, 124 hub tests |
-| Next action | Approver pushes `main`; M3, the Darkbloom patch, on the approver's word; the gate stall is the first M2 follow-up |
+| Next action | M3, the Darkbloom patch, as spec 0001 planned; it needs a 24 GB Mac and Darkbloom's agreement. Phase 0 of the [roadmap](roadmap.md) follows |
 | Blockers | None |
 | Pins | d-inference `bab16fe8a`; `mlx-swift-lm` `aee6ebb6` plus patches `0001`, `0002`, `0003`; `mlx-swift` `eedca444` (resolved by the pin; d-inference uses `4926d3d9`) |
 
@@ -587,3 +587,7 @@ milestone; log entries are never edited.
   suites, 0 skipped, all pass (605 s).
 - M2 closed: [M2 close](reports/2026-10-30-m2-close.md).
 - M4: the paper drafted on `owizdom/m4-paper` (`papers/paper/`, LaTeX, 12 pages, six figures drawn from evidence bundles). Three independent review rounds (`claude-opus-5-5`, read-only): round 1 ready after fixes (framing, tuning on held-out rows, latency labels, prior art on consumer GPUs); round 2 ready after fixes (repeat run, apps-closed scope, operator steps, scripted A7 FAIL); round 3 wording only. No number was found wrong. Merged into `main`. The PDF is also served at uli-web.vercel.app/uli-paper.pdf.
+
+### 2026-10-31
+
+- Roadmap approved by Wisdom Okechukwu ([roadmap](roadmap.md)). M3 comes next, as spec 0001 planned, then Phase 0.
