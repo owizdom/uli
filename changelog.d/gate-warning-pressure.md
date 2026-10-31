@@ -1,0 +1,1 @@
+- The training gate no longer stalls on warning memory pressure while at least 20% of physical memory is available; it pauses on critical pressure or on warning with less available, and logs each pause with the gate's inputs.

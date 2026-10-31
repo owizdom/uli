@@ -23,12 +23,19 @@ public struct CPUTicks: Equatable, Sendable {
 /// cumulative page counts for swapins and swapouts.
 public struct VMSnapshot: Equatable, Sendable {
     public var freeBytes: Int
+    /// Memory the system can hand out without swapping: free, inactive, speculative and
+    /// purgeable pages. Nil when a snapshot was built without it.
+    public var availableBytes: Int?
     public var compressedBytes: Int
     public var wiredBytes: Int
     public var swapins: Int
     public var swapouts: Int
-    public init(freeBytes: Int, compressedBytes: Int, wiredBytes: Int, swapins: Int, swapouts: Int) {
+    public init(
+        freeBytes: Int, compressedBytes: Int, wiredBytes: Int, swapins: Int, swapouts: Int,
+        availableBytes: Int? = nil
+    ) {
         self.freeBytes = freeBytes
+        self.availableBytes = availableBytes
         self.compressedBytes = compressedBytes
         self.wiredBytes = wiredBytes
         self.swapins = swapins
@@ -79,7 +86,9 @@ public enum SystemProbe {
             freeBytes: Int(info.free_count) * page,
             compressedBytes: Int(info.compressor_page_count) * page,
             wiredBytes: Int(info.wire_count) * page,
-            swapins: Int(info.swapins), swapouts: Int(info.swapouts))
+            swapins: Int(info.swapins), swapouts: Int(info.swapouts),
+            availableBytes: (Int(info.free_count) + Int(info.inactive_count)
+                + Int(info.speculative_count) + Int(info.purgeable_count)) * page)
     }
 
     public static func memoryPressure() -> Int? {

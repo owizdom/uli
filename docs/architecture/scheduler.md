@@ -164,11 +164,14 @@ reason that refuses. `TrainingGate.live()` reads `SystemProbe`.
 |---|---|
 | `mlxHeadroom` | MLX active memory plus `headroomBytes` (1.5 GB) reaches `Memory.memoryLimit` |
 | `unreadable` | pressure, free bytes or the swap-out counter is unavailable |
-| `pressure` | `kern.memorystatus_vm_pressure_level` is not 1 |
+| `criticalPressure` | `kern.memorystatus_vm_pressure_level` is 4 (critical) |
+| `warningLowAvailable` | the level is 2 (warning) and available bytes are under `minAvailableFractionOnWarning` (0.20) of physical memory; available bytes are free, inactive, speculative and purgeable pages. A warning with no available reading is `unreadable`. Normal pressure (1) trains whatever is available |
 | `lowFree` | free bytes are below `minFreeBytes`; the init default is 1 GiB, and `live()` passes 0, which turns the check off |
 | `swapping` | the swap-out counter rose within `swapQuietSeconds` (10) |
 
-The gate tracks the swap-out counter on every call, so a rise is seen even when
+`check()` logs one line when the gate starts refusing or the reason changes, naming the
+reason and every input, and one line when training is allowed again; `live()` writes it to
+standard error. The gate tracks the swap-out counter on every call, so a rise is seen even when
 an earlier reason refused first. `live()` sets `minFreeBytes` to 0 because macOS free
 memory excludes reclaimable cache and read under 1 GiB with the base resident. Serving
 is never gated.
