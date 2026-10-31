@@ -6,7 +6,7 @@ The name comes from uli, the Igbo art of drawing designs on skin and walls with 
 
 ## Status
 
-Milestones M0 to M2 of [spec 0001](docs/specs/0001-uli-v1.md) pass every acceptance test on Qwen3.5-9B (4-bit) on a 16 GB M1 Pro. M1 moved the node onto EngineV2, the continuous-batching engine, with several adapters served side by side in one batch while a job trains in the gaps. M2 added the hub and the `uli` CLI: a customer submits a dataset, watches the job, and chats with the finished adapter, and a job survives the node being killed. M3, the Darkbloom patch, starts on the approver's word.
+Milestones M0 to M2 of [spec 0001](docs/specs/0001-uli-v1.md) pass every acceptance test on Qwen3.5-9B (4-bit) on a 16 GB M1 Pro. M1 moved the node onto EngineV2, the continuous-batching engine, with several adapters served side by side in one batch while a job trains in the gaps. M2 added the hub and the `uli` CLI: a customer submits a dataset, watches the job, and chats with the finished adapter, and a job survives the node being killed. M3, the Darkbloom patch, is next; see the [roadmap](docs/roadmap.md).
 
 | Acceptance test | State on EngineV2 | Evidence |
 |---|---|---|
@@ -31,7 +31,7 @@ The current assessment is the [M2 close report](docs/reports/2026-10-30-m2-close
 | `hub/` | Go: job API, dataset and adapter store, routing, the `uli` CLI |
 | `demo/` | Banking77 data preparation for test A1, and `e2e.sh`, the whole hub loop in one command |
 | `patches/` | Changes to upstream engines, kept apart from uli's own code |
-| `papers/` | The research paper (planned after M2) |
+| `papers/` | The research paper |
 | `docs/` | Documentation; start at [docs/README.md](docs/README.md), or the [node overview](docs/architecture/overview.md) |
 | `scripts/` | Bootstrap, test runner and docs check |
 
@@ -49,3 +49,7 @@ make docs-check             # documentation lint
 ```
 
 Measurement runs are described in [docs/developer/measure.md](docs/developer/measure.md).
+
+## Contributing and licence
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). uli's own code is under the [MIT License](LICENSE). The patch files in `patches/mlx-swift-lm/` modify MIT-licensed upstream code and keep its copyright headers. Anything under `patches/d-inference/` stays under the Darkbloom License Agreement.
