@@ -1,14 +1,15 @@
-From 28f1157b006504677a13736aec8181a33d85391e Mon Sep 17 00:00:00 2001
+From e7277ca2efb635f419b09b84cf6051265f4fa1df Mon Sep 17 00:00:00 2001
 From: owizdom <gokun4621@gmail.com>
 Date: Sat, 31 Oct 2026 05:57:15 +0200
 Subject: [PATCH 3/4] provider: uli research host target and package graph
 
 adds uli's node package by path and a ULIResearchHost target linked into darkbloom, stubbed.
 ---
- provider-swift/Package.resolved               |  2 +-
- provider-swift/Package.swift                  | 24 +++++++++
- .../ULIResearchHost/ULIProviderHost.swift     | 54 +++++++++++++++++++
- 3 files changed, 79 insertions(+), 1 deletion(-)
+ provider-swift/Package.resolved               |   2 +-
+ provider-swift/Package.swift                  |  24 +++
+ .../ULIResearchHost/ULIProviderHost.swift     | 202 ++++++++++++++++++
+ .../darkbloom/Start/StartCommand+Modes.swift  |   3 +
+ 4 files changed, 230 insertions(+), 1 deletion(-)
  create mode 100644 provider-swift/Sources/ULIResearchHost/ULIProviderHost.swift
 
 diff --git a/provider-swift/Package.resolved b/provider-swift/Package.resolved
@@ -73,16 +74,13 @@ index c8be5b8a3..26195ca45 100644
                  .product(name: "ArgumentParser", package: "swift-argument-parser"),
 diff --git a/provider-swift/Sources/ULIResearchHost/ULIProviderHost.swift b/provider-swift/Sources/ULIResearchHost/ULIProviderHost.swift
 new file mode 100644
-index 000000000..dd8e3a191
+index 000000000..6dac796ba
 --- /dev/null
 +++ b/provider-swift/Sources/ULIResearchHost/ULIProviderHost.swift
-@@ -0,0 +1,54 @@
+@@ -0,0 +1,202 @@
 +// uli research host (uli design 0006 section 10.4): adapts the provider's slot, bridge and
 +// local chat hooks to one uli HostedNode. Research only, registered only when
 +// DARKBLOOM_ULI_RESEARCH is exactly "1".
-+//
-+// Declarations only. Until the host is implemented it attaches to no slot, routes no chat and
-+// registers nothing.
 +
 +import Foundation
 +import MLXLLM
@@ -90,11 +88,17 @@ index 000000000..dd8e3a191
 +import ProviderCore
 +import ULINode
 +
-+public final class ULIProviderHost: ULIResearchHost {
++public final class ULIProviderHost: ULIResearchHost, @unchecked Sendable {
 +    private let port: UInt16
 +    private let bindAddress: String
 +    private let environment: [String: String]
 +    private let log: @Sendable (String) -> Void
++
++    private let lock = NSLock()
++    private var node: HostedNode?
++    private var nodeModelId: String?
++    /// True once the node's engine reached `slotDidBuild`.
++    private var built = false
 +
 +    public init(
 +        port: UInt16, bind: String, environment: [String: String],
@@ -110,27 +114,193 @@ index 000000000..dd8e3a191
 +    public static func install(
 +        port: UInt16, bind: String,
 +        environment: [String: String] = ProcessInfo.processInfo.environment
-+    ) {}
++    ) {
++        guard ULIResearch.isEnabled(environment) else { return }
++        let host = ULIProviderHost(
++            port: port, bind: bind, environment: environment,
++            log: { line in
++                FileHandle.standardError.write(Data((line + "\n").utf8))
++            })
++        ULIResearch.register(host, environment: environment)
++    }
++
++    private var advertisedURL: String {
++        if bindAddress == "127.0.0.1" || bindAddress == "0.0.0.0" {
++            return "http://127.0.0.1:\(port)"
++        }
++        return "http://\(bindAddress):\(port)"
++    }
++
++    /// The node when it is attached to `modelId` and its engine has been built.
++    private func attached(_ modelId: String) -> HostedNode? {
++        lock.withLock { (built && nodeModelId == modelId) ? node : nil }
++    }
 +
 +    public func slotWillBuild(
 +        modelId: String, modelDirectory: URL?, servingModel: any LanguageModel,
 +        tokenizer: any MLXLMCommon.Tokenizer, hasMTPAssistant: Bool
 +    ) -> (any CBv2LoopObserver)? {
-+        nil
++        let alreadyAttached = lock.withLock { () -> Bool in
++            if built { return true }
++            // A node that never reached slotDidBuild is dropped.
++            node = nil
++            nodeModelId = nil
++            return false
++        }
++        if alreadyAttached {
++            log("uli-research: not attached \(modelId): a slot is already attached")
++            return nil
++        }
++        if hasMTPAssistant {
++            log("uli-research: not attached \(modelId): the slot has an MTP assistant (set mtp_mode = \"off\")")
++            return nil
++        }
++        guard let directory = modelDirectory else {
++            log("uli-research: not attached \(modelId): the slot has no model directory")
++            return nil
++        }
++        guard let llm = servingModel as? any LLMModel else {
++            log("uli-research: not attached \(modelId): \(type(of: servingModel)) is not an LLMModel")
++            return nil
++        }
++        do {
++            let identity = try HostedNode.identity(modelDirectory: directory)
++            let options = try HostedNode.Options.fromEnvironment(
++                environment, defaultBaseID: modelId, advertisedURL: advertisedURL)
++            let created = try HostedNode(
++                model: llm, tokenizer: tokenizer, identity: identity, options: options)
++            lock.withLock {
++                node = created
++                nodeModelId = modelId
++                built = false
++            }
++            log("uli-research: attached \(modelId) sites=\(created.siteCount)")
++            return created.loopObserver
++        } catch {
++            log("uli-research: not attached \(modelId): \(error)")
++            return nil
++        }
 +    }
 +
-+    public func slotDidBuild(modelId: String, engine: any CBv2Engine) {}
++    public func slotDidBuild(modelId: String, engine: any CBv2Engine) {
++        let pending = lock.withLock { () -> HostedNode? in
++            (!built && nodeModelId == modelId) ? node : nil
++        }
++        guard let pending else { return }
++        guard let v2 = engine as? EngineV2 else {
++            log("uli-research: not attached \(modelId): the engine is not an EngineV2")
++            drop(pending)
++            return
++        }
++        do {
++            try pending.engineStarted(v2)
++            lock.withLock { if node === pending { built = true } }
++        } catch {
++            log("uli-research: not attached \(modelId): \(error)")
++            drop(pending)
++        }
++    }
 +
-+    public func slotDidRetire(modelId: String) {}
++    private func drop(_ dropped: HostedNode) {
++        lock.withLock {
++            if node === dropped {
++                node = nil
++                nodeModelId = nil
++                built = false
++            }
++        }
++        Task { await dropped.stop() }
++    }
++
++    public func slotDidRetire(modelId: String) {
++        let retired = lock.withLock { () -> HostedNode? in
++            guard nodeModelId == modelId, let current = node else { return nil }
++            node = nil
++            nodeModelId = nil
++            built = false
++            return current
++        }
++        guard let retired else { return }
++        Task {
++            await retired.stop()
++            self.log("uli-research: retired \(modelId)")
++        }
++    }
 +
 +    public func admitChat(model: String, hasMedia: Bool, hasTools: Bool) async throws -> ULIChatRoute? {
-+        nil
++        let current = lock.withLock { () -> (HostedNode, String)? in
++            guard built, let node, let id = nodeModelId else { return nil }
++            return (node, id)
++        }
++        guard let (node, slotId) = current else { return nil }
++        let route: HostedNode.Route
++        do {
++            route = try HostedNode.route(model: model, baseID: node.options.baseID)
++        } catch {
++            throw Self.refusal(error)
++        }
++        switch route {
++        case .notHosted:
++            return nil
++        case .base:
++            return ULIChatRoute(modelId: slotId, admission: nil)
++        case .adapter(let id):
++            if hasMedia {
++                throw ULIChatRefusal(
++                    status: 400, code: "media_unsupported",
++                    message: "adapter requests do not accept image, video or audio content")
++            }
++            if hasTools {
++                throw ULIChatRefusal(
++                    status: 400, code: "tools_unsupported",
++                    message: "adapter requests do not accept tools")
++            }
++            do {
++                try await node.admit(id)
++            } catch {
++                throw Self.refusal(error)
++            }
++            let admission = ULIChatAdmission(adapter: id.raw, release: { node.release(id) })
++            return ULIChatRoute(modelId: slotId, admission: admission)
++        }
 +    }
 +
-+    public func bind(modelId: String, engineRequest: CBv2RequestID, admission: ULIChatAdmission?) {}
++    private static func refusal(_ error: Error) -> ULIChatRefusal {
++        let r = HostedNode.refusal(for: error)
++        return ULIChatRefusal(status: r.status, code: r.code, message: r.message)
++    }
 +
-+    public func unbind(modelId: String, engineRequest: CBv2RequestID) {}
++    public func bind(modelId: String, engineRequest: CBv2RequestID, admission: ULIChatAdmission?) {
++        guard let node = attached(modelId) else { return }
++        admission?.transfer()
++        node.bind(engineRequest, adapter: admission.map { AdapterID($0.adapter) })
++    }
++
++    public func unbind(modelId: String, engineRequest: CBv2RequestID) {
++        attached(modelId)?.unbind(engineRequest)
++    }
 +}
+diff --git a/provider-swift/Sources/darkbloom/Start/StartCommand+Modes.swift b/provider-swift/Sources/darkbloom/Start/StartCommand+Modes.swift
+index c21ba8cdb..624ad658b 100644
+--- a/provider-swift/Sources/darkbloom/Start/StartCommand+Modes.swift
++++ b/provider-swift/Sources/darkbloom/Start/StartCommand+Modes.swift
+@@ -3,6 +3,7 @@
+ import Foundation
+ import ArgumentParser
+ import ProviderCore
++import ULIResearchHost
+ #if canImport(Darwin)
+ import Darwin
+ #endif
+@@ -122,6 +123,8 @@ extension Start {
+             ),
+             models: advertised
+         )
++        // uli research (design 0006 section 10.4): inert unless DARKBLOOM_ULI_RESEARCH=1.
++        ULIProviderHost.install(port: port, bind: bind)
+         guard await runLocalStartupPreload(server: server, config: config) else { return }
+         try await server.start()
+         await ProviderTermination.shared.install {
 -- 
 2.50.1 (Apple Git-155)
 
