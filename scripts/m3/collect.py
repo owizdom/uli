@@ -1,7 +1,9 @@
 #!/opt/homebrew/bin/python3.11
 """Send the 20 M3-A2 requests to one running server and record the answers.
 
-usage: collect.py BASE_URL MODEL OUT.json [--data heldout.chat.jsonl]
+usage: collect.py BASE_URL MODEL OUT.json [--data heldout.chat.jsonl] [--no-logprobs]
+
+--no-logprobs accepts answers without logprobs (uli-node, for P1 only).
 
 Requests go one at a time, temperature 0, max_tokens 64, logprobs true, the
 user message alone. M3_API_KEY, if set, is sent as a bearer token. Any HTTP error
@@ -18,6 +20,8 @@ import m3lib
 def main(argv):
     args = argv[1:]
     data = m3lib.DEFAULT_DATA
+    require_logprobs = "--no-logprobs" not in args
+    args = [a for a in args if a != "--no-logprobs"]
     if "--data" in args:
         i = args.index("--data")
         data = Path(args[i + 1])
@@ -27,7 +31,7 @@ def main(argv):
         return 2
     url, model, out = args
     try:
-        rows = m3lib.collect(url, model, m3lib.load_prompts(data))
+        rows = m3lib.collect(url, model, m3lib.load_prompts(data), require_logprobs=require_logprobs)
     except (ValueError, OSError) as error:
         print(f"collect: FAIL: {error}", file=sys.stderr)
         return 1

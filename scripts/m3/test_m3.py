@@ -157,6 +157,16 @@ class Extract(unittest.TestCase):
         with self.assertRaises(ValueError):
             m3lib.extract_row(m3lib.load_rows(C / "response_no_logprobs.json"))
 
+    def test_missing_logprobs_allowed_for_p1(self):
+        # uli-node answers without logprobs; P1 compares prompt_tokens only.
+        row = m3lib.extract_row(m3lib.load_rows(C / "response_no_logprobs.json"), require_logprobs=False)
+        self.assertEqual(row["tokens"], [])
+        self.assertIsInstance(row["prompt_tokens"], int)
+
+    def test_missing_usage_fails_without_logprobs_too(self):
+        with self.assertRaises(ValueError):
+            m3lib.extract_row(m3lib.load_rows(C / "response_no_usage.json"), require_logprobs=False)
+
     def test_missing_usage_fails(self):
         with self.assertRaises(ValueError):
             m3lib.extract_row(m3lib.load_rows(C / "response_no_usage.json"))

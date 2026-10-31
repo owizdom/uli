@@ -83,16 +83,21 @@ def compare_a1(unpatched, patched):
 
 # ------------------------------------------------- chat recordings (A2, L2, P1)
 
-def extract_row(response):
+def extract_row(response, require_logprobs=True):
     """Pull the compared fields out of one /v1/chat/completions body.
 
     Returns {"content", "tokens", "prompt_tokens"}. Raises ValueError on any
-    missing or mistyped field.
+    missing or mistyped field. With require_logprobs false, absent logprobs give
+    an empty token list: uli-node does not return them, and P1 compares
+    prompt_tokens only.
     """
     try:
         choice = response["choices"][0]
         content = choice["message"]["content"]
-        entries = choice["logprobs"]["content"]
+        if require_logprobs or choice.get("logprobs") is not None:
+            entries = choice["logprobs"]["content"]
+        else:
+            entries = []
         tokens = [entry["token"] for entry in entries]
         prompt_tokens = response["usage"]["prompt_tokens"]
     except (KeyError, IndexError, TypeError) as error:
@@ -177,7 +182,7 @@ def request_body(model, prompt):
             "temperature": 0, "max_tokens": MAX_TOKENS, "logprobs": True, "stream": False}
 
 
-def collect(base_url, model, prompts, timeout=600, opener=urllib.request.urlopen):
+def collect(base_url, model, prompts, timeout=600, opener=urllib.request.urlopen, require_logprobs=True):
     """Send the prompts one at a time; any HTTP error or missing field raises."""
     headers = {"Content-Type": "application/json"}
     key = os.environ.get("M3_API_KEY")
@@ -196,7 +201,7 @@ def collect(base_url, model, prompts, timeout=600, opener=urllib.request.urlopen
         except (urllib.error.URLError, OSError) as error:
             raise ValueError(f"row {index}: {error}") from error
         try:
-            rows.append(extract_row(body))
+            rows.append(extract_row(body, require_logprobs))
         except ValueError as error:
             raise ValueError(f"row {index}: {error}") from error
     return rows
