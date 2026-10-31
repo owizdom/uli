@@ -1,0 +1,1237 @@
+From c35018f362ae9dc612c03ca6c77d0f0dab2227f5 Mon Sep 17 00:00:00 2001
+From: owizdom <gokun4621@gmail.com>
+Date: Sat, 31 Oct 2026 06:20:13 +0200
+Subject: [PATCH] provider: uli research tests
+
+R1 to R11 and L1 in a ULIResearchTests target, with a tiny Qwen3.5 vision fixture. ULI_ONLY_RESEARCH_TESTS=1 builds that target alone.
+---
+ provider-swift/Package.swift                  |  29 ++
+ .../ULIResearchTests/BridgeHookTests.swift    | 154 +++++++
+ .../ULIResearchTests/ChatRouteTests.swift     | 114 +++++
+ .../ULIResearchTests/FactoryHookTests.swift   | 113 +++++
+ .../Tests/ULIResearchTests/HostTests.swift    |  90 ++++
+ .../Tests/ULIResearchTests/LogitsTests.swift  | 114 +++++
+ .../ULIResearchTests/RegistryTests.swift      |  55 +++
+ .../ULIResearchTests/ServerHookTests.swift    |  53 +++
+ .../Tests/ULIResearchTests/Support.swift      | 423 ++++++++++++++++++
+ 9 files changed, 1145 insertions(+)
+ create mode 100644 provider-swift/Tests/ULIResearchTests/BridgeHookTests.swift
+ create mode 100644 provider-swift/Tests/ULIResearchTests/ChatRouteTests.swift
+ create mode 100644 provider-swift/Tests/ULIResearchTests/FactoryHookTests.swift
+ create mode 100644 provider-swift/Tests/ULIResearchTests/HostTests.swift
+ create mode 100644 provider-swift/Tests/ULIResearchTests/LogitsTests.swift
+ create mode 100644 provider-swift/Tests/ULIResearchTests/RegistryTests.swift
+ create mode 100644 provider-swift/Tests/ULIResearchTests/ServerHookTests.swift
+ create mode 100644 provider-swift/Tests/ULIResearchTests/Support.swift
+
+diff --git a/provider-swift/Package.swift b/provider-swift/Package.swift
+index 26195ca45..e19f3ba46 100644
+--- a/provider-swift/Package.swift
++++ b/provider-swift/Package.swift
+@@ -444,6 +444,29 @@ let package = Package(
+             ],
+             path: "Tests/DarkbloomPublishTests"
+         ),
++
++        // ----------------------------------------------------------------
++        // ULIResearchTests: the uli research hooks and host (uli design 0006
++        // section 10.9.3). Does not depend on DarkbloomClusterRuntime, so it
++        // builds on an SDK that lacks the macOS 27 vm_statistics64 fields.
++        // ----------------------------------------------------------------
++        .testTarget(
++            name: "ULIResearchTests",
++            dependencies: [
++                "ProviderCore",
++                "ULIResearchHost",
++                .product(name: "ULINode", package: "node"),
++                .product(name: "MLX", package: "mlx-swift"),
++                .product(name: "MLXNN", package: "mlx-swift"),
++                .product(name: "MLXLLM", package: "mlx-swift-lm"),
++                .product(name: "MLXVLM", package: "mlx-swift-lm"),
++                .product(name: "MLXLMCommon", package: "mlx-swift-lm"),
++                .product(name: "MLXLMServer", package: "mlx-swift-lm"),
++                .product(name: "Hummingbird", package: "hummingbird"),
++                .product(name: "HummingbirdTesting", package: "hummingbird"),
++            ],
++            path: "Tests/ULIResearchTests"
++        ),
+     ],
+     cxxLanguageStandard: .cxx17
+ )
+@@ -454,3 +477,9 @@ let package = Package(
+ if ProcessInfo.processInfo.environment["DARKBLOOM_SERVING_QUALIFICATION_BUILD"] == "1" {
+     package.targets.removeAll { $0.type == .test && $0.name != "ServingQualificationTests" }
+ }
++
++// uli research: ULI_ONLY_RESEARCH_TESTS=1 keeps only the ULIResearchTests test
++// target, so it builds and runs on an SDK whose other test targets do not compile.
++if ProcessInfo.processInfo.environment["ULI_ONLY_RESEARCH_TESTS"] == "1" {
++    package.targets.removeAll { $0.type == .test && $0.name != "ULIResearchTests" }
++}
+diff --git a/provider-swift/Tests/ULIResearchTests/BridgeHookTests.swift b/provider-swift/Tests/ULIResearchTests/BridgeHookTests.swift
+new file mode 100644
+index 000000000..ec484d198
+--- /dev/null
++++ b/provider-swift/Tests/ULIResearchTests/BridgeHookTests.swift
+@@ -0,0 +1,154 @@
++// R6, R7 and the bridge half of R9 (uli design 0006 section 10.9.3): the bridge binds every
++// engine request id before engine.submit, unbinds it exactly once, and skips the prefix cache
++// for an admitted adapter request.
++
++import Foundation
++import MLXLMCommon
++import Testing
++
++@testable import ProviderCore
++
++private func scriptedBridge(_ engine: ScriptedEngine, modelId: String = "tiny") throws -> EngineV2Bridge {
++    try EngineV2Factory.makeBridge(
++        modelId: modelId, tokenizer: TokenizerHandle(ByteTokenizer()), eosTokenIds: [],
++        defaultMaxTokens: 8, maxConcurrentRequests: 4, runtimePolicyEnvironment: [:],
++        makeEngine: {
++            EngineV2Factory.ProductionBuild(
++                engine: engine, fixedRequestBytes: 0, kvBackendKind: .contiguous,
++                kvBackendFallbackReason: nil)
++        })
++}
++
++private func chatRequest(_ model: String = "tiny") -> ChatCompletionRequest {
++    ChatCompletionRequest(
++        model: model, messages: [ChatMessage(role: "user", content: "hi")], max_tokens: 4)
++}
++
++private func drain(_ stream: AsyncStream<GenerationEvent>) async {
++    for await _ in stream {}
++}
++
++extension ResearchSuite {
++    @Suite("BridgeHooks")
++    struct BridgeHookTests {
++        @Test("R6 bind runs before engine.submit and an admitted request skips the prefix cache")
++        func r6_bindBeforeSubmit() async throws {
++            let order = OrderLog()
++            let host = FakeHost(order: order)
++            let engine = ScriptedEngine(order: order)
++            let bridge = try scriptedBridge(engine)
++            let admission = ULIChatAdmission(adapter: "x", release: {})
++
++            try await HostSlot.with(host) {
++                await drain(
++                    await bridge.submitTokenized(
++                        promptTokens: [1, 2, 3, 4], request: chatRequest(), requestId: "r6-adapter",
++                        cacheEnabled: true, uliAdmission: admission))
++                await drain(
++                    await bridge.submitTokenized(
++                        promptTokens: [5, 6, 7, 8], request: chatRequest(), requestId: "r6-base",
++                        cacheEnabled: true))
++            }
++
++            let requests = engine.requests
++            try #require(requests.count == 2)
++            let e1 = requests[0].id.raw
++            let e2 = requests[1].id.raw
++            let binds = host.binds
++            #expect(binds.count == 2, "the bridge did not call bind for every submission")
++            let bindIndex1 = order.index(of: "host.bind(\(e1),x)")
++            let submitIndex1 = order.index(of: "engine.submit(\(e1))")
++            #expect(bindIndex1 != nil, "no bind(E1, x) in \(order.entries)")
++            #expect(bindIndex1 != nil && submitIndex1 != nil && bindIndex1! < submitIndex1!)
++            let bindIndex2 = order.index(of: "host.bind(\(e2),nil)")
++            let submitIndex2 = order.index(of: "engine.submit(\(e2))")
++            #expect(bindIndex2 != nil, "no bind(E2, nil) in \(order.entries)")
++            #expect(bindIndex2 != nil && submitIndex2 != nil && bindIndex2! < submitIndex2!)
++            #expect(binds.first?.admission === admission)
++
++            #expect(requests[0].prefixCacheEnabled == false)
++            // The base request keeps what the same submission gets with no host.
++            let plainOrder = OrderLog()
++            let plainEngine = ScriptedEngine(order: plainOrder)
++            let plainBridge = try scriptedBridge(plainEngine)
++            await drain(
++                await plainBridge.submitTokenized(
++                    promptTokens: [5, 6, 7, 8], request: chatRequest(), requestId: "r6-plain",
++                    cacheEnabled: true))
++            let plain = try #require(plainEngine.requests.first)
++            #expect(requests[1].prefixCacheEnabled == plain.prefixCacheEnabled)
++            await bridge.shutdown()
++            await plainBridge.shutdown()
++        }
++
++        @Test("R7 unbind runs once per id, after its terminal, and once for a refused submission")
++        func r7_unbindOncePerId() async throws {
++            let order = OrderLog()
++            let host = FakeHost(order: order)
++            let engine = ScriptedEngine(order: order)
++            let bridge = try scriptedBridge(engine)
++            let admission = ULIChatAdmission(adapter: "x", release: {})
++
++            try await HostSlot.with(host) {
++                await drain(
++                    await bridge.submitTokenized(
++                        promptTokens: [1, 2, 3, 4], request: chatRequest(), requestId: "r7-adapter",
++                        uliAdmission: admission))
++                await drain(
++                    await bridge.submitTokenized(
++                        promptTokens: [5, 6, 7, 8], request: chatRequest(), requestId: "r7-base"))
++                _ = await waitUntil(timeout: 2) { host.unbinds.count >= 2 }
++
++                engine.refuseNext()
++                _ = try? await bridge.submitTokenized(
++                    promptTokens: [9, 10, 11, 12], request: chatRequest(), requestId: "r7-refused",
++                    firstContentDeadline: nil)
++                _ = await waitUntil(timeout: 2) { host.unbinds.count >= 3 }
++                // Leave room for a duplicate unbind to show itself.
++                try await Task.sleep(nanoseconds: 150_000_000)
++            }
++
++            let requests = engine.requests
++            try #require(requests.count == 3)
++            let ids = requests.map(\.id.raw)
++            for id in ids {
++                #expect(
++                    host.unbinds.filter { $0.request == id }.count == 1,
++                    "unbind(\(id)) count in \(order.entries)")
++            }
++            for id in ids.prefix(2) {
++                let terminal = order.index(of: "engine.terminal(\(id))")
++                let unbind = order.index(of: "host.unbind(\(id))")
++                #expect(terminal != nil && unbind != nil && terminal! < unbind!)
++            }
++            await bridge.shutdown()
++        }
++
++        @Test("R9 with no host the bridge calls nothing and the cache setting is unchanged")
++        func r9_bridgeIsInertWithoutAHost() async throws {
++            ULIResearch.setHostForTesting(nil)
++            let bystander = FakeHost()
++            // The flag is unset, so register stores nothing and the bridge sees no host.
++            ULIResearch.register(bystander, environment: [:])
++            #expect(ULIResearch.host == nil)
++
++            let order = OrderLog()
++            let engine = ScriptedEngine(order: order)
++            let bridge = try scriptedBridge(engine)
++            await drain(
++                await bridge.submitTokenized(
++                    promptTokens: [1, 2, 3, 4], request: chatRequest(), requestId: "r9-first",
++                    cacheEnabled: true))
++            await drain(
++                await bridge.submitTokenized(
++                    promptTokens: [5, 6, 7, 8], request: chatRequest(), requestId: "r9-second",
++                    cacheEnabled: true))
++            let requests = engine.requests
++            try #require(requests.count == 2, "the scripted engine must see both requests")
++            #expect(bystander.callCount == 0)
++            #expect(requests[0].prefixCacheEnabled == requests[1].prefixCacheEnabled)
++            #expect(order.entries.allSatisfy { !$0.hasPrefix("host.") })
++            await bridge.shutdown()
++        }
++    }
++}
+diff --git a/provider-swift/Tests/ULIResearchTests/ChatRouteTests.swift b/provider-swift/Tests/ULIResearchTests/ChatRouteTests.swift
+new file mode 100644
+index 000000000..3285279b0
+--- /dev/null
++++ b/provider-swift/Tests/ULIResearchTests/ChatRouteTests.swift
+@@ -0,0 +1,114 @@
++// R8 and the chat half of R9 (uli design 0006 section 10.9.3): the local chat responder asks
++// the host to admit the model, rewrites `model` to the slot id, and answers a refusal in the
++// OpenAI error envelope.
++
++import Foundation
++import Hummingbird
++import HummingbirdTesting
++import MLXLMCommon
++import NIOCore
++import Testing
++
++@testable import ProviderCore
++
++private final class AcquireSpy: @unchecked Sendable {
++    private let box = Box<[String]>([])
++    func record(_ id: String) { box.update { $0.append(id) } }
++    var models: [String] { box.value }
++}
++
++private func application(spy: AcquireSpy) -> LocalInferenceApplication {
++    makeLocalInferenceApplication(
++        config: .init(host: "127.0.0.1", port: 0, authToken: "uli-research-token"),
++        defaultMaxTokens: 8,
++        acquire: { id in
++            spy.record(id)
++            throw MultiModelBatchSchedulerEngineError.modelNotLoaded(id)
++        },
++        tokenizerProvider: { _ in throw MultiModelBatchSchedulerEngineError.noModelLoadedForTokenization },
++        availableModels: { ["tiny", "other", "tiny:x"] },
++        mtpSlots: { [] })
++}
++
++private func textBody(_ model: String) -> String {
++    #"{"model":"\#(model)","messages":[{"role":"user","content":"hi"}],"max_tokens":4}"#
++}
++
++private func imageBody(_ model: String) -> String {
++    #"{"model":"\#(model)","messages":[{"role":"user","content":[{"type":"text","text":"hi"},{"type":"image_url","image_url":{"url":"data:image/png;base64,iVBORw0KGgo="}}]}],"max_tokens":4}"#
++}
++
++private func post(
++    _ client: some TestClientProtocol, _ body: String
++) async throws -> (status: HTTPResponse.Status, body: String) {
++    try await client.execute(
++        uri: "/v1/chat/completions", method: .post,
++        headers: [.contentType: "application/json", .authorization: "Bearer uli-research-token"],
++        body: ByteBuffer(string: body)
++    ) { response in (response.status, String(buffer: response.body)) }
++}
++
++extension ResearchSuite {
++    @Suite("ChatRoute")
++    struct ChatRouteTests {
++        @Test("R8 the responder routes through admitChat, rewrites the model and answers a refusal")
++        func r8_responderRoutesThroughHost() async throws {
++            let spy = AcquireSpy()
++            let host = FakeHost()
++            host.admit = { model, _, _ in
++                switch model {
++                case "tiny": return ULIChatRoute(modelId: "tiny", admission: nil)
++                case "tiny:x":
++                    return ULIChatRoute(
++                        modelId: "tiny", admission: ULIChatAdmission(adapter: "x", release: {}))
++                default: return nil
++                }
++            }
++            let refusal = Box("")
++            try await HostSlot.with(host) {
++                try await application(spy: spy).test(.router) { client in
++                    _ = try await post(client, textBody("tiny:x"))
++                    _ = try await post(client, textBody("tiny"))
++                    _ = try await post(client, textBody("other"))
++                    _ = try await post(client, imageBody("tiny:x"))
++
++                    host.admit = { _, _, _ in
++                        throw ULIChatRefusal(
++                            status: 404, code: "adapter_not_found", message: "no adapter x")
++                    }
++                    let acquiredBefore = spy.models.count
++                    let refused = try await post(client, textBody("tiny:x"))
++                    #expect(refused.status.code == 404)
++                    refusal.value = refused.body
++                    #expect(spy.models.count == acquiredBefore, "acquire ran for a refused request")
++                }
++            }
++
++            #expect(spy.models == ["tiny", "tiny", "other", "tiny"])
++            let admits = host.admits
++            try #require(admits.count == 5)
++            #expect(admits.map(\.model) == ["tiny:x", "tiny", "other", "tiny:x", "tiny:x"])
++            #expect(admits[3].hasMedia == true)
++            #expect(admits[0].hasMedia == false)
++            #expect(admits[0].hasTools == false)
++            let object = try #require(
++                JSONSerialization.jsonObject(with: Data(refusal.value.utf8)) as? [String: Any])
++            let error = try #require(object["error"] as? [String: Any])
++            #expect(error["code"] as? String == "adapter_not_found")
++        }
++
++        @Test("R9 with no host the model name reaches acquire unchanged")
++        func r9_modelReachesAcquireUnchanged() async throws {
++            ULIResearch.setHostForTesting(nil)
++            let bystander = FakeHost()
++            ULIResearch.register(bystander, environment: [:])
++            let spy = AcquireSpy()
++            try await application(spy: spy).test(.router) { client in
++                _ = try await post(client, textBody("tiny:x"))
++                _ = try await post(client, textBody("tiny"))
++            }
++            #expect(spy.models == ["tiny:x", "tiny"])
++            #expect(bystander.callCount == 0)
++        }
++    }
++}
+diff --git a/provider-swift/Tests/ULIResearchTests/FactoryHookTests.swift b/provider-swift/Tests/ULIResearchTests/FactoryHookTests.swift
+new file mode 100644
+index 000000000..2ef0c3ad8
+--- /dev/null
++++ b/provider-swift/Tests/ULIResearchTests/FactoryHookTests.swift
+@@ -0,0 +1,113 @@
++// R4 and R5 (uli design 0006 section 10.9.3): the observer reaches the engine, and the slot
++// factory calls the host once per build.
++
++import Foundation
++import MLX
++import MLXLMCommon
++import Testing
++
++@testable import ProviderCore
++
++extension ResearchSuite {
++    @Suite("FactoryHooks")
++    struct FactoryHookTests {
++        @Test("R4 makeProductionBuild hands loopObserver to the engine")
++        func r4_loopObserverReachesEngine() async throws {
++            let fixture = try TinyQwenVLM.make()
++            defer { fixture.remove() }
++            let recorder = ObserverRecorder()
++            let untouched = ObserverRecorder()
++
++            let observed = try EngineV2Factory.makeProductionBuild(
++                model: fixture.serving, modelID: "tiny-r4", tokenizer: ByteTokenizer(),
++                kvBytesCapacity: 256 << 20, maxConcurrentRequests: 2, kvBackend: .contiguous,
++                loopObserver: recorder)
++            try await Task.sleep(nanoseconds: 300_000_000)
++            let idleWithObserver = recorder.idleCalls
++            await observed.engine.shutdown()
++
++            // A build with no observer never reaches the second recorder.
++            let plain = try EngineV2Factory.makeProductionBuild(
++                model: fixture.serving, modelID: "tiny-r4-plain", tokenizer: ByteTokenizer(),
++                kvBytesCapacity: 256 << 20, maxConcurrentRequests: 2, kvBackend: .contiguous)
++            try await Task.sleep(nanoseconds: 300_000_000)
++            await plain.engine.shutdown()
++
++            #expect(idleWithObserver >= 1, "the engine never called engineDidBecomeIdle on the observer")
++            #expect(untouched.total == 0)
++        }
++
++        private func bundle(
++            fixture: TinyQwenVLM, modelId: String, override: (@Sendable (String, Int) throws -> any CBv2Engine)?
++        ) async throws -> ProviderEngineBundle {
++            let prepared = EngineV2PreparedModel(
++                snapshot: EngineV2ModelSnapshot(
++                    model: fixture.serving, eosTokenIds: [], extraEOSTokens: []),
++                servingModel: fixture.serving,
++                assistant: nil,
++                mtpStatus: .disabled(.configDisabled, configured: false),
++                mtpArtifact: nil)
++            return try await EngineV2SlotFactory.makeProductionBundle(
++                modelId: modelId,
++                modelType: "qwen3_5",
++                isVLM: false,
++                modelDirectory: fixture.directory,
++                container: fixture.container(id: modelId),
++                tokenizer: TokenizerHandle(ByteTokenizer()),
++                sizing: SlotSizingSnapshot(
++                    weightsBytes: 1, fp16KVBytesPerToken: 256,
++                    maxContextLength: 2_048, defaultMaxTokens: 8),
++                kvBytesCapacity: 2 << 30,
++                maxConcurrentRequests: 2,
++                kvBudget: nil,
++                activationReserveBytes: 0,
++                kvBackendConfig: "contiguous",
++                weightHash: String(repeating: "a", count: 64),
++                specDecPreparation: .init(
++                    artifact: nil, status: .disabled(.configDisabled, configured: false)),
++                preparedModel: prepared,
++                assemblyOverrides: .init(promptContractID: String(repeating: "b", count: 64)),
++                environment: [
++                    EngineV2KVQuantizationPolicy.environmentKey: "native",
++                    KVBackendGuardStore.pathEnvKey: "/dev/null",
++                ],
++                emitTelemetry: { _ in },
++                makeEngineOverride: override)
++        }
++
++        @Test("R5 makeProductionBundle calls slotWillBuild then slotDidBuild, and nothing with an override")
++        func r5_slotFactoryCallsHostOncePerBuild() async throws {
++            let fixture = try TinyQwenVLM.make()
++            defer { fixture.remove() }
++            let recorder = ObserverRecorder()
++            let host = FakeHost(observer: recorder)
++
++            try await HostSlot.with(host) {
++                let built = try await bundle(fixture: fixture, modelId: "tiny-r5", override: nil)
++                let engine = await built.bridge.ownedEngine
++
++                #expect(host.willBuild.count == 1)
++                #expect(host.willBuild.first?.modelId == "tiny-r5")
++                #expect(host.willBuild.first?.servingModel === fixture.serving)
++                #expect(host.willBuild.first?.hasMTPAssistant == false)
++                #expect(host.didBuild.count == 1)
++                #expect(host.didBuild.first?.modelId == "tiny-r5")
++                #expect(host.didBuild.first?.engine === (engine as AnyObject?))
++                let order = host.order.entries
++                let will = order.firstIndex(of: "host.slotWillBuild(tiny-r5)")
++                let did = order.firstIndex(of: "host.slotDidBuild(tiny-r5)")
++                #expect(will != nil && did != nil && will! < did!)
++                await built.bridge.shutdown()
++
++                // With makeEngineOverride set the host is not called.
++                let overridden = FakeHost(observer: recorder)
++                ULIResearch.setHostForTesting(overridden)
++                let scripted = ScriptedEngine()
++                let second = try await bundle(
++                    fixture: fixture, modelId: "tiny-r5-override", override: { _, _ in scripted })
++                #expect(overridden.callCount == 0)
++                await second.bridge.shutdown()
++            }
++        }
++    }
++}
+diff --git a/provider-swift/Tests/ULIResearchTests/HostTests.swift b/provider-swift/Tests/ULIResearchTests/HostTests.swift
+new file mode 100644
+index 000000000..a28259b59
+--- /dev/null
++++ b/provider-swift/Tests/ULIResearchTests/HostTests.swift
+@@ -0,0 +1,90 @@
++// R11 (uli design 0006 section 10.9.3): ULIProviderHost over the tiny extracted model.
++
++import Foundation
++import MLX
++import MLXLMCommon
++import Testing
++import ULINode
++
++@testable import ProviderCore
++@testable import ULIResearchHost
++
++private func refusal(
++    _ host: ULIProviderHost, _ model: String, media: Bool = false, tools: Bool = false
++) async -> ULIChatRefusal? {
++    do {
++        _ = try await host.admitChat(model: model, hasMedia: media, hasTools: tools)
++        return nil
++    } catch let refusal as ULIChatRefusal {
++        return refusal
++    } catch {
++        return ULIChatRefusal(status: -1, code: "unexpected \(error)", message: "")
++    }
++}
++
++extension ResearchSuite {
++    @Suite("ProviderHost")
++    struct ProviderHostTests {
++        @Test("R11 the host attaches one eligible slot and refuses adapter chats it cannot serve")
++        func r11_hostAttachesAndRefuses() async throws {
++            let first = try TinyQwenVLM.make()
++            defer { first.remove() }
++            let second = try TinyQwenVLM.make(seed: 8)
++            defer { second.remove() }
++            let adapters = try temporaryDirectory("r11-adapters")
++            defer { try? FileManager.default.removeItem(at: adapters) }
++            let jobs = try temporaryDirectory("r11-jobs")
++            defer { try? FileManager.default.removeItem(at: jobs) }
++            let logs = Box<[String]>([])
++
++            let host = ULIProviderHost(
++                port: 8000, bind: "127.0.0.1",
++                environment: [
++                    "ULI_ADAPTERS_DIR": adapters.path, "ULI_JOBS_DIR": jobs.path,
++                ],
++                log: { line in logs.update { $0.append(line) } })
++            let tokenizer = ByteTokenizer()
++
++            // A slot with an MTP assistant is refused.
++            let withAssistant = host.slotWillBuild(
++                modelId: "tiny-r11", modelDirectory: first.directory, servingModel: first.serving,
++                tokenizer: tokenizer, hasMTPAssistant: true)
++            #expect(withAssistant == nil)
++
++            // The same slot without one attaches.
++            let observer = host.slotWillBuild(
++                modelId: "tiny-r11", modelDirectory: first.directory, servingModel: first.serving,
++                tokenizer: tokenizer, hasMTPAssistant: false)
++            #expect(observer != nil)
++            #expect(
++                logs.value.contains { $0.hasPrefix("uli-research: attached tiny-r11") },
++                "log lines: \(logs.value)")
++
++            // The engine reaches the host, so the attached slot is no longer droppable.
++            let build = try EngineV2Factory.makeProductionBuild(
++                model: first.serving, modelID: "tiny-r11", tokenizer: tokenizer,
++                kvBytesCapacity: 256 << 20, maxConcurrentRequests: 2, kvBackend: .contiguous,
++                loopObserver: observer)
++            host.slotDidBuild(modelId: "tiny-r11", engine: build.engine)
++
++            // A second slot finds one attached.
++            let another = host.slotWillBuild(
++                modelId: "tiny-r11-second", modelDirectory: second.directory,
++                servingModel: second.serving, tokenizer: tokenizer, hasMTPAssistant: false)
++            #expect(another == nil)
++
++            let media = await refusal(host, "tiny-r11:x", media: true)
++            #expect(media?.status == 400)
++            #expect(media?.code == "media_unsupported")
++            let tools = await refusal(host, "tiny-r11:x", tools: true)
++            #expect(tools?.status == 400)
++            #expect(tools?.code == "tools_unsupported")
++            let missing = await refusal(host, "tiny-r11:nope")
++            #expect(missing?.status == 404)
++            #expect(missing?.code == "adapter_not_found")
++
++            host.slotDidRetire(modelId: "tiny-r11")
++            await build.engine.shutdown()
++        }
++    }
++}
+diff --git a/provider-swift/Tests/ULIResearchTests/LogitsTests.swift b/provider-swift/Tests/ULIResearchTests/LogitsTests.swift
+new file mode 100644
+index 000000000..3c6ce6fd5
+--- /dev/null
++++ b/provider-swift/Tests/ULIResearchTests/LogitsTests.swift
+@@ -0,0 +1,114 @@
++// L1 (uli design 0006 section 10.9.3): the adapter rides the engine's forwards through the
++// provider's own factory, the base rows do not move, and the wrapper is never touched. This is
++// pre-mortem rank 2's logits test without the real model.
++
++import Foundation
++import MLX
++import MLXLMCommon
++import MLXNN
++import Testing
++import ULINode
++
++@testable import ProviderCore
++
++private func sameArray(_ a: MLXArray, _ b: MLXArray) -> Bool {
++    a.shape == b.shape && a.dtype == b.dtype && (a .== b).all().item(Bool.self)
++}
++
++extension ResearchSuite {
++    @Suite("Logits")
++    struct LogitsTests {
++        static let identity = BaseIdentity(artifact: "tiny-qwen", revision: "r1", weightHash: "h1")
++
++        /// Adapter Z: every `lora_b` uniform in [-0.05, 0.05] from seed 12. The node exposes no
++        /// bank, so Z is built over a scratch extraction of the same shape and imported through
++        /// the node's store.
++        static func makeAdapterZ(into node: HostedNode, config: AdapterConfig) throws {
++            let scratch = try TinyQwenVLM.make(seed: 9)
++            defer { scratch.remove() }
++            let bank = try AdapterBank(
++                base: BaseModel(model: scratch.serving, tokenizer: ByteTokenizer()))
++            let id = AdapterID("z")
++            try bank.create(id, config: config, seed: 5)
++            var arrays = try bank.parameters(of: id)
++            let keys = arrays.keys.filter { $0.hasSuffix(".lora_b") }.sorted()
++            let splits = MLXRandom.split(key: MLXRandom.key(12), into: keys.count)
++            for (key, split) in zip(keys, splits) {
++                arrays[key] = MLXRandom.uniform(low: -0.05, high: 0.05, arrays[key]!.shape, key: split)
++            }
++            eval(Array(arrays.values))
++            let file = FileManager.default.temporaryDirectory
++                .appendingPathComponent("uli-research-z-\(UUID().uuidString).safetensors")
++            defer { try? FileManager.default.removeItem(at: file) }
++            try MLX.save(arrays: arrays, url: file)
++            try node.store.importFile(file, id: id, config: config)
++        }
++
++        @Test("L1 an admitted adapter changes its rows, base rows and the wrapper do not move")
++        func l1_adapterRowsChangeBaseRowsDoNot() async throws {
++            let hosted = try TinyQwenVLM.make()
++            defer { hosted.remove() }
++            let reference = try TinyQwenVLM.make()
++            defer { reference.remove() }
++            let directory = try temporaryDirectory("l1")
++            defer { try? FileManager.default.removeItem(at: directory) }
++            let prompts = (0 ..< 4).map { TinyQwenVLM.prompt($0) }
++
++            // Bit-identical logits for the wrapper before and after the node installs its layers.
++            let before = hosted.wrapperLogits(prompts[0])
++            let options = HostedNode.Options(
++                baseID: "tiny-qwen", advertisedURL: "http://127.0.0.1:8000",
++                adaptersDirectory: directory.appendingPathComponent("adapters"),
++                jobsDirectory: directory.appendingPathComponent("jobs"))
++            let node = try HostedNode(
++                model: hosted.serving, tokenizer: ByteTokenizer(), identity: Self.identity,
++                options: options)
++            let after = hosted.wrapperLogits(prompts[0])
++            #expect(sameArray(before, after), "the node's install changed the wrapper's own text forward")
++
++            let build = try EngineV2Factory.makeProductionBuild(
++                model: hosted.serving, modelID: "tiny-l1", tokenizer: ByteTokenizer(),
++                kvBytesCapacity: 256 << 20, maxConcurrentRequests: 4, kvBackend: .contiguous,
++                loopObserver: node.loopObserver)
++            let engine = try #require(build.engine as? EngineV2)
++            try node.engineStarted(engine)
++            try Self.makeAdapterZ(into: node, config: AdapterConfig(rank: 4))
++
++            // The second fixture has no host and no observer.
++            let plain = try EngineV2Factory.makeProductionBuild(
++                model: reference.serving, modelID: "tiny-l1-plain", tokenizer: ByteTokenizer(),
++                kvBytesCapacity: 256 << 20, maxConcurrentRequests: 4, kvBackend: .contiguous)
++
++            let z = AdapterID("z")
++            var adapterTokens: [[Int]] = []
++            var baseTokens: [[Int]] = []
++            var referenceTokens: [[Int]] = []
++            for prompt in prompts {
++                try await node.admit(z)
++                node.bind(CBv2RequestID(1), adapter: z)
++                node.bind(CBv2RequestID(2), adapter: nil)
++                async let adapterRun = collectTokens(
++                    try engine.submit(wireRequest(1, prompt: prompt)))
++                async let baseRun = collectTokens(try engine.submit(wireRequest(2, prompt: prompt)))
++                let (a, b) = try await (adapterRun, baseRun)
++                node.unbind(CBv2RequestID(1))
++                node.unbind(CBv2RequestID(2))
++                adapterTokens.append(a)
++                baseTokens.append(b)
++                referenceTokens.append(
++                    await collectTokens(try plain.engine.submit(wireRequest(1, prompt: prompt))))
++            }
++
++            #expect(baseTokens.allSatisfy { !$0.isEmpty }, "base rows produced no tokens")
++            #expect(
++                zip(adapterTokens, baseTokens).contains { $0 != $1 },
++                "adapter Z never changed a token: \(adapterTokens) vs \(baseTokens)")
++            #expect(baseTokens == referenceTokens, "a base row moved: \(baseTokens) vs \(referenceTokens)")
++            #expect(engine.untargetedForwardCount == 0)
++
++            await node.stop()
++            await build.engine.shutdown()
++            await plain.engine.shutdown()
++        }
++    }
++}
+diff --git a/provider-swift/Tests/ULIResearchTests/RegistryTests.swift b/provider-swift/Tests/ULIResearchTests/RegistryTests.swift
+new file mode 100644
+index 000000000..71a263edf
+--- /dev/null
++++ b/provider-swift/Tests/ULIResearchTests/RegistryTests.swift
+@@ -0,0 +1,55 @@
++// R1 to R3 (uli design 0006 section 10.9.3): the switches and the host registry.
++
++import Foundation
++import Testing
++
++@testable import ProviderCore
++
++extension ResearchSuite {
++    @Suite("Registry")
++    struct RegistryTests {
++        @Test("R1 isEnabled is true only for the exact value 1")
++        func r1_isEnabledOnlyForExactOne() {
++            let flag = ULIResearch.flag
++            #expect(flag == "DARKBLOOM_ULI_RESEARCH")
++            #expect(ULIResearch.isEnabled([:]) == false)
++            #expect(ULIResearch.isEnabled([flag: "1"]) == true)
++            #expect(ULIResearch.isEnabled([flag: "0"]) == false)
++            #expect(ULIResearch.isEnabled([flag: "true"]) == false)
++            #expect(ULIResearch.isEnabled([flag: " 1"]) == false)
++            #expect(ULIResearch.isEnabled([flag: ""]) == false)
++        }
++
++        @Test("R2 register stores the host only when the flag is 1")
++        func r2_registerStoresOnlyWhenEnabled() {
++            ULIResearch.setHostForTesting(nil)
++            defer { ULIResearch.setHostForTesting(nil) }
++            let fake = FakeHost()
++            ULIResearch.register(fake, environment: [:])
++            #expect(ULIResearch.host == nil)
++            ULIResearch.register(fake, environment: [ULIResearch.flag: "1"])
++            #expect(ULIResearch.host === fake)
++            // A later call replaces the host.
++            let replacement = FakeHost()
++            ULIResearch.register(replacement, environment: [ULIResearch.flag: "1"])
++            #expect(ULIResearch.host === replacement)
++            // A call with the flag unset leaves the registered host alone.
++            ULIResearch.register(fake, environment: [:])
++            #expect(ULIResearch.host === replacement)
++        }
++
++        @Test("R3 loadHeadroomGb zeroes only on its own switch")
++        func r3_loadHeadroomZeroesOnItsOwnSwitch() {
++            let research = ULIResearch.flag
++            let zero = ULIResearch.zeroLoadHeadroomFlag
++            #expect(zero == "DARKBLOOM_ULI_ZERO_LOAD_HEADROOM")
++            #expect(ULIResearch.loadHeadroomGb(2.5, environment: [:]) == 2.5)
++            #expect(ULIResearch.loadHeadroomGb(2.5, environment: [research: "1"]) == 2.5)
++            #expect(ULIResearch.loadHeadroomGb(2.5, environment: [zero: "1"]) == 0)
++            #expect(ULIResearch.loadHeadroomGb(2.5, environment: [research: "1", zero: "1"]) == 0)
++            // Exact "1" only.
++            #expect(ULIResearch.loadHeadroomGb(2.5, environment: [zero: "true"]) == 2.5)
++            #expect(ULIResearch.loadHeadroomGb(2.5, environment: [zero: " 1"]) == 2.5)
++        }
++    }
++}
+diff --git a/provider-swift/Tests/ULIResearchTests/ServerHookTests.swift b/provider-swift/Tests/ULIResearchTests/ServerHookTests.swift
+new file mode 100644
+index 000000000..a3a55a999
+--- /dev/null
++++ b/provider-swift/Tests/ULIResearchTests/ServerHookTests.swift
+@@ -0,0 +1,53 @@
++// R10 (uli design 0006 section 10.9.3): a slot leaving the server tells the host.
++
++import Foundation
++import MLX
++import MLXLLM
++import MLXLMCommon
++import MLXNN
++import Testing
++
++@testable import ProviderCore
++
++/// An empty model: the slot is scripted, so nothing here runs a forward.
++private final class EmptyModel: Module, LanguageModel {
++    func prepare(_ input: LMInput, cache: [KVCache], state: LMOutput.State?, prefill: PrefillParameters) throws
++        -> PrepareResult
++    {
++        .tokens(input.text)
++    }
++    func newCache(parameters: GenerateParameters?) -> [KVCache] { [] }
++}
++
++extension ResearchSuite {
++    @Suite("ServerHooks")
++    struct ServerHookTests {
++        @Test("R10 LRU eviction calls slotDidRetire once for that model id")
++        func r10_evictionRetiresTheSlot() async throws {
++            let host = FakeHost()
++            let engine = ScriptedEngine(order: host.order)
++            let bridge = EngineV2Bridge(
++                engine: engine, modelId: "tiny-r10", tokenizer: TokenizerHandle(ByteTokenizer()),
++                eosTokenIds: [])
++            let container = ModelContainer(
++                context: ModelContext(
++                    configuration: ModelConfiguration(id: "test/uli-r10"),
++                    model: EmptyModel(), processor: UnusedProcessor(), tokenizer: ByteTokenizer()))
++
++            await HostSlot.with(host) {
++                let server = StandaloneServer()
++                await server.installSlotForTesting(
++                    modelId: "tiny-r10", bridge: bridge, container: container,
++                    tokenizer: TokenizerHandle(ByteTokenizer()),
++                    sizing: SlotSizingSnapshot(
++                        weightsBytes: 1 << 20, fp16KVBytesPerToken: 1024,
++                        maxContextLength: 128, defaultMaxTokens: 8),
++                    modelType: "qwen3_5")
++                #expect(await server.evictLRUIdleSlotForTesting())
++                #expect(await server.loadedModelIds().isEmpty)
++            }
++
++            #expect(host.retired == ["tiny-r10"], "slotDidRetire calls: \(host.retired)")
++        }
++    }
++}
+diff --git a/provider-swift/Tests/ULIResearchTests/Support.swift b/provider-swift/Tests/ULIResearchTests/Support.swift
+new file mode 100644
+index 000000000..912bcfa8e
+--- /dev/null
++++ b/provider-swift/Tests/ULIResearchTests/Support.swift
+@@ -0,0 +1,423 @@
++// Fixtures for the uli research hook tests (uli design 0006 section 10.9.3): a fake host that
++// records every call, a scripted engine that records every CBv2Request, a byte tokenizer, a
++// scripted loop observer, and the tiny Qwen3.5 vision fixture.
++//
++// Nothing here depends on DarkbloomClusterRuntime, so the target builds on an SDK without the
++// macOS 27 vm_statistics64 fields.
++
++import Foundation
++import MLX
++import MLXLLM
++import MLXLMCommon
++import MLXNN
++import MLXVLM
++import Testing
++
++@testable import ProviderCore
++
++/// Root suite. Every suite nests under it so the target runs serially: the tests share one
++/// process-wide host registry, MLX's global random state and one GPU.
++@Suite("ULIResearch", .serialized)
++struct ResearchSuite {}
++
++// MARK: - Small helpers
++
++final class Box<T>: @unchecked Sendable {
++    private let lock = NSLock()
++    private var stored: T
++    init(_ value: T) { stored = value }
++    var value: T {
++        get { lock.withLock { stored } }
++        set { lock.withLock { stored = newValue } }
++    }
++    func update<R>(_ body: (inout T) -> R) -> R { lock.withLock { body(&stored) } }
++}
++
++/// An ordered log shared by the fake host and the scripted engine, so a test can assert which
++/// came first.
++final class OrderLog: @unchecked Sendable {
++    private let box = Box<[String]>([])
++    func add(_ entry: String) { box.update { $0.append(entry) } }
++    var entries: [String] { box.value }
++    func index(of entry: String) -> Int? { box.value.firstIndex(of: entry) }
++    func count(of entry: String) -> Int { box.value.filter { $0 == entry }.count }
++}
++
++func waitUntil(timeout: Double = 5, _ condition: () -> Bool) async -> Bool {
++    let deadline = Date().addingTimeInterval(timeout)
++    while Date() < deadline {
++        if condition() { return true }
++        try? await Task.sleep(nanoseconds: 5_000_000)
++    }
++    return condition()
++}
++
++func temporaryDirectory(_ label: String) throws -> URL {
++    let url = FileManager.default.temporaryDirectory
++        .appendingPathComponent("uli-research-\(label)-\(UUID().uuidString)", isDirectory: true)
++    try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
++    return url
++}
++
++// MARK: - Host registry
++
++enum HostSlot {
++    /// Installs `host` for the body and always clears the registry afterwards.
++    static func with<R>(_ host: (any ULIResearchHost)?, _ body: () async throws -> R) async rethrows -> R {
++        ULIResearch.setHostForTesting(host)
++        defer { ULIResearch.setHostForTesting(nil) }
++        return try await body()
++    }
++}
++
++// MARK: - Fake host
++
++final class FakeHost: ULIResearchHost, @unchecked Sendable {
++    struct WillBuild {
++        let modelId: String
++        let servingModel: AnyObject
++        let hasMTPAssistant: Bool
++    }
++    struct Bind {
++        let modelId: String
++        let request: UInt64
++        let admission: ULIChatAdmission?
++    }
++    struct Admit: Equatable {
++        let model: String
++        let hasMedia: Bool
++        let hasTools: Bool
++    }
++
++    private struct State {
++        var willBuild: [WillBuild] = []
++        var didBuild: [(modelId: String, engine: AnyObject)] = []
++        var retired: [String] = []
++        var admits: [Admit] = []
++        var binds: [Bind] = []
++        var unbinds: [(modelId: String, request: UInt64)] = []
++    }
++
++    let order: OrderLog
++    private let state = Box(State())
++    /// What `slotWillBuild` returns.
++    var observer: (any CBv2LoopObserver)?
++    /// What `admitChat` does.
++    var admit: @Sendable (String, Bool, Bool) async throws -> ULIChatRoute? = { _, _, _ in nil }
++
++    init(order: OrderLog = OrderLog(), observer: (any CBv2LoopObserver)? = nil) {
++        self.order = order
++        self.observer = observer
++    }
++
++    var willBuild: [WillBuild] { state.value.willBuild }
++    var didBuild: [(modelId: String, engine: AnyObject)] { state.value.didBuild }
++    var retired: [String] { state.value.retired }
++    var admits: [Admit] { state.value.admits }
++    var binds: [Bind] { state.value.binds }
++    var unbinds: [(modelId: String, request: UInt64)] { state.value.unbinds }
++    var callCount: Int {
++        let s = state.value
++        return s.willBuild.count + s.didBuild.count + s.retired.count + s.admits.count
++            + s.binds.count + s.unbinds.count
++    }
++
++    func slotWillBuild(
++        modelId: String, modelDirectory: URL?, servingModel: any LanguageModel,
++        tokenizer: any MLXLMCommon.Tokenizer, hasMTPAssistant: Bool
++    ) -> (any CBv2LoopObserver)? {
++        state.update {
++            $0.willBuild.append(
++                WillBuild(
++                    modelId: modelId, servingModel: servingModel as AnyObject,
++                    hasMTPAssistant: hasMTPAssistant))
++        }
++        order.add("host.slotWillBuild(\(modelId))")
++        return observer
++    }
++
++    func slotDidBuild(modelId: String, engine: any CBv2Engine) {
++        state.update { $0.didBuild.append((modelId, engine as AnyObject)) }
++        order.add("host.slotDidBuild(\(modelId))")
++    }
++
++    func slotDidRetire(modelId: String) {
++        state.update { $0.retired.append(modelId) }
++        order.add("host.slotDidRetire(\(modelId))")
++    }
++
++    func admitChat(model: String, hasMedia: Bool, hasTools: Bool) async throws -> ULIChatRoute? {
++        state.update { $0.admits.append(Admit(model: model, hasMedia: hasMedia, hasTools: hasTools)) }
++        order.add("host.admitChat(\(model))")
++        return try await admit(model, hasMedia, hasTools)
++    }
++
++    func bind(modelId: String, engineRequest: CBv2RequestID, admission: ULIChatAdmission?) {
++        state.update {
++            $0.binds.append(Bind(modelId: modelId, request: engineRequest.raw, admission: admission))
++        }
++        order.add("host.bind(\(engineRequest.raw),\(admission?.adapter ?? "nil"))")
++    }
++
++    func unbind(modelId: String, engineRequest: CBv2RequestID) {
++        state.update { $0.unbinds.append((modelId, engineRequest.raw)) }
++        order.add("host.unbind(\(engineRequest.raw))")
++    }
++}
++
++// MARK: - Loop observer recorder
++
++final class ObserverRecorder: CBv2LoopObserver, @unchecked Sendable {
++    private let idle = Box(0)
++    private let begins = Box<[[UInt64]]>([])
++    private let ends = Box(0)
++    var idleCalls: Int { idle.value }
++    var forwardBegins: [[UInt64]] { begins.value }
++    var forwardEnds: Int { ends.value }
++    var total: Int { idle.value + begins.value.count + ends.value }
++
++    func engineDidBecomeIdle() -> Bool {
++        idle.update { $0 += 1 }
++        return false
++    }
++    func targetForwardWillBegin(rows: [CBv2RequestID]) {
++        begins.update { $0.append(rows.map(\.raw)) }
++    }
++    func targetForwardDidEnd() { ends.update { $0 += 1 } }
++}
++
++// MARK: - Byte tokenizer
++
++/// Bytes are tokens, which fits the 256-entry vocabulary of the tiny model.
++struct ByteTokenizer: MLXLMCommon.Tokenizer {
++    func encode(text: String, addSpecialTokens: Bool) -> [Int] { text.utf8.map { Int($0) } }
++    func decode(tokenIds: [Int], skipSpecialTokens: Bool) -> String {
++        String(decoding: tokenIds.map { UInt8(truncatingIfNeeded: $0) }, as: UTF8.self)
++    }
++    func convertTokenToId(_ token: String) -> Int? { token.utf8.first.map { Int($0) } }
++    func convertIdToToken(_ id: Int) -> String? {
++        String(decoding: [UInt8(truncatingIfNeeded: id)], as: UTF8.self)
++    }
++    var bosToken: String? { nil }
++    var eosToken: String? { nil }
++    var unknownToken: String? { nil }
++    func applyChatTemplate(
++        messages: [[String: any Sendable]], tools: [[String: any Sendable]]?,
++        additionalContext: [String: any Sendable]?
++    ) throws -> [Int] {
++        messages.flatMap { ($0["content"] as? String).map { encode(text: $0, addSpecialTokens: false) } ?? [] }
++    }
++}
++
++// MARK: - Scripted engine
++
++struct ScriptedRefusal: Error {}
++
++/// Records each CBv2Request it receives, in the shared order log, and either finishes it at once
++/// or throws.
++final class ScriptedEngine: CBv2Engine, @unchecked Sendable {
++    let order: OrderLog
++    private let received = Box<[CBv2Request]>([])
++    private let refuse = Box(false)
++    private let shutdowns = Box(0)
++
++    init(order: OrderLog = OrderLog()) { self.order = order }
++
++    var requests: [CBv2Request] { received.value }
++    var shutdownCalls: Int { shutdowns.value }
++    /// The next `submit` records its request and throws.
++    func refuseNext() { refuse.value = true }
++
++    func submit(_ request: CBv2Request) throws -> AsyncStream<CBv2Event> {
++        received.update { $0.append(request) }
++        order.add("engine.submit(\(request.id.raw))")
++        if refuse.update({ let was = $0; $0 = false; return was }) { throw ScriptedRefusal() }
++        let (stream, continuation) = AsyncStream<CBv2Event>.makeStream()
++        order.add("engine.terminal(\(request.id.raw))")
++        continuation.yield(.delta(text: "x", tokens: [120], logprobs: nil))
++        continuation.yield(
++            .finished(
++                reason: .stop,
++                usage: CBv2Usage(
++                    promptTokens: request.promptTokens.count, completionTokens: 1,
++                    prefixCacheOutcome: .disabled)))
++        continuation.finish()
++        return stream
++    }
++
++    func cancel(_ id: CBv2RequestID) {}
++
++    func capacity() -> CBv2CapacitySnapshot {
++        CBv2CapacitySnapshot(
++            activeRequests: 0, waitingRequests: 0, kvBytesInUse: 0,
++            kvBytesCapacity: 1 << 30, activeTokens: 0)
++    }
++
++    func shutdown() async { shutdowns.update { $0 += 1 } }
++}
++
++// MARK: - Metallib
++
++private final class BundleSentinel {}
++
++enum Metallib {
++    /// MLX looks for `mlx.metallib` beside the binary that holds MLX. The kernels are linked into
++    /// the xctest bundle, so the library has to sit in the bundle's `Contents/MacOS`. SwiftPM
++    /// compiles no Metal kernels: the provider's bootstrap stages one in the build directory,
++    /// and this copies it beside the test binary once.
++    static let ready: Bool = {
++        let bundle = Bundle(for: BundleSentinel.self)
++        let macOS = bundle.executableURL?.deletingLastPathComponent()
++            ?? bundle.bundleURL.appendingPathComponent("Contents/MacOS", isDirectory: true)
++        let destination = macOS.appendingPathComponent("mlx.metallib")
++        if FileManager.default.fileExists(atPath: destination.path) { return true }
++        let source = bundle.bundleURL.deletingLastPathComponent().appendingPathComponent("mlx.metallib")
++        guard FileManager.default.fileExists(atPath: source.path) else { return false }
++        do {
++            try FileManager.default.copyItem(at: source, to: destination)
++            return true
++        } catch {
++            return false
++        }
++    }()
++}
++
++// MARK: - Tiny Qwen3.5 vision fixture
++
++/// An `MLXVLM.Qwen35` wrapper built from a minimal JSON `Qwen35Configuration` with seeded
++/// random weights, written with its `config.json` and a one-shard checkpoint into a temporary
++/// directory, then passed through `EngineV2VLMTextExtraction.extractTextModel`. The text side
++/// is the shape of uli's tiny test model: four layers (three gated-delta, one full attention),
++/// hidden size 128, 256 tokens, so a byte tokenizer drives it.
++struct TinyQwenVLM {
++    static let configJSON = """
++        {
++          "model_type": "qwen3_5",
++          "text_config": {
++            "model_type": "qwen3_5_text",
++            "hidden_size": 128,
++            "num_hidden_layers": 4,
++            "intermediate_size": 256,
++            "num_attention_heads": 4,
++            "num_key_value_heads": 2,
++            "head_dim": 32,
++            "linear_num_value_heads": 4,
++            "linear_num_key_heads": 2,
++            "linear_key_head_dim": 32,
++            "linear_value_head_dim": 32,
++            "linear_conv_kernel_dim": 4,
++            "rms_norm_eps": 1e-6,
++            "vocab_size": 256,
++            "full_attention_interval": 4,
++            "tie_word_embeddings": false
++          },
++          "vision_config": {
++            "model_type": "qwen3_5",
++            "depth": 1,
++            "hidden_size": 64,
++            "intermediate_size": 128,
++            "out_hidden_size": 128,
++            "num_heads": 1,
++            "patch_size": 16,
++            "spatial_merge_size": 1,
++            "temporal_patch_size": 1,
++            "num_position_embeddings": 8
++          }
++        }
++        """
++
++    let wrapper: MLXVLM.Qwen35
++    let directory: URL
++    let extraction: EngineV2VLMTextExtraction.Extraction
++
++    var serving: Qwen35Model {
++        guard let model = extraction.servingModel as? Qwen35Model else {
++            fatalError("extraction did not return a Qwen35Model")
++        }
++        return model
++    }
++
++    /// Builds the wrapper with random weights from `seed`, in bfloat16 like a checkpoint, writes
++    /// the checkpoint and extracts the text model. The same seed gives the same weights.
++    static func make(seed: UInt64 = 7) throws -> TinyQwenVLM {
++        guard Metallib.ready else {
++            throw FixtureError("mlx.metallib is not beside the test binary and not staged in the build directory")
++        }
++        MLXRandom.seed(seed)
++        let data = Data(configJSON.utf8)
++        let configuration = try JSONDecoder.json5().decode(MLXVLM.Qwen35Configuration.self, from: data)
++        let wrapper = MLXVLM.Qwen35(configuration)
++        let converted = wrapper.parameters().flattened().map { ($0.0, $0.1.asType(.bfloat16)) }
++        wrapper.update(parameters: ModuleParameters.unflattened(converted))
++        eval(wrapper)
++        let directory = try temporaryDirectory("tiny-qwen")
++        try data.write(to: directory.appendingPathComponent("config.json"))
++        let weights = Dictionary(uniqueKeysWithValues: wrapper.parameters().flattened())
++        try MLX.save(
++            arrays: weights, metadata: ["format": "mlx"],
++            url: directory.appendingPathComponent("model.safetensors"))
++        let index: [String: Any] = [
++            "metadata": [String: Any](),
++            "weight_map": Dictionary(uniqueKeysWithValues: weights.keys.map { ($0, "model.safetensors") }),
++        ]
++        try JSONSerialization.data(withJSONObject: index, options: [.sortedKeys])
++            .write(to: directory.appendingPathComponent("model.safetensors.index.json"))
++        let extraction = try EngineV2VLMTextExtraction.extractTextModel(
++            from: wrapper, modelDirectory: directory)
++        return TinyQwenVLM(wrapper: wrapper, directory: directory, extraction: extraction)
++    }
++
++    func remove() { try? FileManager.default.removeItem(at: directory) }
++
++    /// The wrapper's own text forward, evaluated and copied.
++    func wrapperLogits(_ tokens: [Int]) -> MLXArray {
++        let input = MLXArray(tokens.map(Int32.init)).expandedDimensions(axis: 0)
++        let out = wrapper(input, cache: nil).asType(.float32) + 0
++        eval(out)
++        return out
++    }
++
++    static func prompt(_ i: Int, count: Int = 12) -> [Int] {
++        (0 ..< count).map { (i * 31 + $0 * 7) % 200 + 3 }
++    }
++
++    /// A production `ModelContainer` over the extracted model, for the slot factory.
++    func container(id: String) -> ModelContainer {
++        ModelContainer(
++            context: ModelContext(
++                configuration: ModelConfiguration(id: id),
++                model: serving,
++                processor: UnusedProcessor(),
++                tokenizer: ByteTokenizer()))
++    }
++}
++
++struct FixtureError: Error, CustomStringConvertible {
++    let description: String
++    init(_ description: String) { self.description = description }
++}
++
++struct UnusedProcessor: UserInputProcessor {
++    private struct NotUsed: Error {}
++    func prepare(input: UserInput) async throws -> LMInput { throw NotUsed() }
++}
++
++// MARK: - Engine events
++
++func collectTokens(_ events: AsyncStream<CBv2Event>) async -> [Int] {
++    var out: [Int] = []
++    for await event in events {
++        switch event {
++        case let .delta(_, tokens, _): out += tokens
++        case .finished: return out
++        }
++    }
++    return out
++}
++
++func wireRequest(_ id: UInt64, prompt: [Int], maxTokens: Int = 8) -> CBv2Request {
++    CBv2Request(
++        id: CBv2RequestID(id), promptTokens: prompt,
++        sampling: CBv2SamplingParams(temperature: 0, topP: 1),
++        maxTokens: maxTokens, stopTokens: [], prefixCacheEnabled: false)
++}
+-- 
+2.50.1 (Apple Git-155)
+
