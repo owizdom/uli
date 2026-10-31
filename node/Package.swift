@@ -16,8 +16,15 @@ func environmentPath(_ name: String) -> String? {
     return value
 }
 
-let mlxSwiftLM: Package.Dependency = .package(
-    path: environmentPath("ULI_MLX_SWIFT_LM_PATH") ?? "../vendor/mlx-swift-lm")
+// Inside the provider build, take no package traits, as the provider does
+// (`traits: []`), so linking the node enables no engine feature the provider
+// leaves off.
+let mlxSwiftLM: Package.Dependency
+if let path = environmentPath("ULI_MLX_SWIFT_LM_PATH") {
+    mlxSwiftLM = .package(path: path, traits: [])
+} else {
+    mlxSwiftLM = .package(path: "../vendor/mlx-swift-lm")
+}
 
 let mlxSwift: Package.Dependency
 if let path = environmentPath("ULI_MLX_SWIFT_PATH") {
