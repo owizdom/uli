@@ -80,6 +80,17 @@ When the slot leaves the server, the host stops the node. The next eligible slot
 
 The batch and Responses routes do not carry adapters; `<base>:<adapter>` there is an unknown model. See [Provider host](../reference/provider-host.md) for the full refusal table.
 
+## On a fresh Mac
+
+Found on the rented 24 GiB Mac for M3 (macOS 27.2, Swift 6.4, Command Line Tools only):
+
+- SwiftPM 6.4 builds with `swiftbuild` by default, which compiles `.metal` files and needs Xcode. Pass `--build-system native` to every `swift build` and copy the prebuilt metallibs from a Mac that has them; check their sha256 after the copy.
+- `darkbloom start --local` runs under AppKit and hangs without a logged-in desktop session. Log in once over VNC, then start it from SSH with `sudo launchctl asuser <uid> sudo -u <user> ...`.
+- The Hugging Face cache needs `refs/main` naming the snapshot directory, or the provider lists no EngineV2-capable model.
+- huggingface_hub 1.8 writes no `.cache/huggingface/trees/<commit>.json`. Without it the provider reports no revision for the model and the host refuses every adapter as "base identity differs". Copy the file from a cache that has it.
+- The provider's load gate counts the page cache as unavailable memory. Run `sudo purge` before each start, or the load fails with `token_budget_exhausted`; `demo/m3-provider.sh` does this.
+- The provider's own test suites need XCTest, which the Command Line Tools do not ship. They build only with Xcode.
+
 ## Related
 
 - [Build the node](build.md)
