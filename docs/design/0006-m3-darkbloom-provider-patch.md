@@ -612,11 +612,11 @@ Approved by Wisdom Okechukwu on 2026-10-31.
 
 `demo/m3-provider.sh` runs on the rented 24 GB Mac. It builds nothing and fails if the hub binary, the `uli` CLI or the patched provider is missing. No other load runs on the Mac. The cloud Mac's SwiftPM 6.4 defaults to the `swiftbuild` system, which compiles `.metal` files and needs Xcode; every provider build there uses `swift build --build-system native` with the prebuilt metallib, as the local Swift 6.3 build does by default.
 
-1. Start the hub in a temporary directory as in design 0005 section 7.1. Start the patched provider with the run line of section 10.7, `DARKBLOOM_ULI_RESEARCH=1`, `ULI_HUB_URL=http://127.0.0.1:8080`, `ULI_BASE_ID=qwen3.5-9b`, and without `DARKBLOOM_ULI_ZERO_LOAD_HEADROOM`. Wait for `uli-research: attached` on standard error and for the node in `uli nodes`.
-2. A4's paired arm without training: 120 streamed requests to `http://127.0.0.1:8000/v1/chat/completions`, one started every 5 s (0.2 per second), model `qwen3.5-9b`, temperature 0, `max_tokens` 16, user messages from `heldout.chat.jsonl` in order. Time to first token is the time from sending to the first SSE chunk with non-empty `delta.content`.
-3. `uli submit ~/.uli/data/banking77/train.chat.jsonl --base qwen3.5-9b --name m3-banking77-<UTC date and time>`, defaults equal to A1 round 2.
+1. Start the hub in a temporary directory as in design 0005 section 7.1. Start the patched provider with the run line of section 10.7, `DARKBLOOM_ULI_RESEARCH=1`, `ULI_HUB_URL=http://127.0.0.1:8080`, `ULI_BASE_ID` equal to the provider model id, and without `DARKBLOOM_ULI_ZERO_LOAD_HEADROOM`. Wait for `uli-research: attached` on standard error and for the node in `uli nodes`.
+2. A4's paired arm without training: 120 streamed requests to `http://127.0.0.1:8000/v1/chat/completions`, one started every 5 s (0.2 per second), model `<base>`, temperature 0, `max_tokens` 16, user messages from `heldout.chat.jsonl` in order. Time to first token is the time from sending to the first SSE chunk with non-empty `delta.content`.
+3. `uli submit ~/.uli/data/banking77/train.chat.jsonl --base <base> --name m3-banking77-<UTC date and time>`, defaults equal to A1 round 2.
 4. A4's training arm: once the job reports `updates` of at least 10, the same 120 requests as step 2.
-5. `uli watch` until the job ends. Then `uli eval qwen3.5-9b:<name> heldout.chat.jsonl --every 5 --record <name>`, then `scripts/m3/collect.py` for the 20 M3-A2 rows with model `<base>`.
+5. `uli watch` until the job ends. Then `uli eval <base>:<name> heldout.chat.jsonl --every 5 --record <name>`, then `scripts/m3/collect.py` for the 20 M3-A2 rows with model `<base>`.
 6. Check A10's live part as in design 0005 section 7.2 step 6, against `ULI_JOBS_DIR` and `~/.uli/node/`, and against the provider log.
 
 | Test | Pass |
