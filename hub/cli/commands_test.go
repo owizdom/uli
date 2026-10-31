@@ -210,6 +210,8 @@ type chatReq struct {
 	MaxTokens   *int                             `json:"max_tokens"`
 	Temperature *float64                         `json:"temperature"`
 	Stream      bool                             `json:"stream"`
+	// Thinking off, as uli trains; a provider defaults Qwen3.5 to thinking (design 0006 10.13).
+	EnableThinking *bool `json:"enable_thinking"`
 }
 
 func evalHub(t *testing.T, idx map[string]int, correctBelow int) (*fakeHub, func() []chatReq) {
@@ -271,6 +273,9 @@ func TestHC6(t *testing.T) {
 			}
 			if r.Temperature == nil || *r.Temperature != 0 {
 				t.Fatalf("temperature %v, want 0", r.Temperature)
+			}
+			if r.EnableThinking == nil || *r.EnableThinking {
+				t.Fatalf("enable_thinking %v, want false", r.EnableThinking)
 			}
 			if r.Model != "qwen3.5-9b:banking77" {
 				t.Fatalf("model %q", r.Model)

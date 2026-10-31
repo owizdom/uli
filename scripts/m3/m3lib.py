@@ -178,8 +178,10 @@ def load_prompts(path=DEFAULT_DATA, count=ROWS):
 
 
 def request_body(model, prompt):
+    # Thinking off, as uli trains; a provider defaults Qwen3.5 to thinking (design 0006 10.13).
     return {"model": model, "messages": [{"role": "user", "content": prompt}],
-            "temperature": 0, "max_tokens": MAX_TOKENS, "logprobs": True, "stream": False}
+            "temperature": 0, "max_tokens": MAX_TOKENS, "logprobs": True, "stream": False,
+            "enable_thinking": False}
 
 
 def collect(base_url, model, prompts, timeout=600, opener=urllib.request.urlopen, require_logprobs=True):

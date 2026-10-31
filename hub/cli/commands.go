@@ -302,7 +302,8 @@ type chatMessage struct {
 
 // ask sends one greedy, non-streaming chat request and returns the first choice's content and the response headers.
 func (c *client) ask(model string, msgs []chatMessage, maxTokens int) (string, http.Header, error) {
-	req := map[string]any{"model": model, "messages": msgs, "temperature": 0, "stream": false}
+	// Thinking off, as uli trains; a provider defaults Qwen3.5 to thinking (design 0006 10.13).
+	req := map[string]any{"model": model, "messages": msgs, "temperature": 0, "stream": false, "enable_thinking": false}
 	if maxTokens > 0 {
 		req["max_tokens"] = maxTokens
 	}

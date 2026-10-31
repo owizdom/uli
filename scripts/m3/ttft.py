@@ -65,14 +65,19 @@ def load_users(path):
     return prompts
 
 
+def request_body(model, prompt):
+    # Thinking off, as uli trains; a provider defaults Qwen3.5 to thinking (design 0006 10.13).
+    return {"model": model, "messages": [{"role": "user", "content": prompt}],
+            "temperature": 0, "max_tokens": MAX_TOKENS, "stream": True, "enable_thinking": False}
+
+
 def one_request(base_url, model, prompt, timeout=600, clock=time.monotonic):
     """Send one streamed request; return {"status", "ttft"}."""
     headers = {"Content-Type": "application/json"}
     key = os.environ.get("M3_API_KEY")
     if key:
         headers["Authorization"] = f"Bearer {key}"
-    body = {"model": model, "messages": [{"role": "user", "content": prompt}],
-            "temperature": 0, "max_tokens": MAX_TOKENS, "stream": True}
+    body = request_body(model, prompt)
     request = urllib.request.Request(base_url.rstrip("/") + "/v1/chat/completions",
                                      data=json.dumps(body).encode(), headers=headers, method="POST")
     start = clock()

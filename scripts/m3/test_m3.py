@@ -148,6 +148,12 @@ class P1(unittest.TestCase):
         self.assertEqual(run_cli("check_p1.py", C / "arm_base.json", C / "p1_provider_off_by_one.json").returncode, 1)
 
 
+class RequestBody(unittest.TestCase):
+    def test_thinking_off(self):
+        # uli trains with thinking off; a provider defaults Qwen3.5 to thinking (design 0006 10.13).
+        self.assertIs(m3lib.request_body("m", "q")["enable_thinking"], False)
+
+
 class Extract(unittest.TestCase):
     def test_good_response(self):
         self.assertEqual(m3lib.extract_row(m3lib.load_rows(C / "response_good.json")),
@@ -191,7 +197,8 @@ class Collect(unittest.TestCase):
         self.assertEqual(len(got), 2)
         self.assertEqual(seen[0][0], "http://x:1/v1/chat/completions")
         self.assertEqual(seen[1][1], {"model": "base", "messages": [{"role": "user", "content": "world"}],
-                                      "temperature": 0, "max_tokens": 64, "logprobs": True, "stream": False})
+                                      "temperature": 0, "max_tokens": 64, "logprobs": True, "stream": False,
+                                      "enable_thinking": False})
 
     def test_http_error_fails(self):
         def opener(request, timeout):

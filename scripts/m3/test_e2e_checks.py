@@ -43,6 +43,12 @@ def series(base, n=120):
 
 
 class Ttft(unittest.TestCase):
+    def test_request_body_streams_with_thinking_off(self):
+        body = ttft.request_body("m", "q")
+        self.assertIs(body["enable_thinking"], False)
+        self.assertIs(body["stream"], True)
+        self.assertEqual(body["max_tokens"], 16)
+
     def test_first_content_chunk(self):
         events = [(10.5, chunk(role="assistant")), (11.25, chunk("Hi")), (11.5, chunk("!"))]
         self.assertAlmostEqual(ttft.ttft_from_events(10.0, events), 1.25)

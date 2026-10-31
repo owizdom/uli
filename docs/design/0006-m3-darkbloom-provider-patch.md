@@ -627,4 +627,10 @@ Approved by Wisdom Okechukwu on 2026-10-31.
 | M3-A6 | M3-A3 to M3-A5 pass in this run, on 24 GB, without the headroom switch |
 | M3-A7 | `ULI_JOBS_DIR` is empty after the job, and none of 20 training queries of 30 characters or more appears under `~/.uli/node/` or in the provider log (`grep -rF`) |
 
+Decisions from the first cloud runs, approved by Wisdom Okechukwu on 2026-10-31:
+
+- `ULI_BASE_ID` is the provider model id (`Qwen3.5-9B`), because base requests must name the model the provider serves.
+- Every request through the provider carries `"enable_thinking": false`: `collect.py`, the TTFT load and `uli eval`. The provider renders Qwen3.5 with thinking on by default (`ChatTemplateControls+Decoding.swift:7` reads the flag), while uli trains and serves with it off (`ChatTraining.swift:72`, `NodeEngine.swift:260`). Without it P1 failed on all 20 rows by exactly 2 prompt tokens; with it row 0 counted 21 tokens on both servers. uli-node ignores the field.
+- Before each provider start the run drops the page cache with `sudo purge`. A load was refused with `token_budget_exhausted` until the cache from an earlier model load was dropped.
+
 The run has no kill and resume step; M2's A7 measured resume. Expected wall time is about 7.5 h, most of it training [INFERENCE: A1 round 2 trained in 25,673 s on the 16 GiB M1 Pro]. The evidence bundle goes under `docs/reports/evidence/<date>-m3-a3-a7/` with the shape of design 0005 section 7.3, plus both TTFT series and the provider log.
