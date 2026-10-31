@@ -155,6 +155,40 @@ sequenceDiagram
    Construction refuses a store whose `maxResident` is below
    `maxAdaptersPerBatch` plus 1, because the trainer pins one slot.
 
+#### Hosted mode
+
+`EngineScheduler(hosting:)` builds no engine. The host (a Darkbloom provider
+running `EngineV2`) passes `loopObserver` to its `EngineV2.init`, calls
+`attachEngine(_:)` once, then `start()`. The scheduler answers the same idle,
+forward-begin and forward-end calls as in owned mode.
+
+1. The host submits to the engine. `submit` and `stream` fail at once with
+   `ULIError.invalidConfig`. `attachEngine` on an owned scheduler, or a second
+   call on a hosted one, throws `invalidConfig`.
+2. `admitHosted(_:)` refuses a stopped node, a node that failed closed
+   (`adapterRowMismatch`), the trainer's adapter (`adapterNotServable`), an
+   invalid id and a missing adapter. It then waits for room: at most
+   `maxAdaptersPerBatch` distinct adapters hold an admission. A resident
+   adapter is pinned at once. A non-resident one is loaded on the caller's
+   thread before `start()`, and afterwards on the training thread at the next
+   idle call or forward boundary (`loadOne`), recorded in `loadDurationsNanos`
+   before the admit returns.
+3. `bindHosted(_:adapter:)` runs before each engine submit. It consumes one
+   admission for the adapter, and rebinding an id returns the old binding's
+   admission. `unbindHosted(_:)` removes the binding and returns its admission.
+   `releaseHosted(_:)` returns an admission no request consumed. Returning an
+   admission unpins the adapter and wakes waiting admits.
+4. `queueDepth` is bound requests plus waiting admits. A bound request counts
+   as outstanding, so no training piece or `runOnIdle` closure runs while any
+   binding exists.
+5. `start()` leaves `Memory.cacheLimit` alone. `cancel(_:)` cancels a bound id
+   at the engine, off the idle call.
+6. A row fault or an unbracketed forward cancels the bound adapter requests at
+   the engine and refuses later admits; base rows continue.
+7. `stop()` stops training, fails waiting admits with `ULIError.stopped`, drops
+   bindings and pins, and never calls `EngineV2.shutdown`. The host keeps
+   serving base requests.
+
 ### TrainingGate
 
 `TrainingGate.check()` runs before every piece and returns nil or the first
@@ -299,6 +333,7 @@ M0 `Scheduler`, in `node/Sources/ULINode/Scheduler.swift`:
 | Queue depth and job end | `EngineScheduler.queueDepth`, `EngineScheduler.jobEnd(of:)`, `JobEnd` |
 | Detach and discard | `EngineScheduler.detachJobAndWait`, `EngineScheduler.processDiscards` |
 | Shutdown | `EngineScheduler.stop` |
+| Hosted admission and bindings | `EngineScheduler.init(hosting:)`, `attachEngine`, `admitHosted`, `releaseHosted`, `bindHosted`, `unbindHosted`, `dropAdmission`, `drainAdmitWaiters` |
 | Test seams | `EngineScheduler.eventLog`, `testPieceHook`, `testIdleEndHook`, `testForceUntargetedForwards` |
 | Gate | `TrainingGate.check`, `TrainingGate.live` in `node/Sources/ULINode/TrainingGate.swift` |
 
