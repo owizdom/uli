@@ -2,7 +2,7 @@
 
 > Last updated: 2026-10-31
 
-Status: Proposed, 2026-10-31. Awaits the approver, with the decisions in section 3.
+Status: Approved by the approver, 2026-10-31, with D1 to D4 as recommended. D5: the approver rents a cloud Mac at or above 24 GB for M3-A6 once the local tests pass.
 
 M3 meets [spec 0001](../specs/0001-uli-v1.md) goal G14: a research-only patch to the Darkbloom provider that exposes its training gaps and runs one uli job in local direct mode on a Mac that meets the model's memory floor. Until now uli has trained inside its own node, which drives Darkbloom's open engine. M3 moves the same training into Darkbloom's own provider process, the program real providers run.
 
@@ -28,7 +28,7 @@ One uli job trains to completion inside a patched `darkbloom start --local` prov
 | D2 | How a job enters the provider | (a) a CLI flag naming a job folder; (b) the node job protocol of design 0005 on the provider's local HTTP server | (b) | The uli hub and CLI then drive a Darkbloom provider exactly as they drive a uli node, so `uli submit`, `watch` and `eval` work unchanged and M2's end-to-end script becomes M3's test |
 | D3 | The 16 GB development Mac | Develop on 16 GB with a research-only switch that zeroes the load gate's headroom term; or develop only on 24 GB | 16 GB with the switch, exit run on 24 GB | No flag bypasses the gate today, and its formula refuses 16 GiB even when idle (S8). The switch is off by default and named for research. The exit test (M3-A6) runs with it off |
 | D4 | The memory-pressure gate stall (M2's first follow-up) | Fix it in M3, or leave it to Phase 0 | Fix it in M3, as track G | Every M3 run is long and unattended. The stall held training off for about 55 minutes in M2 and never cleared on its own |
-| D5 | The 24 GB Mac | Owned, borrowed, rented by the hour, or Darkbloom's test hardware | The approver's call | Without one, M3-A6 cannot run and M3 cannot close |
+| D5 | The 24 GB Mac | Owned, borrowed, rented by the hour, or Darkbloom's test hardware | Decided: a rented cloud Mac, after the local tests pass | Without one, M3-A6 cannot run and M3 cannot close |
 
 ## 4. What the provider looks like (S7, S8)
 
@@ -82,7 +82,7 @@ Runs on 16 GB with the switch on are reported as development runs and never as t
 
 It is M3's close date and M3 did not close. The likely reasons, most likely first:
 
-1. No 24 GB Mac. Mitigation: D5 is decided before wave 1.
+1. No 24 GB Mac. Mitigation: D5 is decided: a rented cloud Mac.
 2. Adapters attach to the wrong model on the vision path and training does nothing to served answers. Mitigation: the first test of track D asserts that a nonzero adapter changes the engine's logits.
 3. Upstream moves again and the patch rebases twice. Mitigation: D1 freezes one HEAD commit; rebase once, at the upstream offer.
 4. The provider's KV guard unloads the model mid-job. Mitigation: M3-A3 logs unloads, and the job resumes from its checkpoint per design 0005.
@@ -111,4 +111,8 @@ Two facts shape the later milestone: the provider's key changes on every restart
 | G, gate | `node/Sources/ULINode/TrainingGate.swift`, its tests | M3-G1 |
 | E, end to end | `demo/m3-provider.sh`, the evidence bundle | M3-A3 to M3-A7 |
 
-Before wave 1: run `scripts/bootstrap.sh` again in the main checkout, whose `vendor/mlx-swift-lm` lacks patch `0003`'s call sites (S7, re-checked).
+`scripts/bootstrap.sh` ran again in the main checkout on 2026-10-31; its `vendor/mlx-swift-lm` lacked patch `0003`'s call sites (S7, re-checked) and now has them.
+
+## 10. Seam contract
+
+Written in wave 16 by track C5 before any test or implementation of track D.

@@ -1,6 +1,6 @@
 # Tasks
 
-> Last updated: 2026-10-30
+> Last updated: 2026-10-31
 
 Tracks for the current wave, each with the files it alone may write.
 [Spec 0001](specs/0001-uli-v1.md) was approved on 2026-10-27. Wave 0 (scouts) is done;
@@ -224,3 +224,15 @@ restarted the node. The approver closed A7 on spec 0001's criterion
 | A late overlapping adapter PUT with different bytes overwrites the adapter and its `adapter.json`; the node retries with the same file, so the design's flow does not produce it | R4a round 3 |
 | `uli eval` aborts the whole run on one failed request; `uli watch` exits on a transient hub error | R4 |
 | `uli hub` handles SIGINT only | R4 |
+
+## M3: uli inside the Darkbloom provider (design 0006)
+
+[Design 0006](design/0006-m3-darkbloom-provider-patch.md) approved 2026-10-31. Wave 0 for M3 is the [scout report](reports/2026-10-31-m3-scouts-s7-s10.md). Local runs first; M3-A6 runs on a rented cloud Mac afterwards.
+
+### Wave 16: seam contract, patch rebase, gate tests
+
+| Track | Scope | Owned files |
+|---|---|---|
+| C5 | Seam contract for track D: hook signatures at d-inference `6ffeaf06c`, package graph, adapter attach on the vision path, adapter chat routing, node routes; tracks for waves 17 and 18 | `docs/design/0006-m3-darkbloom-provider-patch.md` section 10, `docs/TASKS.md` M3 section |
+| P1 | Patches `0001` and `0002` rebased onto `mlx-swift-lm` `7933a0fa`, `0003` carried over; a provider bootstrap that builds `vendor/d-inference` at `6ffeaf06c`, patched or not; an apply check for both patch sets (M3-A1, apply part) | new `patches/mlx-swift-lm-7933a0fa/**`, new `scripts/bootstrap-provider.sh`, new `scripts/check-patches.sh`, `patches/README.md`, `docs/developer/build.md` |
+| T15 | M3-G1 as failing tests: the gate on warning pressure with ample and with low available memory, on critical pressure, and the logged reason and inputs | `node/Tests/ULINodeTests/TrainingGateTests.swift` |

@@ -13,4 +13,4 @@ move here once approved.
 | [0003: layer-granular stepping](0003-layer-granular-stepping.md) | Implemented, 2026-10-27; measured in the [A3 and A2 report](../reports/2026-10-27-layered-a3-a2.md) |
 | [0004: M1, adapter serving on EngineV2](0004-m1-adapter-serving-on-enginev2.md) | Approved, 2026-10-29 |
 | [0005: M2, the hub, jobs and checkpoint resume](0005-m2-hub-jobs-and-resume.md) | Implemented; M2 closed 2026-10-30 |
-| [0006: M3, uli inside the Darkbloom provider](0006-m3-darkbloom-provider-patch.md) | Proposed, 2026-10-31; awaits the approver |
+| [0006: M3, uli inside the Darkbloom provider](0006-m3-darkbloom-provider-patch.md) | Approved, 2026-10-31 |
