@@ -1,0 +1,143 @@
+From e01fd52f692d469a70f66b68bdb66cc336fb567c Mon Sep 17 00:00:00 2001
+From: owizdom <gokun4621@gmail.com>
+Date: Wed, 28 Oct 2026 10:12:42 +0200
+Subject: [PATCH] qwen35: add layerwise language model protocol with sublayers
+
+---
+ Libraries/MLXLLM/Models/Qwen35.swift | 101 ++++++++++++++++++++++++++-
+ 1 file changed, 99 insertions(+), 2 deletions(-)
+
+diff --git a/Libraries/MLXLLM/Models/Qwen35.swift b/Libraries/MLXLLM/Models/Qwen35.swift
+index 486806c0..ec69c112 100644
+--- a/Libraries/MLXLLM/Models/Qwen35.swift
++++ b/Libraries/MLXLLM/Models/Qwen35.swift
+@@ -1979,6 +1979,25 @@ final class Qwen35DecoderLayer: Module {
+         // Port of omlx commit 696d90a:
+         //   patches/mlx_lm_mtp/qwen35_model.py DecoderLayer.__call__
+         // Passes nConfirmed through to the linear-attention sublayer.
++        let h = mixerBlock(
++            x, attentionMask: attentionMask, ssmMask: ssmMask, cache: cache,
++            nConfirmed: nConfirmed, positionIds: positionIds,
++            positionOffset: positionOffset,
++            checkpointAfter: checkpointAfter)
++        return mlpBlock(h)
++    }
++
++    /// First half of the layer: `x + mixer(inputLayerNorm(x))`.
++    func mixerBlock(
++        _ x: MLXArray,
++        attentionMask: MLXFast.ScaledDotProductAttentionMaskMode,
++        ssmMask: MLXArray?,
++        cache: KVCache?,
++        nConfirmed: Int = 0,
++        positionIds: MLXArray? = nil,
++        positionOffset: Int? = nil,
++        checkpointAfter: Int? = nil
++    ) -> MLXArray {
+         let r: MLXArray
+         if isLinear {
+             r = linearAttn!(
+@@ -1989,9 +2008,12 @@ final class Qwen35DecoderLayer: Module {
+                 inputLayerNorm(x), mask: attentionMask, cache: cache,
+                 positionIds: positionIds, positionOffset: positionOffset)
+         }
++        return x + r
++    }
+ 
+-        let h = x + r
+-        return h + (mlp as! UnaryLayer)(postAttentionLayerNorm(h))
++    /// Second half of the layer: `h + mlp(postAttentionLayerNorm(h))`.
++    func mlpBlock(_ h: MLXArray) -> MLXArray {
++        h + (mlp as! UnaryLayer)(postAttentionLayerNorm(h))
+     }
+ 
+     func cbv2Forward(
+@@ -2411,6 +2433,20 @@ public class Qwen35TextModelInner: Module {
+             }
+         }
+     }
++}
++
++/// Runs a language model one decoder layer at a time over a full sequence
++/// with no KV cache. Composing the four calls equals `callAsFunction(_:cache:)`
++/// with `cache: nil`.
++public protocol LayerwiseLanguageModel {
++    var layerwiseCount: Int { get }
++    func layerwiseEmbed(_ inputs: MLXArray) -> MLXArray
++    func layerwiseLayer(_ index: Int, _ hidden: MLXArray) -> MLXArray
++    func layerwiseHead(_ hidden: MLXArray) -> MLXArray
++    /// Sublayers per layer: 2. Part 0 is `x + mixer(inputLayerNorm(x))`, part 1 is
++    /// `h + mlp(postAttentionLayerNorm(h))`; part 1 applied to part 0 equals `layerwiseLayer`.
++    var layerwiseSublayerCount: Int { get }
++    func layerwiseSublayer(_ index: Int, _ part: Int, _ hidden: MLXArray) -> MLXArray
+ }
+ 
+ public class Qwen35TextModel: Module, LLMModel, KVCacheDimensionProvider {
+@@ -3222,3 +3258,64 @@ extension Qwen35Model: MTPCapable {
+         languageModel.makeMTPCache()
+     }
+ }
++
++extension Qwen35TextModel: LayerwiseLanguageModel {
++    public var layerwiseCount: Int { model.layers.count }
++
++    public func layerwiseEmbed(_ inputs: MLXArray) -> MLXArray {
++        model.embedTokens(inputs)
++    }
++
++    public func layerwiseLayer(_ index: Int, _ hidden: MLXArray) -> MLXArray {
++        let layer = model.layers[index]
++        if layer.isLinear {
++            return layer(
++                hidden, attentionMask: .none,
++                ssmMask: createSSMMask(h: hidden, cache: nil),
++                cache: nil, nConfirmed: 0, checkpointAfter: nil)
++        }
++        return layer(
++            hidden, attentionMask: createAttentionMask(h: hidden, cache: nil),
++            ssmMask: nil, cache: nil, nConfirmed: 0, checkpointAfter: nil)
++    }
++
++    public var layerwiseSublayerCount: Int { 2 }
++
++    public func layerwiseSublayer(_ index: Int, _ part: Int, _ hidden: MLXArray) -> MLXArray {
++        let layer = model.layers[index]
++        if part == 1 { return layer.mlpBlock(hidden) }
++        precondition(part == 0, "layerwiseSublayer: part must be 0 or 1")
++        if layer.isLinear {
++            return layer.mixerBlock(
++                hidden, attentionMask: .none,
++                ssmMask: createSSMMask(h: hidden, cache: nil),
++                cache: nil, nConfirmed: 0, checkpointAfter: nil)
++        }
++        return layer.mixerBlock(
++            hidden, attentionMask: createAttentionMask(h: hidden, cache: nil),
++            ssmMask: nil, cache: nil, nConfirmed: 0, checkpointAfter: nil)
++    }
++
++    public func layerwiseHead(_ hidden: MLXArray) -> MLXArray {
++        let normed = model.norm(hidden)
++        if let lmHead { return lmHead(normed) }
++        return model.embedTokens.asLinear(normed)
++    }
++}
++
++extension Qwen35Model: LayerwiseLanguageModel {
++    public var layerwiseCount: Int { languageModel.layerwiseCount }
++    public func layerwiseEmbed(_ inputs: MLXArray) -> MLXArray {
++        languageModel.layerwiseEmbed(inputs)
++    }
++    public func layerwiseLayer(_ index: Int, _ hidden: MLXArray) -> MLXArray {
++        languageModel.layerwiseLayer(index, hidden)
++    }
++    public func layerwiseHead(_ hidden: MLXArray) -> MLXArray {
++        languageModel.layerwiseHead(hidden)
++    }
++    public var layerwiseSublayerCount: Int { languageModel.layerwiseSublayerCount }
++    public func layerwiseSublayer(_ index: Int, _ part: Int, _ hidden: MLXArray) -> MLXArray {
++        languageModel.layerwiseSublayer(index, part, hidden)
++    }
++}
+-- 
+2.50.1 (Apple Git-155)
+

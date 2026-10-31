@@ -1,0 +1,162 @@
+From 40ae127aac4d17790561b6f9faf244e90bb59e7a Mon Sep 17 00:00:00 2001
+From: owizdom <gokun4621@gmail.com>
+Date: Thu, 29 Oct 2026 04:19:53 +0200
+Subject: [PATCH] continuousbatchingv2: loop observer for idle work and forward
+ rows
+
+EngineV2 takes an optional CBv2LoopObserver. In the idle branch, after the
+draining check, the loop calls engineDidBecomeIdle(); when it returns true
+the loop schedules its next step at once instead of waiting for the idle
+recheck. targetForward brackets every model forward with
+targetForwardWillBegin(rows:) and targetForwardDidEnd(), passing the
+request ids in row order. A forward that runs outside any bracket
+increments untargetedForwardCount. With no observer the loop schedules
+exactly as before.
+---
+ .../CBv2LoopObserver.swift                    | 21 ++++++++++++++++
+ .../EngineLoopV2+Qwen4Positions.swift         |  6 +++++
+ .../ContinuousBatchingV2/EngineLoopV2.swift   | 24 +++++++++++++++++--
+ .../ContinuousBatchingV2/EngineV2.swift       | 10 ++++++--
+ 4 files changed, 57 insertions(+), 4 deletions(-)
+ create mode 100644 Libraries/MLXLMCommon/ContinuousBatchingV2/CBv2LoopObserver.swift
+
+diff --git a/Libraries/MLXLMCommon/ContinuousBatchingV2/CBv2LoopObserver.swift b/Libraries/MLXLMCommon/ContinuousBatchingV2/CBv2LoopObserver.swift
+new file mode 100644
+index 00000000..dec1366d
+--- /dev/null
++++ b/Libraries/MLXLMCommon/ContinuousBatchingV2/CBv2LoopObserver.swift
+@@ -0,0 +1,21 @@
++// Copyright © 2026 Wisdom Okechukwu. MIT License.
++//
++// ContinuousBatchingV2 — loop observer: lets a host run work in the engine's
++// idle branch and learn which requests make up each target forward's rows.
++
++import Foundation
++
++/// Observes the EngineV2 loop. Every call runs on the engine queue, in loop
++/// order, never concurrently with a step.
++public protocol CBv2LoopObserver: AnyObject, Sendable {
++    /// The loop is idle: no waiting or running request, no step in flight,
++    /// cancellations applied, not draining. Returns true when it ran work;
++    /// the loop then schedules its next step at once instead of after
++    /// `idleRecheckInterval`.
++    func engineDidBecomeIdle() -> Bool
++    /// A target forward is about to be built; `rows` are the requests of its
++    /// batch rows, in row order (row i of the forward's inputs is rows[i]).
++    func targetForwardWillBegin(rows: [CBv2RequestID])
++    /// That forward's graph is built. Called before any other forward begins.
++    func targetForwardDidEnd()
++}
+diff --git a/Libraries/MLXLMCommon/ContinuousBatchingV2/EngineLoopV2+Qwen4Positions.swift b/Libraries/MLXLMCommon/ContinuousBatchingV2/EngineLoopV2+Qwen4Positions.swift
+index 59466dbd..ac82c1b4 100644
+--- a/Libraries/MLXLMCommon/ContinuousBatchingV2/EngineLoopV2+Qwen4Positions.swift
++++ b/Libraries/MLXLMCommon/ContinuousBatchingV2/EngineLoopV2+Qwen4Positions.swift
+@@ -14,6 +14,12 @@ extension EngineLoopV2 {
+     ) throws -> (logits: MLXArray, recurrent: [CBv2RequestID: CBv2RecurrentStateEvaluation],
+         innerState: [MLXArray])
+     {
++        loopObserver?.targetForwardWillBegin(rows: ids)
++        targetForwardBracketDepth += 1
++        defer {
++            targetForwardBracketDepth -= 1
++            loopObserver?.targetForwardDidEnd()
++        }
+         let forward = {
+             try self.targetForwardWithoutQwen4PositionScope(
+                 tokens: tokens, caches: caches, ids: ids, positionIds: positionIds,
+diff --git a/Libraries/MLXLMCommon/ContinuousBatchingV2/EngineLoopV2.swift b/Libraries/MLXLMCommon/ContinuousBatchingV2/EngineLoopV2.swift
+index 38c0dae3..53fd139f 100644
+--- a/Libraries/MLXLMCommon/ContinuousBatchingV2/EngineLoopV2.swift
++++ b/Libraries/MLXLMCommon/ContinuousBatchingV2/EngineLoopV2.swift
+@@ -1179,7 +1179,18 @@ public final class EngineLoopV2: @unchecked Sendable {
+     /// that copy is scheduled. A throw stands in for a failed gather. nil in
+     /// production.
+     var hybridPublicationGatherForTesting: ((CBv2RequestID, Int) throws -> Void)?
++
++    /// The observer fixed at construction; nil when none was passed.
++    let loopObserver: (any CBv2LoopObserver)?
++
++    private var _untargetedForwardCount = 0
++    /// Open `targetForward` brackets (engine queue only).
++    var targetForwardBracketDepth = 0
+ 
++    /// Forwards that reached `checkedModelForward` outside a
++    /// `targetForwardWillBegin`/`DidEnd` bracket (stateLock).
++    var untargetedForwardCount: Int { stateLock.withLock { _untargetedForwardCount } }
++
+     public var isHealthy: Bool {
+         let healthy = stateLock.withLock { _healthy }
+         return healthy && nativeShutdownState?.isIncomplete != true
+@@ -1208,8 +1219,10 @@ public final class EngineLoopV2: @unchecked Sendable {
+         nativeShutdownState: CBv2NativeShutdownState? = nil,
+         blockBatchBudget: MiMoV26BlockBatchBudget? = nil,
+         rectangularDenseBudget: MiMoV26RectangularDenseBudget? = nil,
+-        nativeQuiescentCleanup: (@Sendable () -> Void)? = nil
++        nativeQuiescentCleanup: (@Sendable () -> Void)? = nil,
++        loopObserver: (any CBv2LoopObserver)? = nil
+     ) {
++        self.loopObserver = loopObserver
+         self.nativeShutdownState = nativeShutdownState
+         self.blockBatchBudget = blockBatchBudget
+         self.rectangularDenseBudget = rectangularDenseBudget
+@@ -3142,7 +3155,11 @@ public final class EngineLoopV2: @unchecked Sendable {
+                 if !running { return }
+                 guard acquireNativeCommit() else { return }
+             }
+-            scheduleIdleRecheck()
++            if let observer = loopObserver, running, !draining, observer.engineDidBecomeIdle() {
++                scheduleNextStep()
++            } else {
++                scheduleIdleRecheck()
++            }
+             return
+         }
+ 
+@@ -3226,6 +3243,9 @@ public final class EngineLoopV2: @unchecked Sendable {
+         -> Result
+     {
+         try requireNativeWork()
++        if targetForwardBracketDepth == 0 {
++            stateLock.withLock { _untargetedForwardCount += 1 }
++        }
+         nativeShutdownState?.captureStreams()
+         if CBv2StepProfiler.enabled && !reportedFirstCheckedForwardStream {
+             reportedFirstCheckedForwardStream = true
+diff --git a/Libraries/MLXLMCommon/ContinuousBatchingV2/EngineV2.swift b/Libraries/MLXLMCommon/ContinuousBatchingV2/EngineV2.swift
+index 8c6185d5..f13cb5e3 100644
+--- a/Libraries/MLXLMCommon/ContinuousBatchingV2/EngineV2.swift
++++ b/Libraries/MLXLMCommon/ContinuousBatchingV2/EngineV2.swift
+@@ -208,6 +208,10 @@ public final class EngineV2: CBv2Engine, CBv2NativeWorkShutdownReporting, @unche
+     /// Engine health (step watchdog): false while a step exceeds the
+     /// configured step timeout. Providers surface this in heartbeats.
+     public var isHealthy: Bool { loop.isHealthy }
++
++    /// Forwards that reached `checkedModelForward` outside a
++    /// `targetForwardWillBegin`/`DidEnd` bracket since construction.
++    public var untargetedForwardCount: Int { loop.untargetedForwardCount }
+     /// Fired (once per wedge, from the watchdog thread) when a step exceeds
+     /// the step timeout.
+     public var onStepWedge: (@Sendable (TimeInterval) -> Void)? {
+@@ -292,7 +296,8 @@ public final class EngineV2: CBv2Engine, CBv2NativeWorkShutdownReporting, @unche
+         nativeCompletionTracking: Bool = false,
+         nativeExecutionContract: CBv2NativeExecutionContract? = nil,
+         automaticMiMoPrefill: Bool = false,
+-        miMoPrefillMemoryBudget: MiMoV26PrefillMemoryBudget? = nil
++        miMoPrefillMemoryBudget: MiMoV26PrefillMemoryBudget? = nil,
++        loopObserver: (any CBv2LoopObserver)? = nil
+     ) {
+         // Explicit SDK scheduler choices stay unchanged unless the native
+         // factory requests this optional default profile. Commit a wider copy
+@@ -1103,7 +1108,8 @@ public final class EngineV2: CBv2Engine, CBv2NativeWorkShutdownReporting, @unche
+             nativeShutdownState: nativeState,
+             blockBatchBudget: blockBatchBudget,
+             rectangularDenseBudget: rectangularDenseBudget,
+-            nativeQuiescentCleanup: nativeCleanup)
++            nativeQuiescentCleanup: nativeCleanup,
++            loopObserver: loopObserver)
+         nativeState?.installEngine(self)
+         if nativePagedTarget, let binding = (backend as? PagedKVBackend)?.nativeModelBinding {
+             loop.configureNativePaged(binding: binding, retaining: self)
+-- 
+2.50.1 (Apple Git-155)
+
