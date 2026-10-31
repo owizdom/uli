@@ -57,9 +57,10 @@ Make the measured system safe to leave running and close the paper's main caveat
 - Guard job ids so a crafted id cannot reach outside the jobs folder; fill the progress fields `uli watch` shows during training.
 - Train under live traffic: a full Banking77 job while the A2 load generator runs, overnight.
 - Measure the batch shape customers will send: short prompts, label-sized answers, requests and tokens per second on the 16 GiB Mac.
+- Make uli usable by agents: an MCP server and a skill file over the hub API, so an agent such as Hermes Agent or grokbot can upload a dataset, submit and watch a job, run the eval and chat with `<base>:<adapter>`. A Darkbloom provider who runs 7 devices asked for this on X on 2026-10-31 and offered to try it; they are the first user to onboard.
 - Write spec 0002 for Phase 1, privacy layer 1 included.
 
-Exit: the loaded job finishes without help and grades within 3 points of 90/100 on the same rows, with added wait p99 still under 0.25 s; the batch numbers are in a report.
+Exit: the loaded job finishes without help and grades within 3 points of 90/100 on the same rows, with added wait p99 still under 0.25 s; the batch numbers are in a report; an agent trains and chats with an adapter through the MCP server with no human step.
 
 ## Phase 1: first real users (December 2026 to January 2027)
 
