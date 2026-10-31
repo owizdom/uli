@@ -1,0 +1,42 @@
+11:42:37 m3-provider start: evidence /Users/mrm/uli/docs/reports/evidence/2026-10-31-m3-a3-a7
+11:42:37 hub: starting on http://127.0.0.1:8080
+11:42:38 provider: starting, model Qwen3.5-9B, base Qwen3.5-9B
+11:42:50 step 2: 120 requests, no training
+ttft: wrote 120 rows to /Users/mrm/uli/docs/reports/evidence/2026-10-31-m3-a3-a7/ttft-no-train.json, 0 not usable
+11:52:46 step 3: submit m3-banking77-20261031-115246
+dataset 2,000 examples · 77 labels · 0 bad rows · 724 KB
+uploaded sha256 27c2…76f6
+assigned node m3-provider · Qwen3.5-9B resident · idle
+job m3-banking77-20261031-115246 (j-7adf95fe) queued → training
+11:54:56 step 4: 120 requests, training
+ttft: wrote 120 rows to /Users/mrm/uli/docs/reports/evidence/2026-10-31-m3-a3-a7/ttft-train.json, 0 not usable
+12:04:52 step 5: watching m3-banking77-20261031-115246
+16:55:02 step 5: eval Qwen3.5-9B:m3-banking77-20261031-115246
+Qwen3.5-9B:m3-banking77-20261031-115246: 91.0% exact match (91 of 100)
+16:55:32 adapter accuracy 91.00 (91 of 100), evalFailed=0
+16:55:32 step 5: base rows through the provider
+collect: wrote 20 rows to /Users/mrm/uli/docs/reports/evidence/2026-10-31-m3-a3-a7/base-rows.json
+16:56:15 checks
+M3-A3: PASS
+16:56:16 M3-A3 PASS see checks.log
+M3-A4: PASS
+16:56:16 M3-A4 PASS see checks.log
+M3-A5: PASS
+16:56:16 M3-A5 PASS see checks.log
+M3-A7: PASS
+16:56:17 M3-A7 PASS see checks.log
+16:56:17 A10-live-dataDeleted PASS dataDeleted=true
+M3-A6: PASS
+16:56:17 M3-A6 PASS see checks.log
+16:56:17 summary: M3-A3 PASS;M3-A4 PASS;M3-A5 PASS;M3-A7 PASS;A10-live-dataDeleted PASS;M3-A6 PASS;
+16:56:17 m3-provider: every verdict passed; evidence in /Users/mrm/uli/docs/reports/evidence/2026-10-31-m3-a3-a7
+
+summary:
+M3-A3 PASS
+M3-A4 PASS
+M3-A5 PASS
+M3-A7 PASS
+A10-live-dataDeleted PASS
+M3-A6 PASS
+m3-provider: every verdict passed; evidence in /Users/mrm/uli/docs/reports/evidence/2026-10-31-m3-a3-a7
+M3-RUN EXIT=0

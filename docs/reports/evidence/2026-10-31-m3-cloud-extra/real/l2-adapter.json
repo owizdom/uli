@@ -1,0 +1,403 @@
+[
+ {
+  "content": "activate_my_card",
+  "tokens": [
+   "activate",
+   "_my",
+   "_card",
+   "<|im_end|>"
+  ],
+  "prompt_tokens": 21
+ },
+ {
+  "content": "activate_my_card",
+  "tokens": [
+   "activate",
+   "_my",
+   "_card",
+   "<|im_end|>"
+  ],
+  "prompt_tokens": 20
+ },
+ {
+  "content": "activate_my_card",
+  "tokens": [
+   "activate",
+   "_my",
+   "_card",
+   "<|im_end|>"
+  ],
+  "prompt_tokens": 33
+ },
+ {
+  "content": "activate_my_card",
+  "tokens": [
+   "activate",
+   "_my",
+   "_card",
+   "<|im_end|>"
+  ],
+  "prompt_tokens": 30
+ },
+ {
+  "content": "activate_my_card",
+  "tokens": [
+   "activate",
+   "_my",
+   "_card",
+   "<|im_end|>"
+  ],
+  "prompt_tokens": 20
+ },
+ {
+  "content": "activate_my_card",
+  "tokens": [
+   "activate",
+   "_my",
+   "_card",
+   "<|im_end|>"
+  ],
+  "prompt_tokens": 22
+ },
+ {
+  "content": "activate_my_card",
+  "tokens": [
+   "activate",
+   "_my",
+   "_card",
+   "<|im_end|>"
+  ],
+  "prompt_tokens": 22
+ },
+ {
+  "content": "age_limit",
+  "tokens": [
+   "age",
+   "_limit",
+   "<|im_end|>"
+  ],
+  "prompt_tokens": 20
+ },
+ {
+  "content": "To set up an account for your daughter, you'll need to follow the registration process on the website or app where she wants to create an account. Here's a general guide:\n\n1. **Visit the Website or Download the App**: Go to the official website of the service or download the app from the appropriate app",
+  "tokens": [
+   "To",
+   " set",
+   " up",
+   " an",
+   " account",
+   " for",
+   " your",
+   " daughter",
+   ",",
+   " you",
+   "'ll",
+   " need",
+   " to",
+   " follow",
+   " the",
+   " registration",
+   " process",
+   " on",
+   " the",
+   " website",
+   " or",
+   " app",
+   " where",
+   " she",
+   " wants",
+   " to",
+   " create",
+   " an",
+   " account",
+   ".",
+   " Here",
+   "'s",
+   " a",
+   " general",
+   " guide",
+   ":",
+   "\n\n",
+   "1",
+   ".",
+   " **",
+   "Visit",
+   " the",
+   " Website",
+   " or",
+   " Download",
+   " the",
+   " App",
+   "**:",
+   " Go",
+   " to",
+   " the",
+   " official",
+   " website",
+   " of",
+   " the",
+   " service",
+   " or",
+   " download",
+   " the",
+   " app",
+   " from",
+   " the",
+   " appropriate",
+   " app"
+  ],
+  "prompt_tokens": 25
+ },
+ {
+  "content": "Yes, you can open a bank account for your newborn baby. However, there are some important considerations and steps involved:\n\n### Age Limit\nMost banks have an age limit for opening accounts. Typically, this is **18 years old**. Some banks may allow children as young as 13 or 14",
+  "tokens": [
+   "Yes",
+   ",",
+   " you",
+   " can",
+   " open",
+   " a",
+   " bank",
+   " account",
+   " for",
+   " your",
+   " newborn",
+   " baby",
+   ".",
+   " However",
+   ",",
+   " there",
+   " are",
+   " some",
+   " important",
+   " considerations",
+   " and",
+   " steps",
+   " involved",
+   ":",
+   "\n\n",
+   "###",
+   " Age",
+   " Limit",
+   "\n",
+   "Most",
+   " banks",
+   " have",
+   " an",
+   " age",
+   " limit",
+   " for",
+   " opening",
+   " accounts",
+   ".",
+   " Typically",
+   ",",
+   " this",
+   " is",
+   " **",
+   "1",
+   "8",
+   " years",
+   " old",
+   "**.",
+   " Some",
+   " banks",
+   " may",
+   " allow",
+   " children",
+   " as",
+   " young",
+   " as",
+   " ",
+   "1",
+   "3",
+   " or",
+   " ",
+   "1",
+   "4"
+  ],
+  "prompt_tokens": 23
+ },
+ {
+  "content": "age_limit",
+  "tokens": [
+   "age",
+   "_limit",
+   "<|im_end|>"
+  ],
+  "prompt_tokens": 23
+ },
+ {
+  "content": "age_limit",
+  "tokens": [
+   "age",
+   "_limit",
+   "<|im_end|>"
+  ],
+  "prompt_tokens": 26
+ },
+ {
+  "content": "age_limit",
+  "tokens": [
+   "age",
+   "_limit",
+   "<|im_end|>"
+  ],
+  "prompt_tokens": 23
+ },
+ {
+  "content": "age_limit",
+  "tokens": [
+   "age",
+   "_limit",
+   "<|im_end|>"
+  ],
+  "prompt_tokens": 27
+ },
+ {
+  "content": "apple_pay_or_google_pay",
+  "tokens": [
+   "apple",
+   "_pay",
+   "_or",
+   "_google",
+   "_pay",
+   "<|im_end|>"
+  ],
+  "prompt_tokens": 22
+ },
+ {
+  "content": "Apple Pay or Google Pay is supported on the app.",
+  "tokens": [
+   "Apple",
+   " Pay",
+   " or",
+   " Google",
+   " Pay",
+   " is",
+   " supported",
+   " on",
+   " the",
+   " app",
+   ".",
+   "<|im_end|>"
+  ],
+  "prompt_tokens": 22
+ },
+ {
+  "content": "Apple Pay is supported on all our iOS devices.",
+  "tokens": [
+   "Apple",
+   " Pay",
+   " is",
+   " supported",
+   " on",
+   " all",
+   " our",
+   " iOS",
+   " devices",
+   ".",
+   "<|im_end|>"
+  ],
+  "prompt_tokens": 21
+ },
+ {
+  "content": "Apple Pay does not support American Express. This is because Apple Pay currently supports a limited set of cards and currencies, and American Express is not one of them. You can top up using supported cards like Visa or Mastercard instead.",
+  "tokens": [
+   "Apple",
+   " Pay",
+   " does",
+   " not",
+   " support",
+   " American",
+   " Express",
+   ".",
+   " This",
+   " is",
+   " because",
+   " Apple",
+   " Pay",
+   " currently",
+   " supports",
+   " a",
+   " limited",
+   " set",
+   " of",
+   " cards",
+   " and",
+   " currencies",
+   ",",
+   " and",
+   " American",
+   " Express",
+   " is",
+   " not",
+   " one",
+   " of",
+   " them",
+   ".",
+   " You",
+   " can",
+   " top",
+   " up",
+   " using",
+   " supported",
+   " cards",
+   " like",
+   " Visa",
+   " or",
+   " Mastercard",
+   " instead",
+   ".",
+   "<|im_end|>"
+  ],
+  "prompt_tokens": 29
+ },
+ {
+  "content": "Apple Pay or Apple Card not working?\n\napple_pay_or_card_not_working",
+  "tokens": [
+   "Apple",
+   " Pay",
+   " or",
+   " Apple",
+   " Card",
+   " not",
+   " working",
+   "?",
+   "\n\n",
+   "apple",
+   "_pay",
+   "_or",
+   "_card",
+   "_not",
+   "_working",
+   "<|im_end|>"
+  ],
+  "prompt_tokens": 31
+ },
+ {
+  "content": "Apple Pay supports American Express, so you can use your Apple Pay card to top up.",
+  "tokens": [
+   "Apple",
+   " Pay",
+   " supports",
+   " American",
+   " Express",
+   ",",
+   " so",
+   " you",
+   " can",
+   " use",
+   " your",
+   " Apple",
+   " Pay",
+   " card",
+   " to",
+   " top",
+   " up",
+   ".",
+   "<|im_end|>"
+  ],
+  "prompt_tokens": 26
+ }
+]

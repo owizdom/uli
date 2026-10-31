@@ -1,0 +1,19 @@
+11:42:37 m3-provider start: evidence /Users/mrm/uli/docs/reports/evidence/2026-10-31-m3-a3-a7
+11:42:37 hub: starting on http://127.0.0.1:8080
+11:42:38 provider: starting, model Qwen3.5-9B, base Qwen3.5-9B
+11:42:50 step 2: 120 requests, no training
+11:52:46 step 3: submit m3-banking77-20261031-115246
+11:54:56 step 4: 120 requests, training
+12:04:52 step 5: watching m3-banking77-20261031-115246
+16:55:02 step 5: eval Qwen3.5-9B:m3-banking77-20261031-115246
+16:55:32 adapter accuracy 91.00 (91 of 100), evalFailed=0
+16:55:32 step 5: base rows through the provider
+16:56:15 checks
+16:56:16 M3-A3 PASS see checks.log
+16:56:16 M3-A4 PASS see checks.log
+16:56:16 M3-A5 PASS see checks.log
+16:56:17 M3-A7 PASS see checks.log
+16:56:17 A10-live-dataDeleted PASS dataDeleted=true
+16:56:17 M3-A6 PASS see checks.log
+16:56:17 summary: M3-A3 PASS;M3-A4 PASS;M3-A5 PASS;M3-A7 PASS;A10-live-dataDeleted PASS;M3-A6 PASS;
+16:56:17 m3-provider: every verdict passed; evidence in /Users/mrm/uli/docs/reports/evidence/2026-10-31-m3-a3-a7

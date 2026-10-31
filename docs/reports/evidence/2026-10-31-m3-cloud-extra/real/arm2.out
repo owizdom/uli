@@ -1,0 +1,16 @@
+By starting the provider, you agree to the Darkbloom Terms of Service:
+  https://darkbloom.dev/terms.html
+
+darkbloom 0.10.5 (local / direct mode)
+Preparing local server on 127.0.0.1:8000
+Models: 1
+  Qwen3.5-9B (6.8 GB)
+
+OpenAI-compatible endpoint:
+  base URL: http://127.0.0.1:8000/v1
+  API key:  (auth disabled — --no-auth)
+
+  Shareable any time with: darkbloom local
+
+Startup preload: 1 model(s) loaded
+Listening on 127.0.0.1:8000

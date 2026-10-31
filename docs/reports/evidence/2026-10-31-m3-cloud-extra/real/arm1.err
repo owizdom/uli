@@ -1,0 +1,28 @@
+2026-10-31T04:34:45-0700 info darkbloom.WeightHasher: [ProviderCoreFoundation] Computing weight hash for Qwen3.5-9B (12 files)...
+2026-10-31T04:34:47-0700 info darkbloom.WeightHasher: [ProviderCoreFoundation] Weight hash for Qwen3.5-9B: 127de76b4ef82b7a
+2026-10-31T04:34:48-0700 info darkbloom.WeightHasher: [ProviderCoreFoundation] Computing weight hash for Qwen3.5-9B (12 files)...
+2026-10-31T04:34:50-0700 info darkbloom.WeightHasher: [ProviderCoreFoundation] Weight hash for Qwen3.5-9B: 127de76b4ef82b7a
+2026-10-31T04:34:53-0700 info darkbloom.ShapeWarmup: [ProviderCore] Shape warmup Qwen3.5-9B: skipped (warm shader cache) 0/2 cells in 386 ms (attempt 1, width 4, probe 197/180 ms)
+2026-10-31T04:34:53-0700 info darkbloom-provider: [HummingbirdCore] Server started and listening on 127.0.0.1:8000
+2026-10-31T04:34:55-0700 info darkbloom.request.prep: normalize_ms=0.066 prompt_tokens=21 template_tokenize_ms=0.428 [ProviderCore] Prompt preparation
+2026-10-31T04:34:57-0700 info darkbloom.request.prep: normalize_ms=0.047 prompt_tokens=20 template_tokenize_ms=0.478 [ProviderCore] Prompt preparation
+2026-10-31T04:34:59-0700 info darkbloom.request.prep: normalize_ms=0.05 prompt_tokens=33 template_tokenize_ms=0.756 [ProviderCore] Prompt preparation
+2026-10-31T04:35:01-0700 info darkbloom.request.prep: normalize_ms=0.05 prompt_tokens=30 template_tokenize_ms=0.641 [ProviderCore] Prompt preparation
+2026-10-31T04:35:03-0700 info darkbloom.request.prep: normalize_ms=0.046 prompt_tokens=20 template_tokenize_ms=0.411 [ProviderCore] Prompt preparation
+2026-10-31T04:35:05-0700 info darkbloom.request.prep: normalize_ms=0.047 prompt_tokens=22 template_tokenize_ms=0.555 [ProviderCore] Prompt preparation
+2026-10-31T04:35:07-0700 info darkbloom.request.prep: normalize_ms=0.042 prompt_tokens=22 template_tokenize_ms=0.48 [ProviderCore] Prompt preparation
+2026-10-31T04:35:09-0700 info darkbloom.request.prep: normalize_ms=0.041 prompt_tokens=20 template_tokenize_ms=0.389 [ProviderCore] Prompt preparation
+2026-10-31T04:35:11-0700 info darkbloom.request.prep: normalize_ms=0.064 prompt_tokens=25 template_tokenize_ms=0.54 [ProviderCore] Prompt preparation
+2026-10-31T04:35:13-0700 info darkbloom.request.prep: normalize_ms=0.042 prompt_tokens=23 template_tokenize_ms=0.488 [ProviderCore] Prompt preparation
+2026-10-31T04:35:16-0700 info darkbloom.request.prep: normalize_ms=0.057 prompt_tokens=23 template_tokenize_ms=0.506 [ProviderCore] Prompt preparation
+2026-10-31T04:35:18-0700 info darkbloom.request.prep: normalize_ms=0.044 prompt_tokens=26 template_tokenize_ms=0.57 [ProviderCore] Prompt preparation
+2026-10-31T04:35:20-0700 info darkbloom.request.prep: normalize_ms=0.042 prompt_tokens=23 template_tokenize_ms=0.489 [ProviderCore] Prompt preparation
+2026-10-31T04:35:22-0700 info darkbloom.request.prep: normalize_ms=0.042 prompt_tokens=27 template_tokenize_ms=0.557 [ProviderCore] Prompt preparation
+2026-10-31T04:35:24-0700 info darkbloom.request.prep: normalize_ms=0.044 prompt_tokens=22 template_tokenize_ms=0.469 [ProviderCore] Prompt preparation
+2026-10-31T04:35:26-0700 info darkbloom.request.prep: normalize_ms=0.042 prompt_tokens=22 template_tokenize_ms=0.447 [ProviderCore] Prompt preparation
+2026-10-31T04:35:28-0700 info darkbloom.request.prep: normalize_ms=0.06 prompt_tokens=21 template_tokenize_ms=0.393 [ProviderCore] Prompt preparation
+2026-10-31T04:35:30-0700 info darkbloom.request.prep: normalize_ms=0.059 prompt_tokens=29 template_tokenize_ms=0.576 [ProviderCore] Prompt preparation
+2026-10-31T04:35:32-0700 info darkbloom.request.prep: normalize_ms=0.043 prompt_tokens=31 template_tokenize_ms=0.677 [ProviderCore] Prompt preparation
+2026-10-31T04:35:34-0700 info darkbloom.request.prep: normalize_ms=0.043 prompt_tokens=26 template_tokenize_ms=0.526 [ProviderCore] Prompt preparation
+2026-10-31T04:35:36-0700 error darkbloom-provider: [HummingbirdCore] Server shutdown error: Already closed
+2026-10-31T04:35:36-0700 error darkbloom-provider: [HummingbirdCore] Waiting on child channel: CancellationError()

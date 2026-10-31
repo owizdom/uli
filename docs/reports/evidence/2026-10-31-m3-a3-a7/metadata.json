@@ -1,0 +1,13 @@
+{
+  "commit": "81d48253ae0d11718f1a378ec288193b0f830d62",
+  "cleanTree": true,
+  "job": "m3-banking77-20261031-115246",
+  "providerModelId": "Qwen3.5-9B",
+  "machine": {
+    "model": "Mac18,5",
+    "memoryBytes": 25769803776,
+    "macOS": "27.2"
+  },
+  "failures": 0,
+  "finishedAt": "2026-10-31T16:56:17Z"
+}
