@@ -8,7 +8,15 @@
 #
 # Patches, applied in filename order, each after git apply --check:
 #   patches/mlx-swift-lm-7933a0fa/*.patch  to vendor/d-inference/libs/mlx-swift-lm
-#   patches/d-inference/*.patch            to vendor/d-inference (none yet)
+#   patches/d-inference/*.patch            to vendor/d-inference:
+#     0000-build-on-swift-6-3       the provider builds on Swift 6.3
+#     0001-uli-research-hooks       ULIResearch, the host protocol and the hook points
+#     0002-uli-research-host        uli's node package and the ULIResearchHost target
+#
+# The patched provider depends on uli's node package by relative path (design 0006
+# section 10.2). ULI_MLX_SWIFT_LM_PATH and ULI_MLX_SWIFT_PATH are exported for every
+# swift and make call below, so ULINode builds against the provider's own
+# libs/mlx-swift-lm and libs/mlx-swift and SwiftPM sees one location per identity.
 #
 # The build is the one d-inference documents: make provider-build, which runs
 # swift build in provider-swift and then scripts/fetch-metallib.sh to compile the
@@ -112,6 +120,11 @@ fi
 [ "$build" -eq 1 ] || exit 0
 
 export METALLIB_CACHE_DIR="$vendor/d-inference-metallib-cache"
+# Physical paths, so they match the paths SwiftPM resolves for the provider's own
+# ../libs dependencies when vendor/ is a symlink.
+ULI_MLX_SWIFT_LM_PATH=$(cd "$lm" && pwd -P)
+ULI_MLX_SWIFT_PATH=$(cd "$dir/libs/mlx-swift" && pwd -P)
+export ULI_MLX_SWIFT_LM_PATH ULI_MLX_SWIFT_PATH
 if [ "$clean_build" -eq 1 ]; then
     rm -rf "$dir/provider-swift/.build" "$METALLIB_CACHE_DIR"
 fi

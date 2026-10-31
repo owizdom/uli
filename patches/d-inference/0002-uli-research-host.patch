@@ -1,0 +1,136 @@
+From d17d3b99a2cfa8e10eb57298e8f02f359237918d Mon Sep 17 00:00:00 2001
+From: owizdom <gokun4621@gmail.com>
+Date: Sat, 31 Oct 2026 05:57:15 +0200
+Subject: [PATCH 2/2] provider: uli research host target and package graph
+
+adds uli's node package by path and a ULIResearchHost target linked into darkbloom, stubbed.
+---
+ provider-swift/Package.resolved               |  2 +-
+ provider-swift/Package.swift                  | 24 +++++++++
+ .../ULIResearchHost/ULIProviderHost.swift     | 54 +++++++++++++++++++
+ 3 files changed, 79 insertions(+), 1 deletion(-)
+ create mode 100644 provider-swift/Sources/ULIResearchHost/ULIProviderHost.swift
+
+diff --git a/provider-swift/Package.resolved b/provider-swift/Package.resolved
+index d86866849..973044430 100644
+--- a/provider-swift/Package.resolved
++++ b/provider-swift/Package.resolved
+@@ -1,5 +1,5 @@
+ {
+-  "originHash" : "0b1432205ee2f9db231b67bcf4160953de78a7efee069ff03f5cf2fd2e8dacf5",
++  "originHash" : "e4fcbde0fc37704031f111031090511aa8dbbc952662c6a7522be27d9e6ad7dc",
+   "pins" : [
+     {
+       "identity" : "async-http-client",
+diff --git a/provider-swift/Package.swift b/provider-swift/Package.swift
+index c8be5b8a3..26195ca45 100644
+--- a/provider-swift/Package.swift
++++ b/provider-swift/Package.swift
+@@ -79,6 +79,12 @@ let package = Package(
+         // Test-only: WebSocket upgrade support so the mock coordinator under
+         // Tests/ProviderCoreTests/Helpers can host a `/ws/provider` route.
+         .package(url: "https://github.com/hummingbird-project/hummingbird-websocket.git", exact: "2.6.0"),
++        // uli research (uli design 0006 section 10.2): uli's node package, which is uli's
++        // node/ seen from vendor/d-inference/provider-swift. Its identity is the last path
++        // component, "node". uli's scripts/bootstrap-provider.sh sets ULI_MLX_SWIFT_LM_PATH and
++        // ULI_MLX_SWIFT_PATH to ../libs/mlx-swift-lm and ../libs/mlx-swift, so ULINode builds
++        // against this package's own checkouts.
++        .package(path: "../../../node"),
+     ],
+     targets: [
+         // BuildEnvironment only. ProviderAppAttest and ProviderCore both need
+@@ -225,6 +231,23 @@ let package = Package(
+             path: "Sources/ProviderBenchmark"
+         ),
+ 
++        // ----------------------------------------------------------------
++        // ULIResearchHost: the uli research host (uli design 0006 section
++        // 10.4). Adapts provider types to uli's HostedNode. Inert unless
++        // DARKBLOOM_ULI_RESEARCH is exactly "1". ProviderCore does not
++        // depend on ULINode.
++        // ----------------------------------------------------------------
++        .target(
++            name: "ULIResearchHost",
++            dependencies: [
++                "ProviderCore",
++                .product(name: "ULINode", package: "node"),
++                .product(name: "MLXLLM", package: "mlx-swift-lm"),
++                .product(name: "MLXLMCommon", package: "mlx-swift-lm"),
++            ],
++            path: "Sources/ULIResearchHost"
++        ),
++
+         // ----------------------------------------------------------------
+         // darkbloom: command-line entry point. Subcommands: serve / start /
+         // stop / status / doctor / models / login / logout / benchmark /
+@@ -244,6 +267,7 @@ let package = Package(
+                 "ProviderAppAttest",
+                 "ProviderCore",
+                 "ProviderBenchmark",
++                "ULIResearchHost",
+                 .product(name: "Hummingbird", package: "hummingbird"),
+                 .product(name: "NIOCore", package: "swift-nio"),
+                 .product(name: "ArgumentParser", package: "swift-argument-parser"),
+diff --git a/provider-swift/Sources/ULIResearchHost/ULIProviderHost.swift b/provider-swift/Sources/ULIResearchHost/ULIProviderHost.swift
+new file mode 100644
+index 000000000..dd8e3a191
+--- /dev/null
++++ b/provider-swift/Sources/ULIResearchHost/ULIProviderHost.swift
+@@ -0,0 +1,54 @@
++// uli research host (uli design 0006 section 10.4): adapts the provider's slot, bridge and
++// local chat hooks to one uli HostedNode. Research only, registered only when
++// DARKBLOOM_ULI_RESEARCH is exactly "1".
++//
++// Declarations only. Until the host is implemented it attaches to no slot, routes no chat and
++// registers nothing.
++
++import Foundation
++import MLXLLM
++import MLXLMCommon
++import ProviderCore
++import ULINode
++
++public final class ULIProviderHost: ULIResearchHost {
++    private let port: UInt16
++    private let bindAddress: String
++    private let environment: [String: String]
++    private let log: @Sendable (String) -> Void
++
++    public init(
++        port: UInt16, bind: String, environment: [String: String],
++        log: @escaping @Sendable (String) -> Void
++    ) {
++        self.port = port
++        self.bindAddress = bind
++        self.environment = environment
++        self.log = log
++    }
++
++    /// Registers one host, logging to standard error, when `ULIResearch.isEnabled(environment)`.
++    public static func install(
++        port: UInt16, bind: String,
++        environment: [String: String] = ProcessInfo.processInfo.environment
++    ) {}
++
++    public func slotWillBuild(
++        modelId: String, modelDirectory: URL?, servingModel: any LanguageModel,
++        tokenizer: any MLXLMCommon.Tokenizer, hasMTPAssistant: Bool
++    ) -> (any CBv2LoopObserver)? {
++        nil
++    }
++
++    public func slotDidBuild(modelId: String, engine: any CBv2Engine) {}
++
++    public func slotDidRetire(modelId: String) {}
++
++    public func admitChat(model: String, hasMedia: Bool, hasTools: Bool) async throws -> ULIChatRoute? {
++        nil
++    }
++
++    public func bind(modelId: String, engineRequest: CBv2RequestID, admission: ULIChatAdmission?) {}
++
++    public func unbind(modelId: String, engineRequest: CBv2RequestID) {}
++}
+-- 
+2.50.1 (Apple Git-155)
+

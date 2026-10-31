@@ -244,6 +244,48 @@ public final class EngineScheduler: ServingScheduler, @unchecked Sendable {
         observer.attach(self)
     }
 
+    // MARK: Hosted mode (design 0006 section 10.8)
+
+    // Declarations only, from track C6. The bodies throw `ULIError.unimplemented` or refuse
+    // until track F29 implements them; the signatures are the contract.
+
+    /// Builds no engine. Pass `loopObserver` to the host's EngineV2 initializer, call
+    /// `attachEngine(_:)` once, then `start()`. Reads only `maxAdaptersPerBatch` and
+    /// `trainingHeadroomBytes` from `config`.
+    public init(
+        hosting base: BaseModel, bank: AdapterBank, store: AdapterStore,
+        config: EngineSchedulerConfig = .init(), gate: TrainingGate
+    ) throws {
+        throw ULIError.unimplemented
+    }
+
+    public var isHosted: Bool { false }
+
+    /// The observer this scheduler answers through, in both modes.
+    public var loopObserver: any CBv2LoopObserver { observer }
+
+    /// Hosted only, once; otherwise ULIError.invalidConfig.
+    public func attachEngine(_ engine: EngineV2) throws {
+        throw ULIError.unimplemented
+    }
+
+    /// Validates, waits for room under `maxAdaptersPerBatch`, loads at the next idle call or
+    /// forward boundary if needed, and pins. Consumed by one `bindHosted` naming the adapter,
+    /// or returned by `releaseHosted`.
+    public func admitHosted(_ adapter: AdapterID) async throws {
+        throw ULIError.unimplemented
+    }
+
+    public func releaseHosted(_ adapter: AdapterID) {}
+
+    /// Every request the host submits to the engine, before its submit. Rebinding a bound id
+    /// replaces its binding and returns the old binding's admission.
+    public func bindHosted(_ id: CBv2RequestID, adapter: AdapterID?) {}
+
+    /// The host dropped the request: removes its binding and returns its admission.
+    /// Unknown ids do nothing.
+    public func unbindHosted(_ id: CBv2RequestID) {}
+
     // MARK: ServingScheduler
 
     public func start() {
