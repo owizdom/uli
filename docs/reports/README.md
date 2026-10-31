@@ -1,6 +1,6 @@
 # Reports
 
-> Last updated: 2026-10-30
+> Last updated: 2026-10-31
 
 Dated measurements and findings. Frozen once landed; a newer report supersedes
 an older one instead of editing it. Reports and evidence from 2026-10-28 cite
@@ -33,3 +33,4 @@ commit hashes from before a message-only rewrite of `main`; the
 | 2026-10-29 | [M2 scout S6: conventions, data and prompts](2026-10-29-m2-scout-s6-conventions-prompts.md): the node's chat path renders A1's prompt with the same template; graders must apply A1's first-line rule |
 | 2026-10-30 | [M2 close](2026-10-30-m2-close.md): A7 to A10 pass; adapter 90 of 100 against the base's 69 through the hub; two SIGKILLs resumed from the last checkpoint and the adapter equals A1 round 2's in all 304 arrays; the gate held training off for about 55 min under memory pressure |
 | 2026-10-31 | [M3 scouts S7 to S10: the Darkbloom provider](2026-10-31-m3-scouts-s7-s10.md): direct mode exists; the engine has no observer seam; the load gate refuses 16 GB; patches `0001` and `0002` need a rebase on upstream's engine |
+| 2026-10-31 | [M3 close](2026-10-31-m3-close.md): one hub job trains inside the patched Darkbloom provider on a 24 GiB M6; adapter 91 of 100; training adds 0.029 s p99 to time to first token; A1's provider suites not run (no Xcode) |
