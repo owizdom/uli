@@ -263,3 +263,14 @@ Ordered by dependency: 18a in parallel, then 18b, then 18c, then the 18d runs. I
 | 18b | F31 | `HostedNode`; HN1 to HN6 green; needs F29 | `node/Sources/ULINode/Hub/HostedNode.swift`, new `docs/reference/provider-host.md`, `docs/reference/README.md` |
 | 18c | F32 | `ULIProviderHost` and its registration in `runLocalStandalone` (patch `0002`); R11 and L1 green; needs F30 and F31 | `patches/d-inference/0002-uli-research-host.patch`, `patches/README.md`, new `docs/developer/run-provider.md`, `docs/developer/README.md` |
 | 18d | | M3-A1 with both builds; then on the development Mac M3-A2 in its 16 GB form, L2 and P1, with no builds or test runs during them | Run logs with SHA in the journal |
+
+### Wave 19: review R5 and its fix
+
+Review R5 (`claude-opus-5-5`) found one in-scope finding: a slot that fails after `slotDidBuild` left the host attached to a dead engine (design 0006 amendment R5-1).
+
+| Track | Scope | Owned files |
+|---|---|---|
+| T20 | R12, failing: an abandoned slot retires the host's node and the next build re-attaches | `patches/d-inference/0003-uli-research-tests.patch` |
+| F33 | `slotDidRetire` on every throw or unwind after `slotDidBuild`; R12 green, R1 to R11 and L1 still green | `patches/d-inference/0001-uli-research-hooks.patch` |
+
+Out of scope, follow-ups from R5: the hosted `stop()` race in `EngineScheduler` (not reachable through the current host); admit waiters are not strictly oldest first; `slotWillBuild` hashes weights before the model-type check; `compare_a1` accepts any passing `ULIResearchTests` case; `HostedNode.unbind` meters base and refused requests; adapter-only traffic does not reload a retired slot (section 10.12, question 5).
