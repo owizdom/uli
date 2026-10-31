@@ -273,6 +273,15 @@ Design 0006 section 10.13, approved 2026-10-31. T21 lands failing tests first, t
 | T21 | Offline unit tests of the M3-A3, M3-A4, M3-A5 and M3-A7 pass rules: TTFT parsing from SSE and the p99 difference, the job-record checks, the accuracy band, the log scans | new `scripts/m3/test_e2e_checks.py`, new fixtures under `scripts/m3/fixtures/e2e/` |
 | E1 | `demo/m3-provider.sh` (section 10.13 steps 1 to 6) and `scripts/m3/check_e2e.py` with the pass rules; T21 green, `scripts/m3/test-m3.sh` still green | new `demo/m3-provider.sh`, new `scripts/m3/check_e2e.py`, new `scripts/m3/ttft.py`, `scripts/m3/test-m3.sh` (test discovery only) |
 
+### Wave 21: thinking off for adapter requests
+
+Design 0006 section 10.6 rule 9 and test R13, approved 2026-10-31. Requests without `enable_thinking` false reached an adapter with thinking on, a prompt the adapter never trained on.
+
+| Track | Scope | Owned files |
+|---|---|---|
+| T22 | R13, failing: an admitted request renders with thinking off under every thinking control; a base request keeps the provider's rules | `patches/d-inference/0003-uli-research-tests.patch` |
+| F34 | The rule, first in `templateAdditionalContext`, keyed on `controls.uliAdmission`; R13 green, R1 to R12 and L1 still green | `patches/d-inference/0001-uli-research-hooks.patch` |
+
 ### Wave 19: review R5 and its fix
 
 Review R5 (`claude-opus-5-5`) found one in-scope finding: a slot that fails after `slotDidBuild` left the host attached to a dead engine (design 0006 amendment R5-1).
