@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+<testsuite name="TestResults" tests="8">
+<testcase classname="ProviderCoreTests.SchedulerTests" name="case1()" time="0.01"/>
+<testcase classname="ProviderCoreTests.SchedulerTests" name="case2()" time="0.01"/>
+<testcase classname="ProviderCoreTests.SchedulerTests" name="case3()" time="0.01"/>
+<testcase classname="ProviderCoreTests.SchedulerTests" name="case4()" time="0.01"/>
+<testcase classname="ProviderCoreTests.SchedulerTests" name="case5()" time="0.01"/>
+<testcase classname="ULIResearchTests.FlagTests" name="r1()" time="0.01"/>
+<testcase classname="ULIResearchTests.FlagTests" name="r2()" time="0.01"/>
+<testcase classname="ULIResearchTests.FlagTests" name="r3()" time="0.01"><failure message="expectation failed"/></testcase>
+</testsuite>
+</testsuites>

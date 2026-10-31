@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+<testsuite name="TestResults" tests="3">
+<testcase classname="MLXFreeTests.CodecTests" name="codec1()" time="0.01"/>
+<testcase classname="MLXFreeTests.CodecTests" name="codec2()" time="0.01"/>
+<testcase classname="MLXFreeTests.CodecTests" name="codec3()" time="0.01"/>
+</testsuite>
+</testsuites>
