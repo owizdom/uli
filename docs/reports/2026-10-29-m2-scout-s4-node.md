@@ -2,7 +2,7 @@
 
 > Last updated: 2026-10-29
 
-Read-only scout (`claude-haiku-5-5`) at `4884bc9`, written to file by the
+Read-only scout (`claude-haiku-5-5`) at `0dc3a39`, written to file by the
 orchestrator because scouts cannot write. Layr-Labs/d-inference was not
 opened. The orchestrator re-read the trainer state, `attach` and the store's
 public API. Paths are under `node/Sources/`. [I] marks an inference. Frozen

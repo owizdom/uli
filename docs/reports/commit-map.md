@@ -38,18 +38,18 @@ them. The old commits remain in the local backup branch
 | `be94de67` | `45763e88` | docs: journal, a1 tuning round 2 registered before it runs (3 epochs, local) |
 | `281fdbc5` | `e62f2446` | docs: journal, a1 round 2 re-registered before running (3 epochs, decay in epoch 3), the checks behind it |
 | `e42ddbb3` | `d3a6c0b4` | node: failing tests for learning-rate decay over the last epochs (f10) |
-| `1882da26` | `118129fa` | docs: prior-art survey (llmstation, deltaserve, local), journal |
-| `fd65ff3e` | `fc3e73d6` | papers: related work updated from the prior-art survey |
-| `37f5bd39` | `bd09cd5e` | papers: readme updated |
+| `1882da26` | `1d8e34ad` | docs: prior-art survey (llmstation, deltaserve, local), journal |
+| `fd65ff3e` | `ca6511c3` | papers: related work updated from the prior-art survey |
+| `37f5bd39` | `7b931189` | papers: readme updated |
 | `0e2770ad` | `281fb1d8` | node: learning rate decays linearly over the last epochs (f10) |
 | `e102e863` | `69eb0d10` | bench: --decay-epochs, lr per update in events, a1 saves the trained adapter |
 | `4142f748` | `59864159` | docs: trainer and measure pages for the decay and the saved adapter |
-| `122caf85` | `6efe2471` | docs: a2 report with sublayer pieces, evidence, readme and journal |
-| `720936f4` | `4df9addf` | merge f10: learning-rate decay over the last epochs, adapter saved after a1 |
-| `2ac7bfcb` | `26c7a25b` | docs: tasks and journal, f10 merged |
-| `a427c49c` | `a4f743b9` | docs: a1 round 2 passes, +17.4 against the locked +15; evidence, readme, tasks and journal |
-| `df444b2b` | `993844f3` | docs: design 0003 amendments 16 to 22, time-chunked gated-delta backward, approved |
-| `b0db4330` | `951f7000` | docs: a2 passes on a quiet machine, longest piece p99 0.136 s; evidence, readme, tasks and journal |
-| `19441ab5` | `8e62ccb3` | docs: park f11, repeat a2 before closing m0 (approver decisions) |
-| `cbf9c719` | `4eb089bb` | docs: a2 quiet-machine repeat passes; real-model a3 and a5 tests pass at 19441ab |
-| `562da16d` | `8e2263e2` | docs: m0 close, every m0 acceptance test passes; a3 evidence at cbf9c71 |
+| `122caf85` | `c13febb5` | docs: a2 report with sublayer pieces, evidence, readme and journal |
+| `720936f4` | `73897db3` | merge f10: learning-rate decay over the last epochs, adapter saved after a1 |
+| `2ac7bfcb` | `2cd5cbba` | docs: tasks and journal, f10 merged |
+| `a427c49c` | `4b11c5eb` | docs: a1 round 2 passes, +17.4 against the locked +15; evidence, readme, tasks and journal |
+| `df444b2b` | `6540766a` | docs: design 0003 amendments 16 to 22, time-chunked gated-delta backward, approved |
+| `b0db4330` | `8a85745a` | docs: a2 passes on a quiet machine, longest piece p99 0.136 s; evidence, readme, tasks and journal |
+| `19441ab5` | `a516eef9` | docs: park f11, repeat a2 before closing m0 (approver decisions) |
+| `cbf9c719` | `4bfeafb4` | docs: a2 quiet-machine repeat passes; real-model a3 and a5 tests pass at 19441ab |
+| `562da16d` | `05dfcecf` | docs: m0 close, every m0 acceptance test passes; a3 evidence at cbf9c71 |

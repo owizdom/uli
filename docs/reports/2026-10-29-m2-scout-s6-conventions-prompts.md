@@ -2,7 +2,7 @@
 
 > Last updated: 2026-10-29
 
-Read-only scout (`claude-haiku-5-5`) at `4884bc9`, written to file by the
+Read-only scout (`claude-haiku-5-5`) at `0dc3a39`, written to file by the
 orchestrator. The orchestrator re-read the A1 prompt code and the node's
 chat path. [I] marks an inference. Frozen record.
 

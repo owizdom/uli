@@ -438,7 +438,7 @@ milestone; log entries are never edited.
   200-micro-step check that training through idle calls is bit-identical to
   the trainer alone (A1e), because the trainer's arithmetic, not its caller,
   produced the +17.4.
-- Track C2 (wave 9) merged at `8b7209a`: section 10 stubs, patch `0003`
+- Track C2 (wave 9) merged at `0efe522`: section 10 stubs, patch `0003`
   skeleton (observer protocol, `EngineV2.init` parameter, counter, no call
   sites), `uli-node` and `ULINodeHTTPTests` targets. Implementer
   `claude-sonnet-5-5`; it could not run git, so the orchestrator committed.
@@ -451,7 +451,7 @@ milestone; log entries are never edited.
   without compiling; the orchestrator compiled once, fixed a missing import
   and a sendable capture in T7's file, and added the seams the tests needed
   (design 0004 section 10.1). Red run on `owizdom/t5-t9-m1-tests` at
-  `fd9bdda`: 192 tests, 0 skipped; all 140 existing tests pass; 51 of the 52
+  `f2a2b8f`: 192 tests, 0 skipped; all 140 existing tests pass; 51 of the 52
   new tests fail, 36 on `unimplemented` and the rest on expectations (no idle
   calls, no brackets, refusing gate); `N31_anUnavailableReadingIsUnreadable`
   passes against the refusing gate stub and must pass again against the real
@@ -467,9 +467,9 @@ milestone; log entries are never edited.
   gaps against section 5.1 (no float32 check; a missing weights file threw a
   raw Foundation error), fixed with regression tests N15f and N15g; round 2
   (`claude-opus-5-5`) found nothing in scope and showed both tests fail with
-  the fixes removed. Both merged into `owizdom/m1-int` (`27c0e07`): 194 tests,
+  the fixes removed. Both merged into `owizdom/m1-int` (`0bb4cad`): 194 tests,
   0 skipped, every earlier pass still passing; red tests remain only in the
-  F14 and F15 tracks. F14 (the EngineV2 driver) started from `27c0e07`.
+  F14 and F15 tracks. F14 (the EngineV2 driver) started from `0bb4cad`.
 - F14 (EngineV2 driver, `claude-sonnet-5-5`) through two review rounds
   (`claude-opus-5-5`). Round 1: four confirmed breaks of design 0004 (load on
   the engine queue at first forward, small store accepted, deltas after
@@ -485,13 +485,13 @@ milestone; log entries are never edited.
   routing) were dropped as follow-ups. Earlier the approver chose exact
   per-row adapter terms (A4 20 of 20, decode about 25% slower with four rows
   on one adapter) and no free-memory floor (amendment 3). Full suite at
-  `f2a9832` with the real model: 202 tests, 0 skipped; failing only N33 to N38
+  `e39527e` with the real model: 202 tests, 0 skipped; failing only N33 to N38
   (F15) and A5v2, which failed once while the full suite kept memory pressure
   above normal (the live gate refused, as designed) and passed on a quiet run.
 - F14 review round 3 (`claude-opus-5-5`): no in-scope finding; N40a, N39c and
   N40b each fail with their change removed; EngineScheduler 21 of 21 and
   AcceptanceV2 4 of 4 on the real model. Loop closed. Merged into
-  `owizdom/m1-int` at `688c3ec` (tree identical to the reviewed and tested
+  `owizdom/m1-int` at `ea86ccf` (tree identical to the reviewed and tested
   branch). Wave 11b done. Follow-ups listed in `docs/TASKS.md`. Paused for the
   approver before F15 and F16, at the approver's request.
 - Wave 11c. F15 (`uli-node` over `MLXLMServer`, `claude-sonnet-5-5`): N33 to
@@ -507,9 +507,9 @@ milestone; log entries are never edited.
   every verdict path correct for correctly launched runs; two flag defaults
   could let a mislaunched run pass, fixed (A1e's bar is 200 micro-steps, A2 on
   v2 defaults to 0.5 requests per second); two evidence fields that change no
-  verdict logged as follow-ups. Both merged: `owizdom/m1-int` at `935145a`.
+  verdict logged as follow-ups. Both merged: `owizdom/m1-int` at `b04db90`.
   Wave 11 done.
-- Full suite on `owizdom/m1-int` at `935145a`, clean tree, real model with
+- Full suite on `owizdom/m1-int` at `b04db90`, clean tree, real model with
   `ULI_A4_ADAPTER_X` set: `scripts/test-node.sh` 231 tests in 44 suites, 0
   skipped, all pass (557.5 s), including A4, A5v2, A5b and A3v2. Wave 11 is
   green end to end. Wave 12 (review, A2 pilot, measurements, M1 close) waits
@@ -520,7 +520,7 @@ milestone; log entries are never edited.
   (A4's adapter path undocumented in `docs/developer/test.md`, one evidence
   field unrecorded, `enqueuedNanos` taken at node submit) folded into the M1
   close.
-- A2 pilot on EngineV2 at 0.5 requests per second (`935145a`, AC power,
+- A2 pilot on EngineV2 at 0.5 requests per second (`b04db90`, AC power,
   pressure normal, no swap-outs): valid; longest piece p99 0.094 s; added wait
   p99 0.02 s; but first-token time p50 23 s and p99 55 s in the baseline arms
   too, idle about 4%, no optimizer update. Diagnosis on the 9B model, four
@@ -533,19 +533,19 @@ milestone; log entries are never edited.
 - Cleanup asked for by the approver: stale stub and track-label comments
   rewritten in source and tests; M0-era `ULIError.unimplemented` uses for real
   failures renamed to `adapterFile` and `invalidConfig`, the case removed.
-- A2 on EngineV2 at 0.2 requests per second (`80be01e`): four of five
+- A2 on EngineV2 at 0.2 requests per second (`50875a6`): four of five
   verdicts pass; longest piece p99 0.296 s fails on two first-in-process
   pieces. The approver added a training warm-up (design 0004 amendment 6).
-  A1 grade at `80be01e`: adapter 91.2% against base 73.6%, +17.6, pass. A1e
-  at `80be01e` invalid: other applications drove memory pressure to warning
+  A1 grade at `50875a6`: adapter 91.2% against base 73.6%, +17.6, pass. A1e
+  at `50875a6` invalid: other applications drove memory pressure to warning
   and the live gate refused every piece; A1e now gates on MLX headroom only
   (amendment 7). Track F17 built both, reviewed clean in round 2, merged
-  `dc237b5`.
-- Final runs at `dc237b5`, clean tree, AC power, other applications closed:
+  `c9bbc6c`.
+- Final runs at `c9bbc6c`, clean tree, AC power, other applications closed:
   A2 passes all five verdicts (longest piece p99 0.145 s, TTFT p50 1.41 s, p99
   8.87 s, 1.3 updates per minute in the slowest arm, 0 untargeted forwards);
   A1e passes (200 of 200 losses, 304 of 304 arrays bit-identical); A3 passes
-  (peak added 0.296 GB). `scripts/test-node.sh` at `dc237b5` with
+  (peak added 0.296 GB). `scripts/test-node.sh` at `c9bbc6c` with
   `ULI_A4_ADAPTER_X` set: 248 tests in 47 suites, 0 skipped, all pass (554 s),
   including A4, A5v2, A5b and A3v2. R3's findings 2 and 3 written into the
   design as amendment 8. `owizdom/m1-int` merged into `main`. M1 closed:
@@ -562,9 +562,9 @@ milestone; log entries are never edited.
   the M2 follow-ups in TASKS.
 - Smoke run 1 failed S1 (`dataDeleted` read before the node's next heartbeat)
   and stopped silently on a broken pipe under `pipefail`. F27 fixed both.
-  Smoke run 2 at `5aa4537`: S1 to S4 and the live A10 check pass; bundle at
-  `e45ceff`.
-- Overnight run started 18:43 UTC at `e45ceff`, clean tree, AC power,
+  Smoke run 2 at `0a9054a`: S1 to S4 and the live A10 check pass; bundle at
+  `03f7e88`.
+- Overnight run started 18:43 UTC at `03f7e88`, clean tree, AC power,
   pressure normal.
 
 ### 2026-10-30
@@ -582,7 +582,7 @@ milestone; log entries are never edited.
   of 1,500 updates and losses; the adapter equals the A1 round 2 adapter in
   all 304 arrays. The approver closed A7 on spec 0001's criterion without a
   rerun.
-- At `e45ceff`: `scripts/test-hub.sh` 124 tests, 0 failed, 0 skipped;
+- At `03f7e88`: `scripts/test-hub.sh` 124 tests, 0 failed, 0 skipped;
   `scripts/test-node.sh` with `ULI_A4_ADAPTER_X` set: 272 tests in 54
   suites, 0 skipped, all pass (605 s).
 - M2 closed: [M2 close](reports/2026-10-30-m2-close.md).

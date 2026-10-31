@@ -80,8 +80,8 @@ Constraint during any measurement run: no builds or test runs on the machine.
 | 8c, T4 | Parked 2026-10-28, tests written on `owizdom/t4-recurrence-chunk`, not compiled. Failing tests R1 to R3, L1 to L4, P1 to P4, G1, G2, O1, V1 to V4 of amendments 16 to 22 | New `node/Tests/ULINodeTests/RecurrenceChunkTests.swift`; the P tests appended to `node/Tests/ULINodeTests/LayerwiseTests.swift` |
 | 8c, F11 | Parked 2026-10-28, not started. Mixer stages in patch 0002, `recurrenceChunk`, the time-chunked backward plan and its labels, `--recurrence-chunk` (amendments 16 to 22), after T4; patch 0002 regenerated | `patches/mlx-swift-lm/0002-layerwise-language-model.patch`, `patches/README.md`, `node/Sources/ULINode/Contract.swift`, `Trainer.swift`, `node/Sources/uli-bench/**`, `docs/architecture/trainer.md`, `docs/developer/measure.md` |
 | 8d, F10 | Learning-rate decay over the last epochs, `--decay-epochs`, adapter saved after A1 (A1 round 2, journal 2026-10-28), tests first | `node/Sources/ULINode/Contract.swift`, `Trainer.swift`, `node/Sources/uli-bench/**`, `node/Tests/ULINodeTests/LearningRateDecayTests.swift`, trainer and measure pages |
-| 8e | A1 round 2 (3 epochs, decay over epoch 3) at `26c7a25b`: A1 passes, +17.4 | Evidence bundle and report |
-| 8g | A2 at `a4f743b9` with 5.8 GiB free: every verdict passes, longest piece p99 0.136 s | Evidence bundle and report |
+| 8e | A1 round 2 (3 epochs, decay over epoch 3) at `2cd5cbba`: A1 passes, +17.4 | Evidence bundle and report |
+| 8g | A2 at `4b11c5eb` with 5.8 GiB free: every verdict passes, longest piece p99 0.136 s | Evidence bundle and report |
 | 8h | Repeat of 8g on a quiet machine, the approver's condition for closing M0 | Evidence bundle and report |
 | 8f | Parked with F11. A2 with F11 at `--recurrence-chunk 32`, other applications closed, free memory recorded before the run; piece events by stage and chunk | Evidence bundle and report |
 
@@ -96,7 +96,7 @@ bare track ID, because wave 4 already has a track named M1.
 
 | Step | Track | Scope | Owned files |
 |---|---|---|---|
-| 9a | C2 | Done 2026-10-29, merged `8b7209a`. Design 0004 section 10 as compiling stubs; patch `0003` with the protocol, the `EngineV2.init` parameter and the counter, and no call sites; `uli-node` and `ULINodeHTTPTests` targets; `ULINode` depends on `ULIMeasure` | `node/Sources/ULINode/Contract.swift`, new `node/Sources/ULINode/EngineScheduler.swift`, `TrainingGate.swift`, `AdapterStore.swift` (stubs only), `node/Sources/uli-node/main.swift` (stub), `node/Package.swift`, `patches/mlx-swift-lm/0003-engine-loop-observer.patch`, `scripts/bootstrap.sh` (patch list only) |
+| 9a | C2 | Done 2026-10-29, merged `0efe522`. Design 0004 section 10 as compiling stubs; patch `0003` with the protocol, the `EngineV2.init` parameter and the counter, and no call sites; `uli-node` and `ULINodeHTTPTests` targets; `ULINode` depends on `ULIMeasure` | `node/Sources/ULINode/Contract.swift`, new `node/Sources/ULINode/EngineScheduler.swift`, `TrainingGate.swift`, `AdapterStore.swift` (stubs only), `node/Sources/uli-node/main.swift` (stub), `node/Package.swift`, `patches/mlx-swift-lm/0003-engine-loop-observer.patch`, `scripts/bootstrap.sh` (patch list only) |
 
 ### Wave 10: M1 failing tests
 
@@ -105,11 +105,11 @@ Five test-writer tracks in parallel, after 9a. Each test fails on
 
 | Track | Scope | Owned files |
 |---|---|---|
-| T5 | Done 2026-10-29 on `owizdom/t5-t9-m1-tests` (`fd9bdda`). N1 to N7, patch `0003` | New `node/Tests/ULINodeTests/PatchLoopObserverTests.swift` |
-| T6 | Done 2026-10-29 on `owizdom/t5-t9-m1-tests` (`fd9bdda`). N8 to N18, rows, store, format, export | New `node/Tests/ULINodeTests/AdapterRowsTests.swift`, `AdapterStoreTests.swift` |
-| T7 | Done 2026-10-29 on `owizdom/t5-t9-m1-tests` (`fd9bdda`). N19 to N32, driver and gate, A6 on EngineV2 | New `node/Tests/ULINodeTests/EngineSchedulerTests.swift`, `TrainingGateTests.swift`, `EngineTinySupport.swift` |
-| T8 | Done 2026-10-29 on `owizdom/t5-t9-m1-tests` (`fd9bdda`). A4, A5v2, A5b, A3v2 on the real model | New `node/Tests/ULIAcceptanceTests/AcceptanceV2Tests.swift`, `AcceptanceV2Support.swift` |
-| T9 | Done 2026-10-29 on `owizdom/t5-t9-m1-tests` (`fd9bdda`). N33 to N38, HTTP | `node/Tests/ULINodeHTTPTests/**` |
+| T5 | Done 2026-10-29 on `owizdom/t5-t9-m1-tests` (`f2a2b8f`). N1 to N7, patch `0003` | New `node/Tests/ULINodeTests/PatchLoopObserverTests.swift` |
+| T6 | Done 2026-10-29 on `owizdom/t5-t9-m1-tests` (`f2a2b8f`). N8 to N18, rows, store, format, export | New `node/Tests/ULINodeTests/AdapterRowsTests.swift`, `AdapterStoreTests.swift` |
+| T7 | Done 2026-10-29 on `owizdom/t5-t9-m1-tests` (`f2a2b8f`). N19 to N32, driver and gate, A6 on EngineV2 | New `node/Tests/ULINodeTests/EngineSchedulerTests.swift`, `TrainingGateTests.swift`, `EngineTinySupport.swift` |
+| T8 | Done 2026-10-29 on `owizdom/t5-t9-m1-tests` (`f2a2b8f`). A4, A5v2, A5b, A3v2 on the real model | New `node/Tests/ULIAcceptanceTests/AcceptanceV2Tests.swift`, `AcceptanceV2Support.swift` |
+| T9 | Done 2026-10-29 on `owizdom/t5-t9-m1-tests` (`f2a2b8f`). N33 to N38, HTTP | `node/Tests/ULINodeHTTPTests/**` |
 
 ### Wave 11: M1 implementation
 
@@ -119,11 +119,11 @@ change bodies, never the signatures 9a wrote.
 
 | Step | Track | Scope | Owned files |
 |---|---|---|---|
-| 11a | F12 | Done 2026-10-29, on `owizdom/m1-int` (`27c0e07`). Patch `0003` call sites: idle branch, `targetForward` bracket, `checkedModelForward` counter; T5 green | `patches/mlx-swift-lm/0003-engine-loop-observer.patch`, `patches/README.md` |
-| 11a | F13 | Done 2026-10-29, on `owizdom/m1-int` (`27c0e07`). Row binding in the adapter layer and bank, `AdapterStore`, the format, export; T6 green | `node/Sources/ULINode/AdapterLayer.swift`, `AdapterBank.swift`, `AdapterStore.swift`, new `docs/reference/adapter-format.md`, `docs/reference/README.md`, `docs/architecture/adapter-layer.md` |
-| 11b | F14 | Done 2026-10-29, on `owizdom/m1-int` (`688c3ec`), after three review rounds. `EngineScheduler`, the observer, the training thread, `TrainingGate`; T7 and T8 green | `node/Sources/ULINode/EngineScheduler.swift`, `TrainingGate.swift`, `docs/architecture/scheduler.md`, `docs/architecture/overview.md` |
-| 11c | F15 | Done 2026-10-29, on `owizdom/m1-int` (`22989ba`). `uli-node` over `MLXLMServer` (Hummingbird fallback if it does not build); T9 green | `node/Sources/uli-node/**`, new `docs/reference/node-api.md`, new `docs/developer/run-node.md`, `docs/developer/README.md` |
-| 11c | F16 | Done 2026-10-29, on `owizdom/m1-int` (`935145a`). `uli-bench --engine` with `m0` or `v2`, the `a1-grade` and `a1-equivalence` runs and the A2 and A3 runs on EngineV2, the evidence fields of design 0004 section 8.2, with `ULIMeasureTests` for every new summary field first | `node/Sources/uli-bench/**`, `node/Sources/ULIMeasure/**`, `node/Tests/ULIMeasureTests/**`, `docs/developer/measure.md` |
+| 11a | F12 | Done 2026-10-29, on `owizdom/m1-int` (`0bb4cad`). Patch `0003` call sites: idle branch, `targetForward` bracket, `checkedModelForward` counter; T5 green | `patches/mlx-swift-lm/0003-engine-loop-observer.patch`, `patches/README.md` |
+| 11a | F13 | Done 2026-10-29, on `owizdom/m1-int` (`0bb4cad`). Row binding in the adapter layer and bank, `AdapterStore`, the format, export; T6 green | `node/Sources/ULINode/AdapterLayer.swift`, `AdapterBank.swift`, `AdapterStore.swift`, new `docs/reference/adapter-format.md`, `docs/reference/README.md`, `docs/architecture/adapter-layer.md` |
+| 11b | F14 | Done 2026-10-29, on `owizdom/m1-int` (`ea86ccf`), after three review rounds. `EngineScheduler`, the observer, the training thread, `TrainingGate`; T7 and T8 green | `node/Sources/ULINode/EngineScheduler.swift`, `TrainingGate.swift`, `docs/architecture/scheduler.md`, `docs/architecture/overview.md` |
+| 11c | F15 | Done 2026-10-29, on `owizdom/m1-int` (`ab2e738`). `uli-node` over `MLXLMServer` (Hummingbird fallback if it does not build); T9 green | `node/Sources/uli-node/**`, new `docs/reference/node-api.md`, new `docs/developer/run-node.md`, `docs/developer/README.md` |
+| 11c | F16 | Done 2026-10-29, on `owizdom/m1-int` (`b04db90`). `uli-bench --engine` with `m0` or `v2`, the `a1-grade` and `a1-equivalence` runs and the A2 and A3 runs on EngineV2, the evidence fields of design 0004 section 8.2, with `ULIMeasureTests` for every new summary field first | `node/Sources/uli-bench/**`, `node/Sources/ULIMeasure/**`, `node/Tests/ULIMeasureTests/**`, `docs/developer/measure.md` |
 
 ### Wave 12: M1 review, measurement and close
 

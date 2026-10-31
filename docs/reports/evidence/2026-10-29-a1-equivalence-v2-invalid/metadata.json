@@ -62,7 +62,7 @@
   },
   "run" : "a1-equivalence",
   "source" : {
-    "gitCommit" : "80be01eabafae1c551f7ddf75f5d31571c88f4f3",
+    "gitCommit" : "50875a6e82e69a1745a10820b5d17a0cf5eedcc4",
     "gitDirty" : false,
     "patchHashes" : {
       "0001-qwen35-differentiate-gated-delta-in-training.patch" : "464db2ebba57d099be59bffbfa7d7adac79273e7c6a5fcc67535b1c0fa8a6c4c",

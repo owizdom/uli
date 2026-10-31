@@ -734,7 +734,7 @@ Changes to contracts already shipped, each deliberate:
 ### 10.1 Amendment 1, 2026-10-29: seams the wave 10 tests needed
 
 The test-writers found seams that sections 3, 6 and 11 rely on but section 10
-did not list. They were added as stubs on `owizdom/t5-t9-m1-tests` (`fa6fdd0`)
+did not list. They were added as stubs on `owizdom/t5-t9-m1-tests` (`ce3c3c0`)
 before the red run. Implementers fill their bodies; signatures do not change.
 
 | Seam | Where | Used by |
@@ -762,7 +762,7 @@ that window. N1 now requires `activeRequests` 0 in every idle call, and
 `waitingRequests` 0 in every idle call after all three requests have appeared
 in a bracket. N5 needs an idle call before the shutdown mark; it now waits
 for one before it submits, so the startup order cannot decide the result.
-Both changes are on `owizdom/f12-m1` (`0284df0`), and both tests still fail
+Both changes are on `owizdom/f12-m1` (`458c563`), and both tests still fail
 without the call sites.
 
 ### 10.3 Amendment 3, 2026-10-29: exact adapter rows and no free-memory floor
@@ -822,7 +822,7 @@ states what the node does, with no new code.
 
 ### 10.6 Amendment 6, 2026-10-29: a training warm-up before A2's arms
 
-Approved by the approver after A2 at `80be01ea`. That run met four of five
+Approved by the approver after A2 at `50875a6e`. That run met four of five
 verdicts at 0.2 requests per second (first token p50 1.42 s, p99 9.19 s, 1.4
 optimizer updates per minute) and failed the longest-piece p99: 0.296 s
 against 0.25 s. Two pieces of 14,934 exceeded 0.25 s, both in the first 30 s
@@ -844,7 +844,7 @@ unchanged.
 
 ### 10.7 Amendment 7, 2026-10-29: A1e trains through idle calls without the system gate
 
-Run `2026-10-29-a1-equivalence-80be01ea` was invalid: "idle-call training
+Run `2026-10-29-a1-equivalence-50875a6e` was invalid: "idle-call training
 stalled after 3 micro-steps". About 28 s into the idle pass, system memory
 pressure reached warning and stayed there for 300 s. Compressed memory rose
 from 0.5 GB to 7.9 GB while the bench's own MLX memory held at 5.14 GB, so

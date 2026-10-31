@@ -19,7 +19,7 @@ the [M1 close](../reports/2026-10-29-m1-close.md), the
 [A1 round 2 report](../reports/2026-10-28-a1-three-epochs-decay.md),
 [design 0004](0004-m1-adapter-serving-on-enginev2.md), and the approver's
 CLI sketch of 2026-10-29. Citations name a file and symbol at commit
-`4323b62`, the commit this design was written against, and were re-read
+`f964061`, the commit this design was written against, and were re-read
 there. Nothing here reads or copies Layr-Labs/d-inference (spec 0001,
 section 4.7).
 
@@ -549,7 +549,7 @@ rows cover about 16 of 77 labels [INFERENCE: 500 rows over 77 labels is about
 
 ### 5.1 What a checkpoint must hold
 
-From [scout S5](../reports/2026-10-29-m2-scout-s5-checkpoint.md), re-read at `4323b62`:
+From [scout S5](../reports/2026-10-29-m2-scout-s5-checkpoint.md), re-read at `f964061`:
 
 | State | Source | In the checkpoint |
 |---|---|---|
