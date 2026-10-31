@@ -18,6 +18,7 @@ The Darkbloom License Agreement limits derivative works of d-inference to the Da
 | `mlx-swift-lm-7933a0fa/0001` | `mlx-swift-lm` | M3 | The same change as `mlx-swift-lm/0001`. The call now sits in `applyGatedDelta`, next to upstream's new `fuseQwen35Gates` argument |
 | `mlx-swift-lm-7933a0fa/0002` | `mlx-swift-lm` | M3 | The same protocol and sublayer split as `mlx-swift-lm/0002`. `mixerBlock` takes upstream's new `positionIds` argument and passes it to full attention, as `callAsFunction` does |
 | `mlx-swift-lm-7933a0fa/0003` | `mlx-swift-lm` | M3 | The same observer as `mlx-swift-lm/0003`; only the context lines and offsets differ |
+| `d-inference/0001` | `d-inference` | M3 | Two closures in `ProviderCore` name a property through `self` where a local of the same name shadows it, so the provider builds on Swift 6.3, the minimum its build guide states; at `6ffeaf06c` it builds only on Swift 6.4 |
 
 All six patches exist and apply in order to their bases. The evidence for `0001` and `0002` is in [the wave 0 report](../docs/reports/2026-10-27-wave0-scout-answers.md); for `0003`, in [the M1 scout A report](../docs/reports/2026-10-29-m1-scout-a-enginev2.md) and tests N1 to N7. With no observer installed, `0003` leaves the loop's scheduling unchanged.
 
