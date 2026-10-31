@@ -1,0 +1,21 @@
+training query number 00 about banking cards
+training query number 01 about banking cards
+training query number 02 about banking cards
+training query number 03 about banking cards
+training query number 04 about banking cards
+training query number 05 about banking cards
+training query number 06 about banking cards
+training query number 07 about banking cards
+training query number 08 about banking cards
+training query number 09 about banking cards
+training query number 10 about banking cards
+training query number 11 about banking cards
+training query number 12 about banking cards
+training query number 13 about banking cards
+training query number 14 about banking cards
+training query number 15 about banking cards
+training query number 16 about banking cards
+training query number 17 about banking cards
+training query number 18 about banking cards
+training query number 19 about banking cards
+short
