@@ -1,0 +1,197 @@
+From ef1a030f8833a96758708c4892504103c68fec05 Mon Sep 17 00:00:00 2001
+From: owizdom <gokun4621@gmail.com>
+Date: Sat, 31 Oct 2026 05:57:15 +0200
+Subject: [PATCH 1/2] provider: uli research hooks, inert unless
+ DARKBLOOM_ULI_RESEARCH=1
+
+the ULIResearch registry, the host protocol and its types, and the new optional parameters, with no call sites yet.
+---
+ .../Bridge/EngineV2Bridge+Submission.swift    |  6 +-
+ .../Factory/EngineV2Factory+Production.swift  |  6 +-
+ ...odelBatchSchedulerEngine+Translation.swift |  3 +
+ .../ProviderCore/Research/ULIResearch.swift   | 97 +++++++++++++++++++
+ .../Server/LocalChatRequest.swift             |  2 +-
+ 5 files changed, 109 insertions(+), 5 deletions(-)
+ create mode 100644 provider-swift/Sources/ProviderCore/Research/ULIResearch.swift
+
+diff --git a/provider-swift/Sources/ProviderCore/Inference/Engine/Bridge/EngineV2Bridge+Submission.swift b/provider-swift/Sources/ProviderCore/Inference/Engine/Bridge/EngineV2Bridge+Submission.swift
+index ae75b1198..bad06e07d 100644
+--- a/provider-swift/Sources/ProviderCore/Inference/Engine/Bridge/EngineV2Bridge+Submission.swift
++++ b/provider-swift/Sources/ProviderCore/Inference/Engine/Bridge/EngineV2Bridge+Submission.swift
+@@ -62,7 +62,8 @@ extension EngineV2Bridge {
+         tokenConstraint: (any CBv2TokenConstraint)? = nil,
+         donationDemand: SSDCheckpointDonationDemand? = nil,
+         promptWork: PromptWork? = nil,
+-        measurementPurpose: EngineMeasurementPurpose = .serving
++        measurementPurpose: EngineMeasurementPurpose = .serving,
++        uliAdmission: ULIChatAdmission? = nil
+     ) async -> AsyncStream<GenerationEvent> {
+         do {
+             return try await submitTokenized(
+@@ -141,7 +142,8 @@ extension EngineV2Bridge {
+         promptWork: PromptWork? = nil,
+         distributedDeadlineContext: DistributedRequestDeadlineContext? = nil,
+         distributedRequestOrigin: ContinuousClock.Instant? = nil,
+-        measurementPurpose: EngineMeasurementPurpose = .serving
++        measurementPurpose: EngineMeasurementPurpose = .serving,
++        uliAdmission: ULIChatAdmission? = nil
+     ) async throws -> AsyncStream<GenerationEvent> {
+         if let clusterStillImages {
+             guard mimoClusterImages == nil, multimodal == nil,
+diff --git a/provider-swift/Sources/ProviderCore/Inference/Engine/Factory/EngineV2Factory+Production.swift b/provider-swift/Sources/ProviderCore/Inference/Engine/Factory/EngineV2Factory+Production.swift
+index 523f05e8f..dc2145c94 100644
+--- a/provider-swift/Sources/ProviderCore/Inference/Engine/Factory/EngineV2Factory+Production.swift
++++ b/provider-swift/Sources/ProviderCore/Inference/Engine/Factory/EngineV2Factory+Production.swift
+@@ -181,7 +181,8 @@ extension EngineV2Factory {
+         maxContextLength: Int? = nil,
+         environment: [String: String] = ProcessInfo.processInfo.environment,
+         pagedPreflightOverride: (([CBv2LayerKind]) throws -> Void)? = nil,
+-        schedulerPolicy: ((inout CBv2SchedulerConfig) -> Void)? = nil
++        schedulerPolicy: ((inout CBv2SchedulerConfig) -> Void)? = nil,
++        loopObserver: (any CBv2LoopObserver)? = nil
+     ) throws -> ProductionBuild {
+         let preparedBackend = try prepareProductionBackend(
+             model: model,
+@@ -256,7 +257,8 @@ extension EngineV2Factory {
+         preparedBackend: ProductionBackendPreparation,
+         kvBudget: GlobalKVCacheBudget? = nil,
+         constructionPurpose: ConstructionPurpose = .serving,
+-        checkpointPartition: EngineV2BenchmarkCheckpointPartition = .production
++        checkpointPartition: EngineV2BenchmarkCheckpointPartition = .production,
++        loopObserver: (any CBv2LoopObserver)? = nil
+     ) throws -> ProductionBuild {
+         if glm5NextTarget(model: model) != nil {
+             guard let kvBudget,
+diff --git a/provider-swift/Sources/ProviderCore/Inference/Engine/Scheduler/MultiModelBatchSchedulerEngine+Translation.swift b/provider-swift/Sources/ProviderCore/Inference/Engine/Scheduler/MultiModelBatchSchedulerEngine+Translation.swift
+index 3b0db3228..03b2934f4 100644
+--- a/provider-swift/Sources/ProviderCore/Inference/Engine/Scheduler/MultiModelBatchSchedulerEngine+Translation.swift
++++ b/provider-swift/Sources/ProviderCore/Inference/Engine/Scheduler/MultiModelBatchSchedulerEngine+Translation.swift
+@@ -36,6 +36,9 @@ public struct ChatTemplateControls: Sendable, Equatable {
+     var rawMiMoTools = MiMoV26ToolEvidence()
+     var rawGLM5Controls = GLM5NextPromptPolicy.RawControls()
+     var rawFlintControls = FlintRequestPolicy.RawControls()
++    /// The uli research host's admission of an adapter request (design 0006 section 10.4).
++    /// Synthesized equality compares it by identity.
++    public var uliAdmission: ULIChatAdmission? = nil
+ 
+     public init(
+         reasoningEffort: String? = nil,
+diff --git a/provider-swift/Sources/ProviderCore/Research/ULIResearch.swift b/provider-swift/Sources/ProviderCore/Research/ULIResearch.swift
+new file mode 100644
+index 000000000..e59ed6ab1
+--- /dev/null
++++ b/provider-swift/Sources/ProviderCore/Research/ULIResearch.swift
+@@ -0,0 +1,97 @@
++// uli research hooks (uli design 0006 section 10.4). Research only: every hook is inert
++// unless DARKBLOOM_ULI_RESEARCH is exactly "1" and a host has registered.
++//
++// Declarations only. The registry and the call sites land in a later change; until then no
++// host is ever stored, `isEnabled` is false and `loadHeadroomGb` returns its input.
++
++import Foundation
++import MLXLMCommon
++
++public enum ULIResearch {
++    public static let flag = "DARKBLOOM_ULI_RESEARCH"
++    public static let zeroLoadHeadroomFlag = "DARKBLOOM_ULI_ZERO_LOAD_HEADROOM"
++
++    /// True only when `environment[flag]` is exactly "1".
++    public static func isEnabled(
++        _ environment: [String: String] = ProcessInfo.processInfo.environment
++    ) -> Bool {
++        false
++    }
++
++    /// 0 when `environment[zeroLoadHeadroomFlag]` is exactly "1", else `computed`.
++    public static func loadHeadroomGb(
++        _ computed: Double, environment: [String: String] = ProcessInfo.processInfo.environment
++    ) -> Double {
++        computed
++    }
++
++    /// Stores `host` when `isEnabled(environment)`, else does nothing. A later call replaces it.
++    public static func register(
++        _ host: any ULIResearchHost,
++        environment: [String: String] = ProcessInfo.processInfo.environment
++    ) {}
++
++    public static var host: (any ULIResearchHost)? { nil }
++
++    /// Tests only: sets or clears the host without reading the environment.
++    static func setHostForTesting(_ host: (any ULIResearchHost)?) {}
++}
++
++public protocol ULIResearchHost: AnyObject, Sendable {
++    /// Once per slot build, after the serving model is resolved and before backend
++    /// preparation. A non-nil observer means the host attached to this slot.
++    func slotWillBuild(
++        modelId: String, modelDirectory: URL?, servingModel: any LanguageModel,
++        tokenizer: any MLXLMCommon.Tokenizer, hasMTPAssistant: Bool) -> (any CBv2LoopObserver)?
++    /// The engine of an attached slot exists. Not called when construction throws.
++    func slotDidBuild(modelId: String, engine: any CBv2Engine)
++    /// The slot left the server.
++    func slotDidRetire(modelId: String)
++    /// nil: not the host's model, and the provider proceeds unchanged. Throws ULIChatRefusal.
++    func admitChat(model: String, hasMedia: Bool, hasTools: Bool) async throws -> ULIChatRoute?
++    /// Every engine request id minted on any slot, before `engine.submit`.
++    func bind(modelId: String, engineRequest: CBv2RequestID, admission: ULIChatAdmission?)
++    /// Beside every removal of that id from the bridge's `idMap`.
++    func unbind(modelId: String, engineRequest: CBv2RequestID)
++}
++
++public struct ULIChatRoute: Sendable {
++    public let modelId: String              // the slot id that `acquire` receives
++    public let admission: ULIChatAdmission? // nil for a base request
++
++    public init(modelId: String, admission: ULIChatAdmission?) {
++        self.modelId = modelId
++        self.admission = admission
++    }
++}
++
++/// One admitted adapter request. `release()` undoes the admission once; `transfer()` hands it
++/// to a binding, after which `release()` does nothing. `deinit` releases if neither ran.
++/// Equality is identity.
++public final class ULIChatAdmission: @unchecked Sendable, Equatable {
++    public let adapter: String
++    private let releaseAction: @Sendable () -> Void
++
++    public init(adapter: String, release: @escaping @Sendable () -> Void) {
++        self.adapter = adapter
++        self.releaseAction = release
++    }
++
++    public func release() {}
++
++    public func transfer() {}
++
++    public static func == (lhs: ULIChatAdmission, rhs: ULIChatAdmission) -> Bool { lhs === rhs }
++}
++
++public struct ULIChatRefusal: Error, Sendable, Equatable {
++    public let status: Int
++    public let code: String
++    public let message: String
++
++    public init(status: Int, code: String, message: String) {
++        self.status = status
++        self.code = code
++        self.message = message
++    }
++}
+diff --git a/provider-swift/Sources/ProviderCore/Server/LocalChatRequest.swift b/provider-swift/Sources/ProviderCore/Server/LocalChatRequest.swift
+index e51aeb725..64e0fe339 100644
+--- a/provider-swift/Sources/ProviderCore/Server/LocalChatRequest.swift
++++ b/provider-swift/Sources/ProviderCore/Server/LocalChatRequest.swift
+@@ -6,7 +6,7 @@ import ProviderCoreFoundation
+ /// messages, tool schemas, or inline media.
+ struct LocalChatRequest: Decodable {
+     var request: OpenAIChatCompletionRequest
+-    let templateControls: ChatTemplateControls
++    var templateControls: ChatTemplateControls
+ 
+     init(from decoder: any Decoder) throws {
+         request = try OpenAIChatCompletionRequest(from: decoder)
+-- 
+2.50.1 (Apple Git-155)
+
