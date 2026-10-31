@@ -63,6 +63,14 @@ The provider's MLX limit on 16 GiB is 10 GiB. The training gate keeps uli's 1.5 
 
 Pause on critical pressure; on warning, pause only while available memory is under a threshold set from M2's numbers (44% available at the stall). Log the refusing reason on every pause, with the gate's inputs. The fix lands in uli's `TrainingGate`, so the uli node gets it too.
 
+The contract tests T15 target:
+
+- `TrainingGate.Reading` gains `availableBytes: Int?` (memory the system can hand out without swapping: free, inactive, speculative and purgeable pages) and `physicalBytes: Int`.
+- `TrainingGate.init` gains `minAvailableFractionOnWarning: Double = 0.20` and `log: @escaping @Sendable (String) -> Void`. `live()` passes a logger that writes to standard error.
+- `Reason` replaces `pressure` with `criticalPressure` and `warningLowAvailable`. Pressure level 1 is normal, 2 warning, 4 critical, as `SystemProbe.memoryPressure()` reports.
+- Normal pressure trains. Warning trains while `availableBytes` is at least the fraction of `physicalBytes`, and refuses with `warningLowAvailable` below it. Critical refuses with `criticalPressure`. A warning reading with `availableBytes` nil refuses with `unreadable`. The headroom, free-memory and swap checks keep their order and meaning.
+- `check()` logs one line when the gate starts refusing or the reason changes, naming the reason and every input of the reading, and one line when it allows training again. Repeated identical refusals log nothing more.
+
 ## 6. Acceptance tests
 
 | Test | Pass when |
