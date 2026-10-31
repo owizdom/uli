@@ -1,4 +1,4 @@
-From 59e46b61cf4fe8974b00c05d8e44277aa13291d2 Mon Sep 17 00:00:00 2001
+From 5bf621c9b2be3023556ea26ea2e7822d7a8dacb9 Mon Sep 17 00:00:00 2001
 From: owizdom <gokun4621@gmail.com>
 Date: Sat, 31 Oct 2026 06:20:13 +0200
 Subject: [PATCH 4/4] provider: uli research tests
@@ -12,15 +12,17 @@ R1 to R11 and L1 in a ULIResearchTests target, with a tiny Qwen3.5 vision fixtur
  .../Tests/ULIResearchTests/HostTests.swift    |  90 ++++
  .../Tests/ULIResearchTests/LogitsTests.swift  | 114 +++++
  .../ULIResearchTests/RegistryTests.swift      |  55 +++
+ .../Tests/ULIResearchTests/RetireTests.swift  | 135 ++++++
  .../ULIResearchTests/ServerHookTests.swift    |  53 +++
  .../Tests/ULIResearchTests/Support.swift      | 423 ++++++++++++++++++
- 9 files changed, 1145 insertions(+)
+ 10 files changed, 1280 insertions(+)
  create mode 100644 provider-swift/Tests/ULIResearchTests/BridgeHookTests.swift
  create mode 100644 provider-swift/Tests/ULIResearchTests/ChatRouteTests.swift
  create mode 100644 provider-swift/Tests/ULIResearchTests/FactoryHookTests.swift
  create mode 100644 provider-swift/Tests/ULIResearchTests/HostTests.swift
  create mode 100644 provider-swift/Tests/ULIResearchTests/LogitsTests.swift
  create mode 100644 provider-swift/Tests/ULIResearchTests/RegistryTests.swift
+ create mode 100644 provider-swift/Tests/ULIResearchTests/RetireTests.swift
  create mode 100644 provider-swift/Tests/ULIResearchTests/ServerHookTests.swift
  create mode 100644 provider-swift/Tests/ULIResearchTests/Support.swift
 
@@ -741,6 +743,147 @@ index 000000000..71a263edf
 +            // Exact "1" only.
 +            #expect(ULIResearch.loadHeadroomGb(2.5, environment: [zero: "true"]) == 2.5)
 +            #expect(ULIResearch.loadHeadroomGb(2.5, environment: [zero: " 1"]) == 2.5)
++        }
++    }
++}
+diff --git a/provider-swift/Tests/ULIResearchTests/RetireTests.swift b/provider-swift/Tests/ULIResearchTests/RetireTests.swift
+new file mode 100644
+index 000000000..665e29a11
+--- /dev/null
++++ b/provider-swift/Tests/ULIResearchTests/RetireTests.swift
+@@ -0,0 +1,135 @@
++// R12 (uli design 0006 section 10.9.3, amendment R5-1): a slot that reached slotDidBuild and then
++// never served is retired, so the host releases its node and the next build of the model attaches.
++// Two paths: makeProductionBundle throws after slotDidBuild (requireServiceableOrdinaryGrant), and
++// StandaloneServer unwinds a built slot after the post-bridge KV check.
++
++import Foundation
++import MLX
++import MLXLMCommon
++import Testing
++import ULINode
++
++@testable import ProviderCore
++@testable import ULIResearchHost
++
++extension ResearchSuite {
++    @Suite("SlotRetire")
++    struct SlotRetireTests {
++        private func bundle(
++            fixture: TinyQwenVLM, modelId: String, kvBytesCapacity: Int
++        ) async throws -> ProviderEngineBundle {
++            let prepared = EngineV2PreparedModel(
++                snapshot: EngineV2ModelSnapshot(
++                    model: fixture.serving, eosTokenIds: [], extraEOSTokens: []),
++                servingModel: fixture.serving,
++                assistant: nil,
++                mtpStatus: .disabled(.configDisabled, configured: false),
++                mtpArtifact: nil)
++            return try await EngineV2SlotFactory.makeProductionBundle(
++                modelId: modelId,
++                modelType: "qwen3_5",
++                isVLM: false,
++                modelDirectory: fixture.directory,
++                container: fixture.container(id: modelId),
++                tokenizer: TokenizerHandle(ByteTokenizer()),
++                sizing: SlotSizingSnapshot(
++                    weightsBytes: 1, fp16KVBytesPerToken: 256,
++                    maxContextLength: 2_048, defaultMaxTokens: 8),
++                kvBytesCapacity: kvBytesCapacity,
++                maxConcurrentRequests: 2,
++                kvBudget: nil,
++                activationReserveBytes: 0,
++                kvBackendConfig: "contiguous",
++                weightHash: String(repeating: "a", count: 64),
++                specDecPreparation: .init(
++                    artifact: nil, status: .disabled(.configDisabled, configured: false)),
++                preparedModel: prepared,
++                assemblyOverrides: .init(promptContractID: String(repeating: "b", count: 64)),
++                environment: [
++                    EngineV2KVQuantizationPolicy.environmentKey: "native",
++                    KVBackendGuardStore.pathEnvKey: "/dev/null",
++                ],
++                emitTelemetry: { _ in },
++                makeEngineOverride: nil)
++        }
++
++        /// Smaller than UnifiedMemoryCap.minimumLoadKVBytes, so the ordinary grant has no width.
++        private static let starvedKV = 1 << 20
++        private static let healthyKV = 2 << 30
++
++        @Test("R12 a slot abandoned after slotDidBuild is retired and the next build attaches")
++        func r12_abandonedSlotRetires() async throws {
++            let fixture = try TinyQwenVLM.make()
++            defer { fixture.remove() }
++
++            // Path 1, fake host: the grant check throws after slotDidBuild.
++            let fake = FakeHost(observer: ObserverRecorder())
++            await HostSlot.with(fake) {
++                do {
++                    let built = try await bundle(
++                        fixture: fixture, modelId: "tiny-r12-throw", kvBytesCapacity: Self.starvedKV)
++                    await built.bridge.shutdown()
++                    Issue.record("the starved build was expected to throw noKVHeadroom")
++                } catch {}
++            }
++            #expect(fake.didBuild.count == 1, "the throw must come after slotDidBuild: \(fake.order.entries)")
++            #expect(
++                fake.retired == ["tiny-r12-throw"],
++                "a build that throws after slotDidBuild never told the host: \(fake.order.entries)")
++
++            // Path 2, fake host: the built slot is unwound after the post-bridge KV check.
++            let unwindHost = FakeHost(observer: ObserverRecorder())
++            try await HostSlot.with(unwindHost) {
++                let built = try await bundle(
++                    fixture: fixture, modelId: "tiny-r12-unwind", kvBytesCapacity: Self.healthyKV)
++                #expect(unwindHost.didBuild.count == 1)
++                let server = StandaloneServer(config: .init(port: 0))
++                try await server.unwindBuiltSlotAndRegrowForTesting(
++                    bridge: built.bridge,
++                    newcomer: EngineV2NewcomerBox(fixture.container(id: "tiny-r12-unwind")))
++                await built.bridge.shutdown()
++            }
++            #expect(
++                unwindHost.retired == ["tiny-r12-unwind"],
++                "an unwound slot never told the host: \(unwindHost.order.entries)")
++
++            // Real host: after the abandoned first build, the second build of the model attaches.
++            let adapters = try temporaryDirectory("r12-adapters")
++            defer { try? FileManager.default.removeItem(at: adapters) }
++            let jobs = try temporaryDirectory("r12-jobs")
++            defer { try? FileManager.default.removeItem(at: jobs) }
++            let logs = Box<[String]>([])
++            let real = ULIProviderHost(
++                port: 8000, bind: "127.0.0.1",
++                environment: ["ULI_ADAPTERS_DIR": adapters.path, "ULI_JOBS_DIR": jobs.path],
++                log: { line in logs.update { $0.append(line) } })
++            // A later build extracts a new model instance: the provider drops the first container.
++            let fresh = try TinyQwenVLM.make(seed: 9)
++            defer { fresh.remove() }
++            var second: ProviderEngineBundle?
++            try await HostSlot.with(real) {
++                do {
++                    let first = try await bundle(
++                        fixture: fixture, modelId: "tiny-r12", kvBytesCapacity: Self.starvedKV)
++                    await first.bridge.shutdown()
++                    Issue.record("the starved build was expected to throw noKVHeadroom")
++                } catch {}
++                // The retire stops the node on a detached task.
++                _ = await waitUntil { logs.value.contains { $0.hasPrefix("uli-research: retired tiny-r12") } }
++                second = try await bundle(
++                    fixture: fresh, modelId: "tiny-r12", kvBytesCapacity: Self.healthyKV)
++                do {
++                    _ = try await real.admitChat(model: "tiny-r12:nope", hasMedia: false, hasTools: false)
++                    Issue.record("an adapter route to an attached node must refuse an unknown adapter")
++                } catch let refusal as ULIChatRefusal {
++                    #expect(refusal.status == 404, "log: \(logs.value)")
++                    #expect(refusal.code == "adapter_not_found", "log: \(logs.value)")
++                }
++            }
++            let attachedLines = logs.value.filter { $0.hasPrefix("uli-research: attached tiny-r12") }
++            #expect(attachedLines.count == 2, "the second build did not attach; log: \(logs.value)")
++            #expect(!logs.value.contains { $0.contains("a slot is already attached") }, "log: \(logs.value)")
++            await second?.bridge.shutdown()
 +        }
 +    }
 +}

@@ -1,23 +1,23 @@
-From 51e76ccff6e151b6c25f8c9f4b15a5f59e256b6d Mon Sep 17 00:00:00 2001
+From cac1862ccdd20ffc7521c9cb10baef77b2983d66 Mon Sep 17 00:00:00 2001
 From: owizdom <gokun4621@gmail.com>
 Date: Sat, 31 Oct 2026 05:57:15 +0200
 Subject: [PATCH 2/4] provider: uli research hooks, inert unless
  DARKBLOOM_ULI_RESEARCH=1
 
-the ULIResearch registry, the host protocol and its types, and the new optional parameters, with no call sites yet.
+the ULIResearch registry, the host protocol and its types, the new optional parameters and their call sites; a slot abandoned after slotDidBuild is retired.
 ---
  .../Bridge/EngineV2Bridge+Accounting.swift    |   8 +-
  .../Bridge/EngineV2Bridge+Admission.swift     |   1 +
  .../Bridge/EngineV2Bridge+Submission.swift    |  13 +-
  .../Factory/EngineV2Factory+Production.swift  |  12 +-
- .../Engine/Factory/EngineV2SlotFactory.swift  |  24 +++-
+ .../Engine/Factory/EngineV2SlotFactory.swift  |  29 ++++-
  ...odelBatchSchedulerEngine+Translation.swift |   3 +
  .../MultiModelBatchSchedulerEngine.swift      |   3 +-
  .../ProviderCore/Research/ULIResearch.swift   | 116 ++++++++++++++++++
  .../Server/LocalChatRequest.swift             |   2 +-
  .../Server/LocalChatUploadResponder.swift     |  17 +++
- .../Server/StandaloneServer.swift             |   6 +-
- 11 files changed, 190 insertions(+), 15 deletions(-)
+ .../Server/StandaloneServer.swift             |   8 +-
+ 11 files changed, 197 insertions(+), 15 deletions(-)
  create mode 100644 provider-swift/Sources/ProviderCore/Research/ULIResearch.swift
 
 diff --git a/provider-swift/Sources/ProviderCore/Inference/Engine/Bridge/EngineV2Bridge+Accounting.swift b/provider-swift/Sources/ProviderCore/Inference/Engine/Bridge/EngineV2Bridge+Accounting.swift
@@ -160,7 +160,7 @@ index 523f05e8f..625966894 100644
          if let glmNative, let protected = model as? GLM5NextProtectedModel {
              glmOwner = GLM5NextNativeOperationOwner(model: protected, resources: glmNative, engine: engine)
 diff --git a/provider-swift/Sources/ProviderCore/Inference/Engine/Factory/EngineV2SlotFactory.swift b/provider-swift/Sources/ProviderCore/Inference/Engine/Factory/EngineV2SlotFactory.swift
-index faec07ae7..92a3ec8c1 100644
+index faec07ae7..5d68865c8 100644
 --- a/provider-swift/Sources/ProviderCore/Inference/Engine/Factory/EngineV2SlotFactory.swift
 +++ b/provider-swift/Sources/ProviderCore/Inference/Engine/Factory/EngineV2SlotFactory.swift
 @@ -271,6 +271,14 @@ enum EngineV2SlotFactory {
@@ -199,17 +199,29 @@ index faec07ae7..92a3ec8c1 100644
              }
          }
  
-@@ -611,6 +622,9 @@ enum EngineV2SlotFactory {
+@@ -611,6 +622,13 @@ enum EngineV2SlotFactory {
              prefixCacheConstructionFailure: attentionPreparation.status.failure,
              emitTelemetry: emitTelemetry,
              makeEngine: makeEngine)
++        var uliRetireOnUnwind = false
 +        if uliObserver != nil, let engine = uliBuiltEngine.engine {
 +            ULIResearch.host?.slotDidBuild(modelId: modelId, engine: engine)
++            uliRetireOnUnwind = true
 +        }
++        // Any throw after slotDidBuild abandons the slot: release the host's node exactly once.
++        defer { if uliRetireOnUnwind { ULIResearch.host?.slotDidRetire(modelId: modelId) } }
          await bridge.installGLM5NextStepSetup(bytes: glm5NextStepSetupBytes)
  
          do {
-@@ -700,3 +714,9 @@ enum EngineV2SlotFactory {
+@@ -657,6 +675,7 @@ enum EngineV2SlotFactory {
+                 + "reason=\(reason) source=\(mtpStatus.source?.rawValue ?? "none") "
+                 + "revision=\(revision) artifact_bytes=\(mtpStatus.artifactBytes) "
+                 + "assistant_bytes=\(mtpStatus.assistantBytes)")
++        uliRetireOnUnwind = false
+         return ProviderEngineBundle(
+             bridge: bridge,
+             assistant: assistantHandle,
+@@ -700,3 +719,9 @@ enum EngineV2SlotFactory {
              pagedPoolDType: resolvedKind == .paged ? pagedPoolDType : nil)
      }
  }
@@ -411,7 +423,7 @@ index cde4a78e2..ab2ce4f74 100644
          // body-limit collection and ordinary request decoding. Exact raw bytes
          // retain controls that the upstream request type deliberately omits.
 diff --git a/provider-swift/Sources/ProviderCore/Server/StandaloneServer.swift b/provider-swift/Sources/ProviderCore/Server/StandaloneServer.swift
-index 40966cc3c..476e670b8 100644
+index 40966cc3c..11989b11d 100644
 --- a/provider-swift/Sources/ProviderCore/Server/StandaloneServer.swift
 +++ b/provider-swift/Sources/ProviderCore/Server/StandaloneServer.swift
 @@ -713,6 +713,7 @@ public actor StandaloneServer {
@@ -422,7 +434,16 @@ index 40966cc3c..476e670b8 100644
              slotReservations.removeValue(forKey: key)
          }
  
-@@ -1498,6 +1499,7 @@ public actor StandaloneServer {
+@@ -1349,6 +1350,8 @@ public actor StandaloneServer {
+     private func unwindBuiltSlotAndRegrow(
+         bundle: ProviderEngineBundle, newcomer: EngineV2NewcomerBox
+     ) async throws {
++        // The built slot never serves: release the research host's node, once per unwind.
++        ULIResearch.host?.slotDidRetire(modelId: bundle.bridge.modelId)
+         do { try await GLM5NextRetirement.beforeRelease(bundle.bridge) }
+         catch {
+             GLM5NextLoadFaultState.retain([bundle, newcomer])
+@@ -1498,6 +1501,7 @@ public actor StandaloneServer {
          await ModelContainerLoading.releaseExternalResources(in: slots[evictKey]?.container)
          guard slots[evictKey]?.bridge === bridge else { return false }
          slots.removeValue(forKey: evictKey)
@@ -430,7 +451,7 @@ index 40966cc3c..476e670b8 100644
          // Mandatory: freed weights linger in MLX's pool (GPU.cacheMemory), which
          // availableMemoryGb / GlobalKVCacheBudget now count as used — without this
          // the next load's gate and the surviving model's KV budget don't see the
-@@ -1907,10 +1909,10 @@ public actor StandaloneServer {
+@@ -1907,10 +1911,10 @@ public actor StandaloneServer {
                      weightsGb: estimatedLoadGb,
                      // Cap-aware: activation reserve + min serveable KV, so a model
                      // that loads can actually serve (matches the runtime KV gate).
