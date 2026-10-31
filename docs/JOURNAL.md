@@ -591,3 +591,4 @@ milestone; log entries are never edited.
 ### 2026-10-31
 
 - Roadmap approved by Wisdom Okechukwu ([roadmap](roadmap.md)). M3 comes next, as spec 0001 planned, then Phase 0.
+- M3 wave 0: scouts S7 to S10 (`claude-haiku-5-5`, read-only) on d-inference `bab16fe8a` and `6ffeaf06c`; answers in [the M3 scout report](reports/2026-10-31-m3-scouts-s7-s10.md). [Design 0006](design/0006-m3-darkbloom-provider-patch.md) proposed, awaiting the approver on D1 to D5.
