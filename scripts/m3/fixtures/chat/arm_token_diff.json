@@ -1,0 +1,162 @@
+[
+ {
+  "content": "activate_my_card",
+  "tokens": [
+   "act",
+   "ivate_my_card"
+  ],
+  "prompt_tokens": 40
+ },
+ {
+  "content": "card_arrival",
+  "tokens": [
+   "car",
+   "d_arrival"
+  ],
+  "prompt_tokens": 41
+ },
+ {
+  "content": "lost_or_stolen_card",
+  "tokens": [
+   "los",
+   "t_or_stolen_card"
+  ],
+  "prompt_tokens": 42
+ },
+ {
+  "content": "exchange_rate",
+  "tokens": [
+   "exc",
+   "hange_rate"
+  ],
+  "prompt_tokens": 43
+ },
+ {
+  "content": "activate_my_card",
+  "tokens": [
+   "act",
+   "ivate_my_card"
+  ],
+  "prompt_tokens": 44
+ },
+ {
+  "content": "card_arrival",
+  "tokens": [
+   "car",
+   "d_arrival"
+  ],
+  "prompt_tokens": 45
+ },
+ {
+  "content": "lost_or_stolen_card",
+  "tokens": [
+   "los",
+   "t_or_stolen_card"
+  ],
+  "prompt_tokens": 46
+ },
+ {
+  "content": "exchange_rate",
+  "tokens": [
+   "exc",
+   "hange_ratex"
+  ],
+  "prompt_tokens": 47
+ },
+ {
+  "content": "activate_my_card",
+  "tokens": [
+   "act",
+   "ivate_my_card"
+  ],
+  "prompt_tokens": 48
+ },
+ {
+  "content": "card_arrival",
+  "tokens": [
+   "car",
+   "d_arrival"
+  ],
+  "prompt_tokens": 49
+ },
+ {
+  "content": "lost_or_stolen_card",
+  "tokens": [
+   "los",
+   "t_or_stolen_card"
+  ],
+  "prompt_tokens": 50
+ },
+ {
+  "content": "exchange_rate",
+  "tokens": [
+   "exc",
+   "hange_rate"
+  ],
+  "prompt_tokens": 51
+ },
+ {
+  "content": "activate_my_card",
+  "tokens": [
+   "act",
+   "ivate_my_card"
+  ],
+  "prompt_tokens": 52
+ },
+ {
+  "content": "card_arrival",
+  "tokens": [
+   "car",
+   "d_arrival"
+  ],
+  "prompt_tokens": 53
+ },
+ {
+  "content": "lost_or_stolen_card",
+  "tokens": [
+   "los",
+   "t_or_stolen_card"
+  ],
+  "prompt_tokens": 54
+ },
+ {
+  "content": "exchange_rate",
+  "tokens": [
+   "exc",
+   "hange_rate"
+  ],
+  "prompt_tokens": 55
+ },
+ {
+  "content": "activate_my_card",
+  "tokens": [
+   "act",
+   "ivate_my_card"
+  ],
+  "prompt_tokens": 56
+ },
+ {
+  "content": "card_arrival",
+  "tokens": [
+   "car",
+   "d_arrival"
+  ],
+  "prompt_tokens": 57
+ },
+ {
+  "content": "lost_or_stolen_card",
+  "tokens": [
+   "los",
+   "t_or_stolen_card"
+  ],
+  "prompt_tokens": 58
+ },
+ {
+  "content": "exchange_rate",
+  "tokens": [
+   "exc",
+   "hange_rate"
+  ],
+  "prompt_tokens": 59
+ }
+]

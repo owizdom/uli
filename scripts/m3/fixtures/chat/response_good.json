@@ -1,0 +1,30 @@
+{
+ "id": "c1",
+ "choices": [
+  {
+   "index": 0,
+   "message": {
+    "role": "assistant",
+    "content": "card_arrival"
+   },
+   "logprobs": {
+    "content": [
+     {
+      "token": "card",
+      "logprob": -0.1
+     },
+     {
+      "token": "_arrival",
+      "logprob": -0.2
+     }
+    ]
+   },
+   "finish_reason": "stop"
+  }
+ ],
+ "usage": {
+  "prompt_tokens": 57,
+  "completion_tokens": 2,
+  "total_tokens": 59
+ }
+}
