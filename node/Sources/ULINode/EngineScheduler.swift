@@ -113,6 +113,20 @@ public final class EngineScheduler: ServingScheduler, @unchecked Sendable {
         let fail: @Sendable (Error) -> Void
     }
 
+    private struct HostedBinding {
+        var adapter: AdapterID?
+        /// Holds an admission, returned at unbind or rebind.
+        var holds: Bool
+        var failed = false
+    }
+
+    /// One `admitHosted` call: first waiting for room, then waiting for a load.
+    private final class HostedAdmit: @unchecked Sendable {
+        let adapter: AdapterID
+        var cont: CheckedContinuation<Void, Error>?
+        init(_ adapter: AdapterID) { self.adapter = adapter }
+    }
+
     private final class PieceResult: @unchecked Sendable {
         var report: MicroStepReport?
         var error: Error?
@@ -125,8 +139,10 @@ public final class EngineScheduler: ServingScheduler, @unchecked Sendable {
     private let store: AdapterStore?
     private let config: EngineSchedulerConfig
     private let gate: TrainingGate
-    private let engine: EngineV2
+    private var engineRef: EngineV2?
     private let observer: Observer
+    private let hosted: Bool
+    private var engine: EngineV2? { lock.withLock { engineRef } }
 
     private let lock = NSLock()
     // Guarded by `lock`.
@@ -171,6 +187,12 @@ public final class EngineScheduler: ServingScheduler, @unchecked Sendable {
     private var finishedIdleJobs: [@Sendable () -> Void] = []
     /// How each trainer's job ended; the trainer is held so its identity stays unique.
     private var jobEnds: [ObjectIdentifier: (trainer: Trainer, end: JobEnd)] = [:]
+    // Hosted mode (guarded by `lock`).
+    private var bindings: [UInt64: HostedBinding] = [:]
+    /// Pinned admissions no `bindHosted` has consumed yet.
+    private var hostedFree: [AdapterID: Int] = [:]
+    private var admitWaiters: [HostedAdmit] = []
+    private var hostedLoads: [HostedAdmit] = []
 
     // Training thread handoff.
     private let pieceStart = DispatchSemaphore(value: 0)
@@ -222,7 +244,7 @@ public final class EngineScheduler: ServingScheduler, @unchecked Sendable {
         scheduling.maxPrefillRowsPerStep = 1
 
         let observer = Observer()
-        self.engine = EngineV2(
+        self.engineRef = EngineV2(
             model: CBv2SteppableLanguageModelAdapter(model),
             layerKinds: kinds,
             backend: CBv2ContiguousKVBackend(
@@ -236,6 +258,7 @@ public final class EngineScheduler: ServingScheduler, @unchecked Sendable {
             mtpConfig: CBv2MTPConfig(),
             loopObserver: observer)
         self.observer = observer
+        self.hosted = false
         self.base = base
         self.bank = bank
         self.store = store
@@ -246,9 +269,6 @@ public final class EngineScheduler: ServingScheduler, @unchecked Sendable {
 
     // MARK: Hosted mode (design 0006 section 10.8)
 
-    // Declarations only, from track C6. The bodies throw `ULIError.unimplemented` or refuse
-    // until track F29 implements them; the signatures are the contract.
-
     /// Builds no engine. Pass `loopObserver` to the host's EngineV2 initializer, call
     /// `attachEngine(_:)` once, then `start()`. Reads only `maxAdaptersPerBatch` and
     /// `trainingHeadroomBytes` from `config`.
@@ -256,35 +276,189 @@ public final class EngineScheduler: ServingScheduler, @unchecked Sendable {
         hosting base: BaseModel, bank: AdapterBank, store: AdapterStore,
         config: EngineSchedulerConfig = .init(), gate: TrainingGate
     ) throws {
-        throw ULIError.unimplemented
+        guard config.maxAdaptersPerBatch >= 1 else {
+            throw ULIError.invalidConfig("maxAdaptersPerBatch must be at least 1")
+        }
+        if store.residentLimit < config.maxAdaptersPerBatch + 1 {
+            throw ULIError.invalidConfig(
+                "store maxResident \(store.residentLimit) is below maxAdaptersPerBatch + 1 (\(config.maxAdaptersPerBatch + 1)): the trainer pins one slot")
+        }
+        let observer = Observer()
+        self.observer = observer
+        self.hosted = true
+        self.base = base
+        self.bank = bank
+        self.store = store
+        self.config = config
+        self.gate = gate
+        observer.attach(self)
     }
 
-    public var isHosted: Bool { false }
+    public var isHosted: Bool { hosted }
 
     /// The observer this scheduler answers through, in both modes.
     public var loopObserver: any CBv2LoopObserver { observer }
 
     /// Hosted only, once; otherwise ULIError.invalidConfig.
     public func attachEngine(_ engine: EngineV2) throws {
-        throw ULIError.unimplemented
+        guard hosted else {
+            throw ULIError.invalidConfig("attachEngine is for a scheduler built with init(hosting:)")
+        }
+        try lock.withLock {
+            guard engineRef == nil else { throw ULIError.invalidConfig("an engine is already attached") }
+            engineRef = engine
+        }
     }
 
     /// Validates, waits for room under `maxAdaptersPerBatch`, loads at the next idle call or
     /// forward boundary if needed, and pins. Consumed by one `bindHosted` naming the adapter,
     /// or returned by `releaseHosted`.
     public func admitHosted(_ adapter: AdapterID) async throws {
-        throw ULIError.unimplemented
+        guard hosted, let store else {
+            throw ULIError.invalidConfig("admitHosted needs a scheduler built with init(hosting:)")
+        }
+        if effectiveUntargeted() > 0 { failAdapterRequestsClosed() }
+        try lock.withLock {
+            if stopRequested { throw ULIError.stopped }
+            if adapterRequestsDisabled { throw ULIError.adapterRowMismatch }
+            if adapter == trainerAdapter { throw ULIError.adapterNotServable(adapter) }
+            _ = try AdapterStore.validate(adapter.raw)
+            if !store.storedIDs.contains(adapter) { throw ULIError.unknownAdapter(adapter) }
+        }
+        let ticket = HostedAdmit(adapter)
+        // Room under the batch cap; the slot is counted when this returns.
+        try await withCheckedThrowingContinuation { (c: CheckedContinuation<Void, Error>) in
+            lock.lock()
+            if stopRequested {
+                lock.unlock()
+                c.resume(throwing: ULIError.stopped)
+            } else if fitsAdapter(adapter) {
+                adapterCounts[adapter, default: 0] += 1
+                lock.unlock()
+                c.resume()
+            } else {
+                ticket.cont = c
+                admitWaiters.append(ticket)
+                lock.unlock()
+            }
+        }
+        do {
+            if !store.pinIfResident(adapter) {
+                if lock.withLock({ !started }) {
+                    try store.acquire(adapter)
+                } else {
+                    // Loaded by the training thread at an idle call or forward boundary, which
+                    // also records the free admission.
+                    try await withCheckedThrowingContinuation { (c: CheckedContinuation<Void, Error>) in
+                        lock.lock()
+                        if stopRequested {
+                            lock.unlock()
+                            c.resume(throwing: ULIError.stopped)
+                        } else {
+                            ticket.cont = c
+                            hostedLoads.append(ticket)
+                            lock.unlock()
+                        }
+                    }
+                    return
+                }
+            }
+            let stoppedNow = lock.withLock { () -> Bool in
+                if stopRequested { return true }
+                hostedFree[adapter, default: 0] += 1
+                return false
+            }
+            if stoppedNow {
+                store.release(adapter)
+                throw ULIError.stopped
+            }
+        } catch {
+            dropAdmission(adapter, pinned: false)
+            throw error
+        }
     }
 
-    public func releaseHosted(_ adapter: AdapterID) {}
+    public func releaseHosted(_ adapter: AdapterID) {
+        let had = lock.withLock { () -> Bool in
+            guard let n = hostedFree[adapter], n > 0 else { return false }
+            hostedFree[adapter] = n > 1 ? n - 1 : nil
+            return true
+        }
+        if had { dropAdmission(adapter, pinned: true) }
+    }
 
     /// Every request the host submits to the engine, before its submit. Rebinding a bound id
     /// replaces its binding and returns the old binding's admission.
-    public func bindHosted(_ id: CBv2RequestID, adapter: AdapterID?) {}
+    public func bindHosted(_ id: CBv2RequestID, adapter: AdapterID?) {
+        let returned: AdapterID? = lock.withLock {
+            var holds = false
+            if let adapter, let n = hostedFree[adapter], n > 0 {
+                hostedFree[adapter] = n > 1 ? n - 1 : nil
+                holds = true
+            }
+            let old = bindings.updateValue(
+                HostedBinding(adapter: adapter, holds: holds), forKey: id.raw)
+            if old == nil { outstanding += 1 }
+            logLocked("bind", [id.raw])
+            return old?.holds == true ? old?.adapter : nil
+        }
+        if let returned { dropAdmission(returned, pinned: true) }
+    }
 
     /// The host dropped the request: removes its binding and returns its admission.
     /// Unknown ids do nothing.
-    public func unbindHosted(_ id: CBv2RequestID) {}
+    public func unbindHosted(_ id: CBv2RequestID) {
+        let returned: AdapterID? = lock.withLock {
+            guard let old = bindings.removeValue(forKey: id.raw) else { return nil }
+            outstanding -= 1
+            logLocked("unbind", [id.raw])
+            return old.holds ? old.adapter : nil
+        }
+        if let returned { dropAdmission(returned, pinned: true) }
+    }
+
+    private func fitsAdapter(_ adapter: AdapterID) -> Bool {
+        adapterCounts[adapter, default: 0] > 0 || adapterCounts.count < config.maxAdaptersPerBatch
+    }
+
+    /// Gives back one admission's cap slot and, when it holds a pin, the pin; then lets waiting
+    /// admits in.
+    private func dropAdmission(_ adapter: AdapterID, pinned: Bool) {
+        lock.withLock {
+            if let n = adapterCounts[adapter] { adapterCounts[adapter] = n > 1 ? n - 1 : nil }
+        }
+        if pinned { store?.release(adapter) }
+        drainAdmitWaiters()
+    }
+
+    private func drainAdmitWaiters() {
+        while true {
+            lock.lock()
+            guard !stopRequested,
+                let index = admitWaiters.firstIndex(where: { fitsAdapter($0.adapter) })
+            else {
+                lock.unlock()
+                return
+            }
+            let ticket = admitWaiters.remove(at: index)
+            adapterCounts[ticket.adapter, default: 0] += 1
+            let c = ticket.cont
+            ticket.cont = nil
+            lock.unlock()
+            c?.resume()
+        }
+    }
+
+    /// Marks a bound request failed and has the engine drop it at its next step boundary.
+    private func failBinding(_ id: UInt64) {
+        let marked = lock.withLock { () -> Bool in
+            guard var b = bindings[id], !b.failed else { return false }
+            b.failed = true
+            bindings[id] = b
+            return true
+        }
+        if marked { cancelAtEngine(id) }
+    }
 
     // MARK: ServingScheduler
 
@@ -293,7 +467,7 @@ public final class EngineScheduler: ServingScheduler, @unchecked Sendable {
         if started || stopRequested { lock.unlock(); return }
         started = true
         lock.unlock()
-        if let limit = config.mlxCacheLimitBytes { Memory.cacheLimit = limit }
+        if !hosted, let limit = config.mlxCacheLimitBytes { Memory.cacheLimit = limit }
         (base.model as Module).train(false)
         threadGroup.enter()
         let thread = Thread { [self] in
@@ -307,13 +481,14 @@ public final class EngineScheduler: ServingScheduler, @unchecked Sendable {
 
     public func stop() async {
         lock.withLock { stopRequested = true }
-        await engine.shutdown()
+        if !hosted { await engine?.shutdown() }
         let (all, wasStarted, queued) = lock.withLock { () -> ([Record], Bool, [IdleJob]) in
             stopped = true
             defer { idleJobs = [] }
             return (Array(records.values), started, idleJobs)
         }
         for job in queued { job.fail(ULIError.stopped) }
+        if hosted { dropHostedState() }
         resumeFinishedIdleJobs()
         for rec in all { complete(rec, .failure(ULIError.stopped)) }
         if wasStarted {
@@ -337,6 +512,31 @@ public final class EngineScheduler: ServingScheduler, @unchecked Sendable {
         releaseTrainerPin()
         for t in dropped { t.discardSuspended() }
         for w in waiters { w.resume() }
+    }
+
+    /// Hosted stop: fails waiting admits, drops bindings and pins.
+    private func dropHostedState() {
+        let (tickets, pins) = lock.withLock { () -> ([HostedAdmit], [AdapterID]) in
+            var pins: [AdapterID] = []
+            for (adapter, n) in hostedFree { pins += Array(repeating: adapter, count: n) }
+            for b in bindings.values where b.holds { if let a = b.adapter { pins.append(a) } }
+            let tickets = admitWaiters + hostedLoads
+            admitWaiters = []
+            hostedLoads = []
+            hostedFree = [:]
+            bindings = [:]
+            adapterCounts = [:]
+            outstanding = 0
+            return (tickets, pins)
+        }
+        for ticket in tickets {
+            let c = lock.withLock { () -> CheckedContinuation<Void, Error>? in
+                defer { ticket.cont = nil }
+                return ticket.cont
+            }
+            c?.resume(throwing: ULIError.stopped)
+        }
+        for adapter in pins { store?.release(adapter) }
     }
 
     public func submit(_ request: InferenceRequest) -> CompletionHandle {
@@ -434,6 +634,10 @@ public final class EngineScheduler: ServingScheduler, @unchecked Sendable {
     /// Cancels a live request at the engine's next step boundary; its handle fails with
     /// `ULIError.cancelled`. A request still waiting in uli's own queue fails at once.
     public func cancel(_ id: UInt64) {
+        if hosted {
+            if lock.withLock({ bindings[id] != nil }) { cancelAtEngine(id) }
+            return
+        }
         lock.lock()
         guard let rec = records[id], !rec.done else { lock.unlock(); return }
         if rec.failure == nil { rec.failure = ULIError.cancelled }
@@ -450,7 +654,7 @@ public final class EngineScheduler: ServingScheduler, @unchecked Sendable {
 
     public var stats: EngineStats {
         let untargeted = effectiveUntargeted()
-        let packed = engine.packedPrefillActivity().groupsExecuted
+        let packed = engine?.packedPrefillActivity().groupsExecuted ?? 0
         return lock.withLock {
             EngineStats(
                 idleCalls: idleCallCount, piecesRun: piecesRunCount, forwards: forwardCount,
@@ -476,7 +680,7 @@ public final class EngineScheduler: ServingScheduler, @unchecked Sendable {
     /// Makes the node behave as if `EngineV2.untargetedForwardCount` were at least `n`.
     func testForceUntargetedForwards(_ n: Int) { lock.withLock { forcedUntargeted = n } }
 
-    func mtpMetricsSnapshot() -> CBv2MTPMetrics? { engine.mtpMetricsSnapshot() }
+    func mtpMetricsSnapshot() -> CBv2MTPMetrics? { engine?.mtpMetricsSnapshot() }
 
     func usage(of id: UInt64) -> CBv2Usage? { lock.withLock { usages[id] } }
 
@@ -484,7 +688,7 @@ public final class EngineScheduler: ServingScheduler, @unchecked Sendable {
 
     private func effectiveUntargeted() -> Int {
         noteEngineCall()
-        let engineCount = engine.untargetedForwardCount
+        let engineCount = engine?.untargetedForwardCount ?? 0
         return lock.withLock {
             cachedEngineUntargeted = max(cachedEngineUntargeted, engineCount)
             return max(cachedEngineUntargeted, forcedUntargeted)
@@ -528,6 +732,10 @@ public final class EngineScheduler: ServingScheduler, @unchecked Sendable {
     }
 
     private func enqueue(_ request: InferenceRequest, _ sink: Sink) {
+        if hosted {
+            sink.finish(.failure(ULIError.invalidConfig("a hosted scheduler does not accept submit; the host submits to the engine")))
+            return
+        }
         let rec = Record(
             request: request, enqueued: DispatchTime.now().uptimeNanoseconds, sink: sink)
         if request.adapter != nil, effectiveUntargeted() > 0 { failAdapterRequestsClosed() }
@@ -605,10 +813,10 @@ public final class EngineScheduler: ServingScheduler, @unchecked Sendable {
     private func cancelAtEngine(_ id: UInt64) {
         let inIdle = lock.withLock { idleThread == Thread.current }
         if inIdle {
-            drainQueue.async { [self] in engine.cancel(CBv2RequestID(id)) }
+            drainQueue.async { [self] in engine?.cancel(CBv2RequestID(id)) }
         } else {
             noteEngineCall()
-            engine.cancel(CBv2RequestID(id))
+            engine?.cancel(CBv2RequestID(id))
         }
     }
 
@@ -633,6 +841,10 @@ public final class EngineScheduler: ServingScheduler, @unchecked Sendable {
             sampling: CBv2SamplingParams(temperature: request.temperature, topP: request.topP),
             maxTokens: request.maxTokens, stopTokens: request.stopTokens,
             prefixCacheEnabled: false)
+        guard let engine else {
+            complete(rec, .failure(ULIError.invalidConfig("no engine attached")))
+            return
+        }
         do {
             lock.withLock { rec.handedOver = true }
             let events = try engine.submit(wire)
@@ -758,8 +970,10 @@ public final class EngineScheduler: ServingScheduler, @unchecked Sendable {
         lock.lock()
         adapterRequestsDisabled = true
         let victims = records.values.filter { $0.request.adapter != nil && !$0.done }
+        let boundVictims = bindings.filter { $0.value.adapter != nil && !$0.value.failed }.map(\.key)
         lock.unlock()
         for rec in victims { fail(rec, ULIError.adapterRowMismatch) }
+        for id in boundVictims { failBinding(id) }
     }
 
     // MARK: Observer: forwards
@@ -775,10 +989,12 @@ public final class EngineScheduler: ServingScheduler, @unchecked Sendable {
         currentRows = ids
         logLocked("forwardBegin", ids)
         let found = ids.map { records[$0] }
+        let boundAdapters: [AdapterID?] = hosted
+            ? ids.map { id in bindings[id].flatMap { $0.failed ? nil : $0.adapter } } : []
         lock.unlock()
 
-        var adapters: [AdapterID?] = []
-        for rec in found {
+        var adapters: [AdapterID?] = boundAdapters
+        for rec in found where !hosted {
             guard let rec, let adapter = rec.request.adapter,
                 lock.withLock({ rec.failure == nil })
             else {
@@ -795,7 +1011,7 @@ public final class EngineScheduler: ServingScheduler, @unchecked Sendable {
             try bank.bindRows(adapters)
         } catch {
             for (index, adapter) in adapters.enumerated() where adapter != nil {
-                if let rec = found[index] { fail(rec, error) }
+                if hosted { failBinding(ids[index]) } else if let rec = found[index] { fail(rec, error) }
             }
         }
     }
@@ -810,8 +1026,10 @@ public final class EngineScheduler: ServingScheduler, @unchecked Sendable {
         let victims =
             faulted
             ? rows.compactMap { records[$0] }.filter { $0.request.adapter != nil } : []
+        let boundVictims = faulted ? rows.filter { bindings[$0]?.adapter != nil } : []
         lock.unlock()
         for rec in victims { fail(rec, ULIError.adapterRowMismatch) }
+        for id in boundVictims { failBinding(id) }
         // Design 0004 amendment 4: a pending adapter load runs here, at the forward boundary,
         // on the training thread while the engine queue waits. One load per boundary, so a
         // continuously busy engine cannot starve it.
@@ -944,6 +1162,19 @@ public final class EngineScheduler: ServingScheduler, @unchecked Sendable {
     /// request to the engine (the idle call may not call EngineV2). True when it ran work.
     private func loadOne() -> Bool {
         lock.lock()
+        if started, !stopRequested, !hostedLoads.isEmpty, let store {
+            let ticket = hostedLoads.removeFirst()
+            logLocked("adapterLoad")
+            lock.unlock()
+            nonisolated(unsafe) var failure: Error?
+            let began = DispatchTime.now().uptimeNanoseconds
+            runOnTrainingThread {
+                do { try store.acquire(ticket.adapter) } catch { failure = error }
+            }
+            lock.withLock { loadNanos.append(DispatchTime.now().uptimeNanoseconds - began) }
+            finishHostedLoad(ticket, failure, store)
+            return true
+        }
         guard started, !stopRequested, let rec = loading.first(where: { !$0.done }),
             let adapter = rec.request.adapter, let store
         else {
@@ -965,6 +1196,22 @@ public final class EngineScheduler: ServingScheduler, @unchecked Sendable {
             drainQueue.async { [self] in handOver(rec) }
         }
         return true
+    }
+
+    private func finishHostedLoad(_ ticket: HostedAdmit, _ failure: Error?, _ store: AdapterStore) {
+        let (c, outcome) = lock.withLock { () -> (CheckedContinuation<Void, Error>?, Error?) in
+            defer { ticket.cont = nil }
+            if let failure { return (ticket.cont, failure) }
+            if stopRequested { return (ticket.cont, ULIError.stopped) }
+            hostedFree[ticket.adapter, default: 0] += 1
+            return (ticket.cont, nil)
+        }
+        if let outcome {
+            if failure == nil { store.release(ticket.adapter) }
+            c?.resume(throwing: outcome)
+        } else {
+            c?.resume()
+        }
     }
 
     /// Gives back the pin held on the attached trainer's adapter.
@@ -1001,7 +1248,9 @@ public final class EngineScheduler: ServingScheduler, @unchecked Sendable {
         }
     }
 
-    fileprivate func lockedOutstanding() -> Int { lock.withLock { outstanding } }
+    fileprivate func lockedOutstanding() -> Int {
+        lock.withLock { outstanding + admitWaiters.count + hostedLoads.count }
+    }
 
     /// Records how a trainer detached from the job ended; the caller holds `lock`.
     private func recordDetach(_ t: Trainer) {
