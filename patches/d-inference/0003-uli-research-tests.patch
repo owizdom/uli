@@ -1,7 +1,7 @@
-From c35018f362ae9dc612c03ca6c77d0f0dab2227f5 Mon Sep 17 00:00:00 2001
+From 750ea94f3497b321d47c240b938cabdf352fd374 Mon Sep 17 00:00:00 2001
 From: owizdom <gokun4621@gmail.com>
 Date: Sat, 31 Oct 2026 06:20:13 +0200
-Subject: [PATCH] provider: uli research tests
+Subject: [PATCH 4/4] provider: uli research tests
 
 R1 to R11 and L1 in a ULIResearchTests target, with a tiny Qwen3.5 vision fixture. ULI_ONLY_RESEARCH_TESTS=1 builds that target alone.
 ---

@@ -1,7 +1,7 @@
-From d258a7937403e703c8603671d3a475f09855dab9 Mon Sep 17 00:00:00 2001
+From 95674bab86dce2d7301fdea5b637c506f713b281 Mon Sep 17 00:00:00 2001
 From: owizdom <gokun4621@gmail.com>
 Date: Sat, 31 Oct 2026 05:17:32 +0200
-Subject: [PATCH] provider: build on swift 6.3 again
+Subject: [PATCH 1/4] provider: build on swift 6.3 again
 
 two closures named a property that a local of the same name shadows; swift 6.4 accepts both, swift 6.3 rejects them. name the property through self.
 ---
