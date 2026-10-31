@@ -53,7 +53,6 @@ Exit: one job runs in local direct mode on a Mac that meets the model's memory f
 
 Make the measured system safe to leave running and close the paper's main caveat.
 
-- Fix the gate stall: pause on critical pressure, or on warning only while available memory is low, and log the reason for every pause.
 - Guard job ids so a crafted id cannot reach outside the jobs folder; fill the progress fields `uli watch` shows during training.
 - Train under live traffic: a full Banking77 job while the A2 load generator runs, overnight.
 - Measure the batch shape customers will send: short prompts, label-sized answers, requests and tokens per second on the 16 GiB Mac.
