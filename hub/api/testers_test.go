@@ -335,3 +335,64 @@ func TestTK8(t *testing.T) {
 		t.Fatalf("tester no longer sees the node: %s", body)
 	}
 }
+
+func TestTK10(t *testing.T) {
+	h := newTKHub(t)
+	old := h.tester("alice")
+	h.create(old, "a-job")
+	if _, err := api.AddTester(h.dir, "alice"); err == nil {
+		t.Fatalf("AddTester on an active name was accepted")
+	}
+	if err := api.RevokeTester(h.dir, "alice"); err != nil {
+		t.Fatalf("RevokeTester: %v", err)
+	}
+	fresh := h.tester("alice")
+	if fresh == old {
+		t.Fatalf("re-issued key equals the old key")
+	}
+	wantNames(t, "alice, new key", h.jobNames(fresh), "a-job")
+	status, body := h.do(old, "GET", "/v1/jobs", nil, nil)
+	tkCode(t, status, body, 401, "unauthorized")
+	if _, err := api.AddTester(h.dir, "alice"); err == nil {
+		t.Fatalf("AddTester on the re-issued active name was accepted")
+	}
+	ts, err := api.ListTesters(h.dir)
+	if err != nil || len(ts) != 1 || ts[0].Revoked {
+		t.Fatalf("ListTesters = %+v, %v; want one active alice", ts, err)
+	}
+}
+
+func TestTK11(t *testing.T) {
+	h := newTKHub(t)
+	ka := h.tester("alice")
+	kb := h.tester("bob")
+	h.create(ka, "alice-ad")
+	h.create(kb, "bob-ad")
+	hb := beat("n1", "qwen", "http://127.0.0.1:1", 0, "alice-ad", "bob-ad", "ghost")
+	hb.Adapters.Resident = []string{"alice-ad", "bob-ad", "ghost"}
+	raw, _ := json.Marshal(hb)
+	if status, body := h.do(apiKey, "POST", "/v1/nodes/n1/heartbeat", raw, nil); status != 200 {
+		t.Fatalf("heartbeat: %d %s", status, body)
+	}
+	adapters := func(key string) (stored, resident []string) {
+		status, body := h.do(key, "GET", "/v1/nodes", nil, nil)
+		if status != 200 {
+			t.Fatalf("list nodes: %d %s", status, body)
+		}
+		var ns []struct {
+			Beat struct {
+				Adapters struct{ Stored, Resident []string } `json:"adapters"`
+			} `json:"beat"`
+		}
+		if err := json.Unmarshal(body, &ns); err != nil || len(ns) != 1 {
+			t.Fatalf("decode %s: %v", body, err)
+		}
+		return ns[0].Beat.Adapters.Stored, ns[0].Beat.Adapters.Resident
+	}
+	s, r := adapters(kb)
+	wantNames(t, "bob stored", s, "bob-ad")
+	wantNames(t, "bob resident", r, "bob-ad")
+	s, r = adapters(apiKey)
+	wantNames(t, "operator stored", s, "alice-ad", "bob-ad", "ghost")
+	wantNames(t, "operator resident", r, "alice-ad", "bob-ad", "ghost")
+}
