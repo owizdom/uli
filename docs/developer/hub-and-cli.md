@@ -54,7 +54,7 @@ How to start the hub and drive a training job with `uli`. For developers with a 
 
 ## Commands
 
-Every command except `hub` and `mcp` takes `--hub URL`, default `ULI_HUB` or `http://127.0.0.1:8080`. The key comes from `ULI_API_KEY`, else `~/.uli/hub/api-key`. A missing key exits 2 before any request. `mcp` takes no flags, and a missing key there is a tool error instead; see the [MCP server](../reference/mcp.md) page.
+Every command except `hub`, `mcp` and `tester` takes `--hub URL`, default `ULI_HUB` or `http://127.0.0.1:8080`. The key comes from `ULI_API_KEY`, else `~/.uli/hub/api-key`. A missing key exits 2 before any request. `mcp` takes no flags, and a missing key there is a tool error instead; see the [MCP server](../reference/mcp.md) page. `tester` works on the hub directory, takes `--dir` instead and needs no key.
 
 | Command | Does |
 |---|---|
@@ -66,6 +66,21 @@ Every command except `hub` and `mcp` takes `--hub URL`, default `ULI_HUB` or `ht
 | `uli cancel REF` | Cancels a job |
 | `uli eval MODEL FILE [--every 5] [--system-file F] [--answers FILE] [--record REF]` | Sends every n-th row greedily with `max_tokens` 32 and prints exact-match accuracy |
 | `uli mcp` | Serves eight agent tools over stdio for an MCP client; see the [MCP server](../reference/mcp.md) page |
+| `uli tester add NAME [--dir D]` | Adds a tester key and prints it once. `NAME` follows the job name rule; the default `--dir` is `~/.uli/hub` |
+| `uli tester list [--dir D]` | Prints each tester's name and creation time, with `revoked` where it applies. It never prints a key |
+| `uli tester revoke NAME [--dir D]` | Marks the tester revoked; the key fails on the hub's next request |
+
+The tester key rules and the routes a tester may call are in the [Hub API](../reference/hub-api.md) page, under Keys.
+
+## Release, install and health scripts
+
+| Script | Does | Result |
+|---|---|---|
+| `scripts/release/build.sh OUT_DIR` | Builds `uli` for darwin/arm64 | Writes `OUT_DIR/uli-darwin-arm64` and `OUT_DIR/uli-darwin-arm64.sha256` |
+| `scripts/release/install.sh URL SHA256 [DEST_DIR]` | Downloads a build and checks its SHA-256 | Installs `uli` to `DEST_DIR`, default `$HOME/.local/bin`, with mode 755. On a mismatch it exits 1, installs nothing and leaves no temporary file |
+| `scripts/alpha/health.sh` | Asks `$ULI_HUB/v1/nodes` with `ULI_API_KEY` | Exits 0 with a live node. Exits 1 otherwise, with the reason on standard error, and posts it to `ULI_ALERT_WEBHOOK` when that is set |
+
+Each script states its usage and environment in its header comment.
 
 `eval` grades with `Grade` in `hub/cli/commands.go`: it keeps the first line of the answer, trims it and compares it to the label exactly. A failed request counts as wrong and the run continues; the command then exits non-zero without recording. `--answers FILE` writes one JSON line per graded row with `index`, `query`, `expected`, `answer`, `correct` and, for a failed request, `error`.
 
@@ -89,3 +104,4 @@ Every command except `hub` and `mcp` takes `--hub URL`, default `ULI_HUB` or `ht
 - [Design 0005](../design/0005-m2-hub-jobs-and-resume.md), section 6, for the CLI and sections 2 and 3 for the hub.
 - [Run the node](run-node.md).
 - [MCP server](../reference/mcp.md): the `uli mcp` tools, their inputs and outputs, and client configuration.
+- [Tester quickstart](../tester/quickstart.md): the install and first run for an alpha tester.

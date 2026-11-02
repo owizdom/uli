@@ -36,7 +36,7 @@ Each tool's input fields and MCP annotation hint, with required fields marked.
 | `uli_job_status` | `readOnlyHint` | `ref` (string, required): job id or job name |
 | `uli_list_jobs` | `readOnlyHint` | None |
 | `uli_cancel_job` | `destructiveHint` true | `ref` (string, required): job id or job name |
-| `uli_eval` | `destructiveHint` false | `model`, `path` (strings, required); `every` (int, optional, default 5); `record` (string, optional): job id or name |
+| `uli_eval` | `destructiveHint` false | `model`, `path` (strings, required); `every` (int, optional, default 5); `record` (string, optional): job id or name; `system` (string, optional): text sent before each row |
 | `uli_chat` | `destructiveHint` false | `model`, `message` (strings, required); `system` (string, optional, sent first) |
 | `uli_list_nodes` | `readOnlyHint` | None |
 
@@ -64,6 +64,7 @@ Behavior that the outputs do not show:
 - `uli_check_dataset` parses the file locally with `jobs.ParseDataset`. It contacts no hub and needs no key.
 - `uli_submit_job` runs the same local check as `uli submit` and refuses a file with bad rows before any request (`submitDataset`, `hub/cli/commands.go`). It waits up to `assignWait`, 10 s, for a node.
 - `uli_eval` grades every n-th row with one request per row. It writes one JSON line per graded row to `answers_path`, in the format of `uli eval --answers`. It stores a result with `record` only when every request succeeded (`eval`, `hub/cli/mcp.go`).
+- `uli_eval` with `system` sends that text as a system message before each row, as `uli eval --system-file` does. Without `system` no system message is sent (`eval`, `hub/cli/mcp.go`; `gradeRows`, `hub/cli/commands.go`). Grade a base model with the label list as `system`, and an adapter without it.
 - `uli_chat` sends `enable_thinking` false in the chat request (`ask`, `hub/cli/commands.go`).
 
 ## Errors

@@ -6,7 +6,35 @@ The routes, parameters, headers and status codes of the uli hub, for anyone writ
 
 ## Authentication
 
-Every route, including the node routes, needs `Authorization: Bearer <key>`. A missing or wrong key answers 401 `unauthorized` before the route is looked at (`Server.authorized`).
+Every route, including the node routes, needs `Authorization: Bearer <key>`. The key is the operator key or an active tester key. A missing key, or one that matches neither, answers 401 `unauthorized` before the route is looked at (`Server.authorized`, `hub/api/api.go`).
+
+## Keys
+
+| Key | Where it lives | Reaches |
+|---|---|---|
+| Operator key | `ULI_API_KEY` on the hub, else the file `api-key` in the hub directory, which the hub creates with mode 0600 on first start (`hubKey`, `hub/cli/commands.go`) | Every route |
+| Tester key | Its SHA-256 is one entry in `testers.json` in the hub directory; the key is printed once by `uli tester add` and never stored (`AddTester`, `hub/api/testers.go`) | The customer routes, as the table below sets out |
+
+`testers.json` is a JSON array of `{name, sha256, created, revoked}` objects (`tester`, `hub/api/testers.go`). `uli tester revoke` sets `revoked` (`RevokeTester`). The file is written with mode 0600 through a temporary file and a rename (`writeTesters`).
+
+The hub reads the file again when its modification time or size changes (`testerCache.lookup`), so an added or revoked key works on the next request with no restart. A revoked entry is skipped, and a file that does not parse admits no tester key. Without the file only the operator key is accepted.
+
+A job's `owner` is the tester's name. It is absent for a job the operator created (`Job.Owner`, `hub/jobs/jobs.go`).
+
+### Tester key by route
+
+Each route with a tester key. Node routes are refused for every tester.
+
+| Route | With a tester key |
+|---|---|
+| `POST /v1/jobs` | Sets `owner` to the tester's name (`createJob`, `hub/api/jobs.go`) |
+| `GET /v1/jobs` | Lists only jobs whose `owner` is the tester (`listJobs`, `visible`, `hub/api/jobs.go`) |
+| `GET /v1/jobs/{ref}`, `POST /v1/jobs/{ref}/cancel`, `POST /v1/jobs/{ref}/eval` | 404 `job_not_found` for a job owned by another tester (`getJob`, `cancelJob`, `recordEval`) |
+| `GET /v1/jobs/{ref}/dataset`, `GET` and `PUT /v1/jobs/{ref}/checkpoint`, `PUT /v1/jobs/{ref}/adapter` | 404 `job_not_found` for any job (`jobAction`, `hub/api/api.go`) |
+| `POST /v1/nodes/{node}/heartbeat`, `GET /v1/adapters/{id}` | 404 `not_found` (`ServeHTTP`, `hub/api/api.go`) |
+| `GET /v1/nodes` | The same list with `current_job` removed (`listNodes`) |
+| `POST /v1/chat/completions` with `<base>` | Proxied, as for the operator key |
+| `POST /v1/chat/completions` with `<base>:<adapter>` | 404 `adapter_not_found` when the adapter's job has another owner, whatever its state (`Server.chat`, `hub/api/nodes.go`) |
 
 ## Job ids
 
@@ -44,7 +72,7 @@ An error is `{"error": {"message", "type", "code"}}`. `type` is `invalid_request
 | Route | Body | Answer |
 |---|---|---|
 | `POST /v1/jobs?name=&base=&epochs=&decay_epochs=&learning_rate=&seed=&checkpoint_every=` | The dataset JSONL, at most 64 MiB | 201 and the job record. `name` and `base` are required; other parameters take `jobs.DefaultConfig` |
-| `GET /v1/jobs` | | Every job record, newest first |
+| `GET /v1/jobs` | | Every job record, newest first; a tester key gets its own jobs only (see Keys) |
 | `GET /v1/jobs/{ref}` | | One job record; `ref` is the job id or name |
 | `POST /v1/jobs/{ref}/cancel` | | 200 and the record |
 | `POST /v1/jobs/{ref}/eval` | `{"model", "correct", "total"}` | 200 and the record; stored as `eval.adapter` when `model` contains a colon, else `eval.base` |
@@ -64,6 +92,8 @@ Progress figures `epoch`, `percent`, `elapsedSeconds` and `etaSeconds` are compu
 | `PUT /v1/jobs/{ref}/adapter` | The trained adapter, at most 512 MiB. Header `Uli-Sha256`. The job becomes `succeeded` and its dataset and checkpoint are deleted |
 | `GET /v1/adapters/{id}` | Adapter bytes. Headers `Uli-Sha256`, `Uli-Rank`, `Uli-Scale`, `Uli-Base` |
 
+Only the operator key reaches these routes. A tester key gets 404 on each of them, as the Keys section lists.
+
 The receiver of each file checks its sha256. The hub writes through a temporary file and a rename, so a refused upload leaves the earlier file in place (`hub/store/store.go`, `writeStream`).
 
 ## Chat routing
@@ -71,7 +101,7 @@ The receiver of each file checks its sha256. The hub writes through a temporary 
 The `model` field is `<base>` or `<base>:<adapter>` (`Server.chat` in `hub/api/nodes.go`).
 
 1. An adapter id that fails the name rule answers 400.
-2. A named adapter must be stored with the same base. Otherwise a job of that name that is `queued` or `training` answers 409 `adapter_training`, and anything else answers 404 `adapter_not_found`.
+2. A named adapter must be stored with the same base. Otherwise a job of that name that is `queued` or `training` answers 409 `adapter_training`, and anything else answers 404 `adapter_not_found`. With a tester key, an adapter whose job has another owner counts as not stored (`Server.chat`).
 3. `routing.Route` picks among live nodes holding the base: adapter stored first, then lower `queueDepth`, then lower node id.
 4. When the adapter's record has a `system` text and no message has role `system`, the hub inserts that message first.
 5. The request is forwarded to the node's `/v1/chat/completions` through `httputil.ReverseProxy` with flushing on, so SSE streams through. The hub's `Authorization` header is not forwarded.
