@@ -302,6 +302,7 @@ type evalIn struct {
 	Path   string `json:"path" jsonschema:"absolute path of a chat JSONL file of held-out rows"`
 	Every  *int   `json:"every,omitempty" jsonschema:"grade every n-th row (default 5)"`
 	Record string `json:"record,omitempty" jsonschema:"job id or name to store the result on"`
+	System string `json:"system,omitempty" jsonschema:"system text sent before each row, for example the label list when grading a base model"`
 }
 
 type evalOut struct {
@@ -336,7 +337,11 @@ func (t *tools) eval(ctx context.Context, req *mcp.CallToolRequest, in evalIn) (
 			})
 		}
 	}
-	run, err := gradeRows(c, in.Model, nil, in.Path, data, every, progress)
+	var system []chatMessage
+	if in.System != "" {
+		system = []chatMessage{{"system", in.System}}
+	}
+	run, err := gradeRows(c, in.Model, system, in.Path, data, every, progress)
 	if err != nil {
 		return nil, evalOut{}, toolError(err)
 	}

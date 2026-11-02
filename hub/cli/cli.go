@@ -44,6 +44,7 @@ commands:
   chat MODEL
   cancel REF
   eval MODEL FILE [--every N] [--system-file F] [--record REF]
+  tester add|list|revoke [NAME] --dir D
   mcp   serve the tools of the commands above to an agent over stdio (MCP)
 
 every command except hub takes --hub URL (default $ULI_HUB or http://127.0.0.1:8080)
@@ -77,6 +78,8 @@ func Run(env Env) int {
 		err = runCancel(env, args)
 	case "eval":
 		err = runEval(env, args)
+	case "tester":
+		err = runTester(env, args)
 	case "mcp":
 		err = runMCP(env, args)
 	case "help", "-h", "--help":
