@@ -85,8 +85,8 @@ const (
 	badDataset  = "testdata/mcp/bad.jsonl"
 )
 
-// mcpEnv is the CLI environment for a server talking to f, with stdout captured so tests can see stray writes.
-func mcpEnv(f *fakeHub, stdout *bytes.Buffer) Env {
+// testMCPEnv is the CLI environment for a server talking to f, with stdout captured so tests can see stray writes.
+func testMCPEnv(f *fakeHub, stdout *bytes.Buffer) Env {
 	vars := hubEnv(f)
 	return Env{
 		Stdin:  strings.NewReader(""),
@@ -259,7 +259,7 @@ func jobsHub(t *testing.T, js ...jobs.Job) *fakeHub {
 
 func TestMC1(t *testing.T) {
 	f := newFakeHub(t, func(w http.ResponseWriter, r *http.Request, _ []byte) { http.NotFound(w, r) })
-	cs := mcpClient(t, mcpEnv(f, &bytes.Buffer{}))
+	cs := mcpClient(t, testMCPEnv(f, &bytes.Buffer{}))
 	res, err := cs.ListTools(context.Background(), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -342,7 +342,7 @@ func TestMC2(t *testing.T) {
 
 	t.Run("check", func(t *testing.T) {
 		f := newFakeHub(t, func(w http.ResponseWriter, r *http.Request, _ []byte) { http.NotFound(w, r) })
-		cs := mcpClient(t, mcpEnv(f, &stdout))
+		cs := mcpClient(t, testMCPEnv(f, &stdout))
 		path := absPath(t, goodDataset)
 		raw, err := os.ReadFile(path)
 		if err != nil {
@@ -376,7 +376,7 @@ func TestMC2(t *testing.T) {
 		}
 
 		f := submitHub(t)
-		cs := mcpClient(t, mcpEnv(f, &stdout))
+		cs := mcpClient(t, testMCPEnv(f, &stdout))
 		out := okResult(t, "uli_submit_job", callTool(t, cs, "uli_submit_job", args))
 		if str(t, out, "job_id") != "j-7f3a0c11" || str(t, out, "name") != "banking77" || str(t, out, "state") != "training" || str(t, out, "node") != "macbook-pro" {
 			t.Fatalf("submit output: %v", out)
@@ -456,7 +456,7 @@ func TestMC2(t *testing.T) {
 	for _, c := range statusCases {
 		t.Run("status/"+c.name, func(t *testing.T) {
 			f := jobsHub(t, c.job)
-			cs := mcpClient(t, mcpEnv(f, &stdout))
+			cs := mcpClient(t, testMCPEnv(f, &stdout))
 			for _, ref := range []string{c.job.ID, c.job.Name} {
 				out := okResult(t, "uli_job_status", callTool(t, cs, "uli_job_status", map[string]any{"ref": ref}))
 				c.check(t, out)
@@ -476,7 +476,7 @@ func TestMC2(t *testing.T) {
 		newer.ID, newer.Name = "j-00000002", "beta"
 		newer.CreatedAt = fixedNow.Add(-time.Hour)
 		f := jobsHub(t, older, newer) // the hub lists oldest first
-		cs := mcpClient(t, mcpEnv(f, &stdout))
+		cs := mcpClient(t, testMCPEnv(f, &stdout))
 		out := okResult(t, "uli_list_jobs", callTool(t, cs, "uli_list_jobs", nil))
 		rows := list(t, out, "jobs")
 		if len(rows) != 2 {
@@ -503,7 +503,7 @@ func TestMC2(t *testing.T) {
 			}
 			http.NotFound(w, r)
 		})
-		cs := mcpClient(t, mcpEnv(f, &stdout))
+		cs := mcpClient(t, testMCPEnv(f, &stdout))
 		out := okResult(t, "uli_list_nodes", callTool(t, cs, "uli_list_nodes", nil))
 		rows := list(t, out, "nodes")
 		if len(rows) != 2 {
@@ -544,7 +544,7 @@ func TestMC2(t *testing.T) {
 			t.Fatalf("CLI: %+v", r)
 		}
 		f := newFakeHub(t, handler)
-		cs := mcpClient(t, mcpEnv(f, &stdout))
+		cs := mcpClient(t, testMCPEnv(f, &stdout))
 		out := okResult(t, "uli_cancel_job", callTool(t, cs, "uli_cancel_job", map[string]any{"ref": "banking77"}))
 		if str(t, out, "state") != "cancelled" || str(t, out, "id") != "j-7f3a0c11" || str(t, out, "name") != "banking77" {
 			t.Fatalf("cancel output: %v", out)
@@ -564,7 +564,7 @@ func TestMC2(t *testing.T) {
 		}
 
 		f, _ := evalHub(t, idx, 1)
-		cs := mcpClient(t, mcpEnv(f, &stdout))
+		cs := mcpClient(t, testMCPEnv(f, &stdout))
 		out := okResult(t, "uli_eval", callTool(t, cs, "uli_eval", map[string]any{"model": "m", "path": file, "record": "j-7f3a0c11"}))
 		if num(t, out, "correct") != 1 || num(t, out, "total") != 2 || num(t, out, "accuracy") != 0.5 {
 			t.Fatalf("eval output: %v", out)
@@ -595,7 +595,7 @@ func TestMC2(t *testing.T) {
 		data, idx := heldOut(10)
 		file := writeFile(t, dir, "heldout.jsonl", data)
 		f, chats := evalHub(t, idx, 99)
-		cs := mcpClient(t, mcpEnv(f, &stdout))
+		cs := mcpClient(t, testMCPEnv(f, &stdout))
 		out := okResult(t, "uli_eval", callTool(t, cs, "uli_eval", map[string]any{"model": "m", "path": file, "every": 2}))
 		if num(t, out, "total") != 5 || num(t, out, "correct") != 5 || num(t, out, "accuracy") != 1 || len(chats()) != 5 {
 			t.Fatalf("every=2: %v with %d chat requests", out, len(chats()))
@@ -623,7 +623,7 @@ func TestMC2(t *testing.T) {
 		}
 
 		f := newFakeHub(t, handler)
-		cs := mcpClient(t, mcpEnv(f, &stdout))
+		cs := mcpClient(t, testMCPEnv(f, &stdout))
 		out := okResult(t, "uli_chat", callTool(t, cs, "uli_chat", map[string]any{"model": model, "message": "where is my card"}))
 		if str(t, out, "answer") != "card_arrival" || str(t, out, "node") != "macbook-pro" {
 			t.Fatalf("chat output: %v", out)
@@ -676,7 +676,7 @@ func TestMC3(t *testing.T) {
 			f := newFakeHub(t, func(w http.ResponseWriter, r *http.Request, _ []byte) {
 				writeJSON(w, c.status, map[string]any{"error": map[string]string{"message": message, "type": "invalid_request_error", "code": c.code}})
 			})
-			cs := mcpClient(t, mcpEnv(f, &bytes.Buffer{}))
+			cs := mcpClient(t, testMCPEnv(f, &bytes.Buffer{}))
 			res := callTool(t, cs, c.tool, c.args) // callTool fails on a protocol error
 			if !res.IsError {
 				t.Fatalf("%s: want isError, got %v", c.tool, res.StructuredContent)
@@ -692,12 +692,61 @@ func TestMC3(t *testing.T) {
 	}
 }
 
+// R7-F1: when every graded row fails with a hub error, uli_eval must surface the hub's code and message.
+func TestMC3Eval(t *testing.T) {
+	for _, c := range []struct {
+		code   string
+		status int
+	}{{"unauthorized", 401}, {"no_node_for_model", 503}, {"node_unreachable", 502}} {
+		t.Run(c.code, func(t *testing.T) {
+			message := "hub refused: " + strings.ReplaceAll(c.code, "_", " ") + " (fixture)"
+			f := newFakeHub(t, func(w http.ResponseWriter, r *http.Request, _ []byte) {
+				writeJSON(w, c.status, map[string]any{"error": map[string]string{"message": message, "type": "invalid_request_error", "code": c.code}})
+			})
+			data, _ := heldOut(4)
+			file := writeFile(t, t.TempDir(), "heldout.jsonl", data)
+			cs := mcpClient(t, testMCPEnv(f, &bytes.Buffer{}))
+			res := callTool(t, cs, "uli_eval", map[string]any{"model": "m", "path": file})
+			if !res.IsError {
+				t.Fatalf("want isError, got %v", res.StructuredContent)
+			}
+			text := resultText(res)
+			if !strings.Contains(text, c.code) || !strings.Contains(text, message) {
+				t.Fatalf("error text %q lacks the code %q or the hub's message %q", text, c.code, message)
+			}
+		})
+	}
+}
+
+// R7-F2: the MCP path hands tools an env whose Stdout is never the process stdout; writes go to Stderr.
+// The implementer adds `func mcpEnv(env Env) Env` (the old test helper was renamed testMCPEnv).
+func TestMC2Stdout(t *testing.T) {
+	var out, errb bytes.Buffer
+	orig := Env{Stdout: &out, Stderr: &errb}
+	got := mcpEnv(orig)
+	if got.Stdout == nil {
+		t.Fatalf("mcpEnv Stdout is nil, want a writer that is not the original")
+	}
+	if got.Stdout == io.Writer(&out) {
+		t.Fatalf("mcpEnv kept env.Stdout; tools could corrupt the MCP stream")
+	}
+	if _, err := fmt.Fprint(got.Stdout, "stray"); err != nil {
+		t.Fatal(err)
+	}
+	if out.Len() != 0 {
+		t.Fatalf("a write to the MCP env's Stdout reached the original stdout: %q", out.String())
+	}
+	if errb.String() != "stray" {
+		t.Fatalf("a write to the MCP env's Stdout must go to env.Stderr, got stderr %q", errb.String())
+	}
+}
+
 func TestMC4(t *testing.T) {
 	f := newFakeHub(t, func(w http.ResponseWriter, r *http.Request, _ []byte) {
 		t.Errorf("the hub was contacted: %s %s", r.Method, r.URL.Path)
 		http.NotFound(w, r)
 	})
-	cs := mcpClient(t, mcpEnv(f, &bytes.Buffer{})) // the env has a key, so a refusal is not a key error
+	cs := mcpClient(t, testMCPEnv(f, &bytes.Buffer{})) // the env has a key, so a refusal is not a key error
 	path := absPath(t, badDataset)
 	raw, err := os.ReadFile(path)
 	if err != nil {
@@ -948,5 +997,12 @@ func TestMC8(t *testing.T) {
 		if !strings.Contains(body, name) {
 			t.Errorf("SKILL.md does not name %s", name)
 		}
+	}
+	// R7-F3: the error text is "hub error <code>: <message>", so the skill must say it contains that, not that it starts with it.
+	if !strings.Contains(body, "hub error <code>") {
+		t.Errorf("SKILL.md does not describe the error text as containing `hub error <code>: <message>`")
+	}
+	if strings.Contains(strings.ToLower(body), "starts with") {
+		t.Errorf("SKILL.md says a tool error \"starts with\"; the text only contains hub error <code>: <message>")
 	}
 }
