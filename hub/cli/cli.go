@@ -188,9 +188,29 @@ func (c *client) do(method, path string, query url.Values, body []byte) (respons
 	}
 	r := response{resp.StatusCode, resp.Header, b}
 	if resp.StatusCode/100 != 2 {
-		return r, fmt.Errorf("%s %s: %d %s", method, path, resp.StatusCode, errorMessage(b))
+		return r, newHubError(method, path, resp.StatusCode, b)
 	}
 	return r, nil
+}
+
+// hubError is a non-2xx hub answer. Error reads as the CLI has always printed it.
+type hubError struct {
+	method, path string
+	status       int
+	Code         string // the envelope's code, empty when the body has none
+	Message      string // the envelope's message, else the body's text
+}
+
+func newHubError(method, path string, status int, body []byte) *hubError {
+	var e struct {
+		Error struct{ Code string } `json:"error"`
+	}
+	_ = json.Unmarshal(body, &e)
+	return &hubError{method, path, status, e.Error.Code, errorMessage(body)}
+}
+
+func (e *hubError) Error() string {
+	return fmt.Sprintf("%s %s: %d %s", e.method, e.path, e.status, e.Message)
 }
 
 // getJSON fetches path and decodes the answer into v.
