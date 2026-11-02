@@ -24,11 +24,17 @@ func runMCP(env Env, args []string) error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
-	err := NewMCPServer(env).Run(ctx, &mcp.StdioTransport{})
+	err := NewMCPServer(mcpEnv(env)).Run(ctx, &mcp.StdioTransport{})
 	if err == nil || errors.Is(err, io.EOF) || errors.Is(err, context.Canceled) {
 		return nil
 	}
 	return err
+}
+
+// mcpEnv returns env with Stdout replaced by Stderr, so a tool can never write into the MCP stream.
+func mcpEnv(env Env) Env {
+	env.Stdout = env.Stderr
+	return env
 }
 
 // NewMCPServer returns the uli tool server. Each tool call builds its own client from env, so a missing key
@@ -344,6 +350,9 @@ func (t *tools) eval(ctx context.Context, req *mcp.CallToolRequest, in evalIn) (
 	}
 	if werr != nil {
 		return nil, evalOut{}, werr
+	}
+	if run.Failed > 0 && run.HubErr != nil {
+		return nil, evalOut{}, fmt.Errorf("%w; %d of %d requests failed and count as wrong; the result was not recorded; answers are in %s", toolError(run.HubErr), run.Failed, run.Total, f.Name())
 	}
 	if run.Failed > 0 {
 		return nil, evalOut{}, fmt.Errorf("%d of %d requests failed and count as wrong; the result was not recorded; answers are in %s", run.Failed, run.Total, f.Name())

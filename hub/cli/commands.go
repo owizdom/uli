@@ -544,6 +544,7 @@ func runEval(env Env, args []string) error {
 type evalRun struct {
 	Correct, Total, Failed int
 	Answers                []byte
+	HubErr                 *hubError // the first hub error among failed rows, nil when none
 }
 
 // gradeRows sends every n-th row of the chat dataset in data to model and grades the answers.
@@ -568,6 +569,10 @@ func gradeRows(c *client, model string, system []chatMessage, path string, data 
 		entry := evalAnswer{Index: i, Query: user.Content, Expected: expected.Content, Answer: got, Correct: ok}
 		if err != nil {
 			run.Failed++
+			var he *hubError
+			if run.HubErr == nil && errors.As(err, &he) {
+				run.HubErr = he
+			}
 			entry.Error = err.Error()
 		}
 		line, _ := json.Marshal(entry)
