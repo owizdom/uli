@@ -1,6 +1,6 @@
 # Design records
 
-> Last updated: 2026-10-31
+> Last updated: 2026-11-02
 
 Decisions that outlive a single spec, each with a status line. The decisions
 for v1 (D1 to D5) are still inside [spec 0001](../specs/0001-uli-v1.md) and
@@ -15,3 +15,4 @@ move here once approved.
 | [0005: M2, the hub, jobs and checkpoint resume](0005-m2-hub-jobs-and-resume.md) | Implemented; M2 closed 2026-10-30 |
 | [0006: M3, uli inside the Darkbloom provider](0006-m3-darkbloom-provider-patch.md) | Approved, 2026-10-31 |
 | [0007: an agent interface, and the job id guard](0007-agent-interface-and-job-id-guard.md) | Approved, 2026-11-02 |
+| [0008: private alpha readiness](0008-private-alpha-readiness.md) | Proposed, 2026-11-02 |
