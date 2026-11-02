@@ -230,7 +230,7 @@ func TestTK4(t *testing.T) {
 		t.Fatalf("put adapter: %d %s", status, body)
 	}
 	json := map[string]string{"Content-Type": "application/json"}
-	model := "qwen:" + j.ID
+	model := "qwen:" + j.Name
 
 	status, body = h.do(kb, "POST", "/v1/chat/completions", chatBody(model), json)
 	tkCode(t, status, body, 404, "adapter_not_found")
