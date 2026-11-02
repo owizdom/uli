@@ -334,3 +334,12 @@ Follow-ups from L1. The skill's base-eval step gives the base no label list, so 
 | Review R10 | Round 1: three in-scope findings, fixed in `56fa372` and `dec7e29`. Round 2: none; loop closed |
 
 Out of scope, follow-ups from R10. TK5's adapter download case asks for an adapter by job id, so it passes without the tester check. No test chats with another tester's adapter while its job is training. `GET /v1/nodes` gives testers the node's URL; nodes bind to 127.0.0.1 by default. `health.sh` reports a 401 as "hub unreachable". `Server.dir` is derived from `st.DatasetPath`; a store accessor would be cleaner. The usage text omits `tester` from the commands that take no `--hub`.
+
+### Wave 24: alpha usage metrics
+
+[Design 0009](design/0009-alpha-usage-metrics.md), approved 2026-11-02, with tokens trained added at approval. Its section 6 is the track table.
+
+| Track | State |
+|---|---|
+| T27, T28 | Running |
+| F41, F42, F43, K5, review | Not started |
