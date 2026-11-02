@@ -320,3 +320,12 @@ Out of scope, follow-ups from R8 round 2. No test fails if `end()` or the upload
 
 Follow-ups from L1. The skill's base-eval step gives the base no label list, so the base scores 0 where A8 scored 69 of 100. Each 60-second wait in a headless session ends a turn, so an agent polling for 35 minutes cost USD 2.00.
 
+
+### Wave 23: private alpha readiness
+
+[Design 0008](design/0008-private-alpha-readiness.md), approved 2026-11-02. Its section 6 is the track table: T25 and T26b write failing tests, then F38 and F40, then F39, then K4, then one review. Each step is committed when it ends.
+
+| Track | State |
+|---|---|
+| T25, T26b | Running |
+| F38, F40, F39, K4, review | Not started |

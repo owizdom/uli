@@ -2,7 +2,7 @@
 
 > Last updated: 2026-11-02
 
-Status: Proposed 2026-11-02, awaiting Wisdom Okechukwu.
+Status: Approved by Wisdom Okechukwu on 2026-11-02.
 
 The roadmap's Now items 1 to 8 that need no money: what lets an outside tester install `uli`, train on their own data and chat with the result, on a hub that serves several testers without one seeing another's work. Item 6, the sign-up form, is done.
 
