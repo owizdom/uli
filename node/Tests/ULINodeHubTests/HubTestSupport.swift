@@ -223,6 +223,7 @@ final class FakeHub: HubTransport, @unchecked Sendable {
         var job: String
         var sha256: String
         var bytes: Data
+        var tokens = 0
     }
 
     private let lock = NSLock()
@@ -327,9 +328,9 @@ final class FakeHub: HubTransport, @unchecked Sendable {
         }
     }
 
-    func uploadAdapter(job: String, from url: URL, sha256: String) async throws {
+    func uploadAdapter(job: String, from url: URL, sha256: String, tokens: Int) async throws {
         let bytes = try Data(contentsOf: url)
-        lock.withLock { _adapterUploads.append(AdapterUpload(job: job, sha256: sha256, bytes: bytes)) }
+        lock.withLock { _adapterUploads.append(AdapterUpload(job: job, sha256: sha256, bytes: bytes, tokens: tokens)) }
     }
 
     func fetchAdapter(_ id: String, to url: URL) async throws -> HubAdapterInfo? {

@@ -77,7 +77,7 @@ final class HubBridge: @unchecked Sendable {
             let url = scratch.appendingPathComponent(UUID().uuidString)
             defer { try? FileManager.default.removeItem(at: url) }
             try Data(buffer: body).write(to: url)
-            try await hub.uploadAdapter(job: job, from: url, sha256: header(request, "Uli-Sha256"))
+            try await hub.uploadAdapter(job: job, from: url, sha256: header(request, "Uli-Sha256"), tokens: Int(header(request, "Uli-Tokens")) ?? 0)
             return ok()
         }
         router.get("/v1/adapters/:id") { _, _ -> Response in Response(status: .notFound) }

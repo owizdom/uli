@@ -47,6 +47,11 @@ extension HubSuite {
                 #expect(counts.allSatisfy { $0 > 0 })
                 #expect(last.tokens == counts.reduce(0, +), "reported \(last.tokens), steps sum to \(counts.reduce(0, +))")
 
+                let adapterUpload = try #require(rig.hub.adapterUploads.first)
+                #expect(
+                    adapterUpload.tokens == counts.reduce(0, +),
+                    "adapter upload carries \(adapterUpload.tokens), steps sum to \(counts.reduce(0, +))")
+
                 let uploads = rig.hub.checkpointUploads
                 #expect(!uploads.isEmpty, "no checkpoint was uploaded")
                 for upload in uploads {

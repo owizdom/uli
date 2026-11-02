@@ -517,3 +517,61 @@ func TestMX13Table(t *testing.T) {
 		t.Errorf("table must list darkbloom-provider (line %d) before uli-node (line %d):\n%s", dark, lite, r.out)
 	}
 }
+
+func TestMX13CSV(t *testing.T) {
+	r := runStats(t, "--format", "csv")
+	if r.code != 0 {
+		t.Fatalf("exit %d, stderr %q", r.code, r.errOut)
+	}
+	recs, err := csv.NewReader(strings.NewReader(r.out)).ReadAll()
+	if err != nil || len(recs) != 5 {
+		t.Fatalf("csv = %q, %v", r.out, err)
+	}
+	var kindCols []string
+	for _, k := range []string{"darkbloom_provider", "uli_node"} {
+		for _, m := range []string{"tokens_trained", "training_hours", "chats_base", "chats_adapter"} {
+			kindCols = append(kindCols, k+"_"+m)
+		}
+	}
+	col := map[string]int{}
+	for i, h := range recs[0] {
+		col[h] = i
+	}
+	for n, c := range kindCols {
+		i, ok := col[c]
+		if !ok {
+			t.Fatalf("csv header %v lacks %s", recs[0], c)
+		}
+		if i != col["date"]+1+n {
+			t.Errorf("%s is column %d, want %d (after date, in order)", c, i, col["date"]+1+n)
+		}
+	}
+	zero := map[string]float64{}
+	pick := func(d, l map[string]float64) map[string]float64 {
+		m := map[string]float64{}
+		for _, p := range []struct {
+			pre string
+			v   map[string]float64
+		}{{"darkbloom_provider_", d}, {"uli_node_", l}} {
+			for k, v := range p.v {
+				m[p.pre+k] = v
+			}
+		}
+		return m
+	}
+	want := map[string]map[string]float64{
+		"alice": pick(darkAlice, liteAlice), "bob": pick(darkBob, liteBob), "": pick(zero, liteOp), "total": pick(darkTotal, liteTotal),
+	}
+	for _, rec := range recs[1:] {
+		w, ok := want[rec[0]]
+		if !ok {
+			continue
+		}
+		for _, c := range kindCols {
+			g, err := strconv.ParseFloat(rec[col[c]], 64)
+			if err != nil || math.Abs(g-w[c]) > 1e-9 {
+				t.Errorf("csv row %q %s = %q, want %v", rec[0], c, rec[col[c]], w[c])
+			}
+		}
+	}
+}

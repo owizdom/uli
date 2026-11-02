@@ -489,6 +489,30 @@ func TestMX10(t *testing.T) {
 	}
 }
 
+// MX10: the adapter upload states the node's final token total; the job ends with it.
+func TestMX10UploadTokens(t *testing.T) {
+	h := newTKHub(t)
+	alice := h.tester("alice")
+	j := h.create(alice, "exact")
+	hb := beat("n1", "qwen", "http://n1", 0)
+	if r := h.beat(hb); r.Assign == nil || r.Assign.ID != j.ID {
+		t.Fatalf("assign = %+v", r.Assign)
+	}
+	hb.Job = &wire.NodeJob{ID: j.ID, Phase: "training", MicroSteps: 8, Updates: 2, Tokens: 100, Losses: wire.Losses{From: 1, Values: []float64{1}}}
+	h.beat(hb)
+	data := []byte("adapter-bytes-exact")
+	status, body := h.do(apiKey, "PUT", "/v1/jobs/"+j.ID+"/adapter", data, map[string]string{"Uli-Sha256": a9Sum(data), "Uli-Tokens": "140"})
+	if status != 200 {
+		t.Fatalf("put adapter: %d %s", status, body)
+	}
+	if p, _ := h.jobView("exact")["progress"].(map[string]any); p["tokens"] != float64(140) {
+		t.Fatalf("progress = %v, want tokens 140 from the upload", p)
+	}
+	if ended := mxWait(t, h.dir, "job_ended", 1); ended[0].num(t, "tokens") != 140 {
+		t.Fatalf("job_ended = %v, want tokens 140", ended[0])
+	}
+}
+
 // MX13: events that name a node also carry its kind from the heartbeat; no kind in the heartbeat means uli-node.
 func TestMX13(t *testing.T) {
 	h := newTKHub(t)
