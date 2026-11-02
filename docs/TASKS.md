@@ -318,3 +318,5 @@ Out of scope, follow-ups from R9. The `uli` usage text says every command except
 
 Out of scope, follow-ups from R8 round 2. No test fails if `end()` or the upload cleanup deletes without calling `removeDirectChild`. The last-component checks in `removeDirectChild` are never exercised and are probably unreachable after standardizing.
 
+Follow-ups from L1. The skill's base-eval step gives the base no label list, so the base scores 0 where A8 scored 69 of 100. Each 60-second wait in a headless session ends a turn, so an agent polling for 35 minutes cost USD 2.00.
+
