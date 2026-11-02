@@ -68,7 +68,7 @@ Behavior that the outputs do not show:
 
 ## Errors
 
-A failed call returns an `isError` result with the text below. Arguments that fail a tool's input schema also come back as an `isError` result. For a `tools/call`, only an unknown tool name is a JSON-RPC protocol error, code -32602 (`callTool`, `github.com/modelcontextprotocol/go-sdk` v1.8.0, `mcp/server.go`). `TestMC3` and `TestMC3Eval` in `hub/cli/mcp_test.go` check that hub errors come back as `isError`.
+A failed call returns an `isError` result with the text below. Arguments that fail a tool's input schema also come back as an `isError` result. For a `tools/call`, an unknown tool name or `params` that do not decode is a JSON-RPC protocol error, code -32602 (`callTool`, `github.com/modelcontextprotocol/go-sdk` v1.8.0, `mcp/server.go`). `TestMC3` and `TestMC3Eval` in `hub/cli/mcp_test.go` check that hub errors come back as `isError`.
 
 | Case | Text |
 |---|---|
