@@ -1,0 +1,6 @@
+{"messages":[{"role":"system","content":"classify"},{"role":"user","content":"q0"},{"role":"assistant","content":"label_0"}]}
+{"messages":[{"role":"system","content":"classify"},{"role":"user","content":"q1"},{"role":"assistant","content":"label_1"}]}
+{"messages":[{"role":"system","content":"classify"},{"role":"user","content":"q2"},{"role":"assistant","content":"label_2"}]}
+{"messages":[{"role":"system","content":"classify"},{"role":"user","content":"q3"},{"role":"assistant","content":"label_0"}]}
+{"messages":[{"role":"system","content":"classify"},{"role":"user","content":"q4"},{"role":"assistant","content":"label_1"}]}
+{"messages":[{"role":"system","content":"classify"},{"role":"user","content":"q5"},{"role":"assistant","content":"label_2"}]}
