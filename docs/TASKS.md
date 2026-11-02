@@ -292,3 +292,16 @@ Review R5 (`claude-opus-5-5`) found one in-scope finding: a slot that fails afte
 | F33 | `slotDidRetire` on every throw or unwind after `slotDidBuild`; R12 green, R1 to R11 and L1 still green | `patches/d-inference/0001-uli-research-hooks.patch` |
 
 Out of scope, follow-ups from R5: the hosted `stop()` race in `EngineScheduler` (not reachable through the current host); admit waiters are not strictly oldest first; `slotWillBuild` hashes weights before the model-type check; `compare_a1` accepts any passing `ULIResearchTests` case; `HostedNode.unbind` meters base and refused requests; adapter-only traffic does not reload a retired slot (section 10.12, question 5).
+
+### Wave 22: Phase 0, the agent interface and the job id guard
+
+[Design 0007](design/0007-agent-interface-and-job-id-guard.md), approved 2026-11-02. T23 and T24 land failing tests first; F35 and F36 make them pass; K3 writes the docs; then review and L1.
+
+| Track | Scope | Owned files |
+|---|---|---|
+| T23 | Failing tests MC1 to MC8 | new `hub/cli/mcp_test.go`, new `hub/cli/testdata/mcp/` |
+| T24 | Failing tests JG1 to JG3, WP1 | new `node/Tests/ULINodeHubTests/JobIDGuardTests.swift`, `hub/store/store_test.go`, new `hub/api/progress_test.go` |
+| F35 | `uli mcp`, the D5 refactor, the skill | new `hub/cli/mcp.go`, `hub/cli/commands.go`, `hub/cli/cli.go`, `hub/go.mod`, new `hub/go.sum`, new `skills/uli/SKILL.md` |
+| F36 | The id guard on hub and node | `node/Sources/ULINode/Hub/JobRunner.swift`, `hub/store/store.go` |
+| K3 | Docs | new `docs/reference/mcp.md`, `docs/developer/hub-and-cli.md`, `docs/reference/hub-api.md`, `docs/design/README.md` |
+
