@@ -361,7 +361,7 @@ public final class JobRunner: @unchecked Sendable {
                 try bank.remove(adapter)
             }
             let sha = Self.sha256(try Data(contentsOf: file, options: .mappedIfSafe))
-            removeDirectChild(job.directory)
+            Self.removeDirectChild(job.directory, in: jobsDirectory)
             update {
                 $0.trainer = nil
                 $0.upload = (file, sha)
@@ -399,8 +399,9 @@ public final class JobRunner: @unchecked Sendable {
         return u[2...].allSatisfy { ($0 >= 0x30 && $0 <= 0x39) || ($0 >= 0x61 && $0 <= 0x66) }
     }
 
-    /// Removes `url` only when its standardized parent is the jobs directory itself.
-    private func removeDirectChild(_ url: URL) {
+    /// Removes `url` only when its standardized parent is `jobsDirectory` itself and its last
+    /// component is not empty, "." or "..". Anything else is left alone.
+    static func removeDirectChild(_ url: URL, in jobsDirectory: URL) {
         let target = url.standardizedFileURL
         let root = jobsDirectory.standardizedFileURL
         guard target.deletingLastPathComponent().path == root.path,
@@ -419,9 +420,9 @@ public final class JobRunner: @unchecked Sendable {
                 if bank.adapterIDs.contains(adapter) { try bank.remove(adapter) }
             }
         }
-        removeDirectChild(job.directory)
+        Self.removeDirectChild(job.directory, in: jobsDirectory)
         if outcome != "succeeded" {
-            removeDirectChild(jobsDirectory.appendingPathComponent(".upload-\(job.id).safetensors"))
+            Self.removeDirectChild(jobsDirectory.appendingPathComponent(".upload-\(job.id).safetensors"), in: jobsDirectory)
         }
         update {
             $0.trainer = nil
