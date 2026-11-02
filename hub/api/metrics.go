@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"uli/hub/jobs"
+	"uli/hub/wire"
 )
 
 // metricsLog appends one JSON line per usage event to metrics/YYYY-MM-DD.jsonl (UTC day) under the hub directory.
@@ -65,8 +66,16 @@ func (s *Server) recordCreated(j *jobs.Job) {
 	})
 }
 
-func (s *Server) recordStarted(j *jobs.Job, node string) {
-	s.met.emit(s.now(), "job_started", j.Owner, map[string]any{"job": j.ID, "node": node})
+// nodeKind is the kind a heartbeat states, uli-node when it states none.
+func nodeKind(hb wire.Heartbeat) string {
+	if hb.Kind == "" {
+		return "uli-node"
+	}
+	return hb.Kind
+}
+
+func (s *Server) recordStarted(j *jobs.Job, hb wire.Heartbeat) {
+	s.met.emit(s.now(), "job_started", j.Owner, map[string]any{"job": j.ID, "node": hb.Node, "node_kind": nodeKind(hb)})
 }
 
 // recordEnded writes job_ended for a job that has just reached a final state. The error text is never recorded, only a code.
@@ -78,10 +87,14 @@ func (s *Server) recordEnded(j *jobs.Job) {
 	if j.Dataset.Rows > 0 {
 		epochs = j.Progress.MicroSteps / j.Dataset.Rows
 	}
-	s.met.emit(s.now(), "job_ended", j.Owner, map[string]any{
+	f := map[string]any{
 		"job": j.ID, "outcome": string(j.State), "updates": j.Progress.Updates, "examples": j.Progress.MicroSteps,
 		"tokens": j.Progress.Tokens, "epochs": epochs, "error_code": code,
-	})
+	}
+	if n, ok := s.nodes[j.Node]; ok && j.Node != "" { // the caller holds s.mu
+		f["node_kind"] = nodeKind(n.Beat)
+	}
+	s.met.emit(s.now(), "job_ended", j.Owner, f)
 }
 
 func (s *Server) emitEval(j *jobs.Job, side string, correct, total int) {
@@ -90,14 +103,14 @@ func (s *Server) emitEval(j *jobs.Job, side string, correct, total int) {
 
 // chatMeter describes one proxied chat request; finish writes its event once.
 type chatMeter struct {
-	s                       *Server
-	tester, kind, job, node string
-	stream                  bool
-	start                   time.Time
-	ttfb                    time.Duration
-	status                  int
-	prompt, completion      *int64
-	once                    sync.Once
+	s                                 *Server
+	tester, kind, job, node, nodeKind string
+	stream                            bool
+	start                             time.Time
+	ttfb                              time.Duration
+	status                            int
+	prompt, completion                *int64
+	once                              sync.Once
 }
 
 func (c *chatMeter) finish() {
@@ -106,11 +119,15 @@ func (c *chatMeter) finish() {
 		if c.ttfb == 0 {
 			c.ttfb = total
 		}
-		c.s.met.emit(c.s.now(), "chat", c.tester, map[string]any{
+		f := map[string]any{
 			"model_kind": c.kind, "job": c.job, "node": c.node, "status": c.status, "stream": c.stream,
 			"prompt_tokens": c.prompt, "completion_tokens": c.completion,
 			"ttfb_ms": c.ttfb.Milliseconds(), "total_ms": total.Milliseconds(),
-		})
+		}
+		if c.nodeKind != "" {
+			f["node_kind"] = c.nodeKind
+		}
+		c.s.met.emit(c.s.now(), "chat", c.tester, f)
 	})
 }
 

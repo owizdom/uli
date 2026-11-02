@@ -68,7 +68,7 @@ func (s *Server) assign(j *jobs.Job, hb wire.Heartbeat) (*wire.Assignment, error
 		}
 		j.Node, j.Instance = hb.Node, hb.Instance
 		j.Anchor = &jobs.Anchor{At: now}
-		s.recordStarted(j, hb.Node)
+		s.recordStarted(j, hb)
 	case j.Instance != hb.Instance:
 		j.Instance = hb.Instance
 		j.Anchor = &jobs.Anchor{At: now}
@@ -193,7 +193,7 @@ func (s *Server) chat(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusServiceUnavailable, "no_node_for_model", "no live node holds "+base)
 		return
 	}
-	meter.node = node.Beat.Node
+	meter.node, meter.nodeKind = node.Beat.Node, nodeKind(node.Beat)
 	target, err := url.Parse(node.Beat.URL)
 	if err != nil || target.Host == "" {
 		meter.status = http.StatusBadGateway

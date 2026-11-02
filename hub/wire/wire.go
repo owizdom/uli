@@ -52,6 +52,8 @@ type Heartbeat struct {
 	QueueDepth   int          `json:"queueDepth"`
 	Load         Load         `json:"load"`
 	Job          *NodeJob     `json:"job"`
+	// Kind is "uli-node" or "darkbloom-provider"; a heartbeat without it counts as "uli-node".
+	Kind string `json:"kind,omitempty"`
 }
 
 // JobConfig is the training configuration of a job.

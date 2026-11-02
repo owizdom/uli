@@ -6,8 +6,13 @@ import Foundation
 public struct NodeIdentity: Sendable {
     public var node: String, instance: String, url: String, base: String
     public var baseIdentity: BaseIdentity
+    public var kind: String
 
-    public init(node: String, instance: String, url: String, base: String, baseIdentity: BaseIdentity) {
+    public init(
+        node: String, instance: String, url: String, base: String, baseIdentity: BaseIdentity,
+        kind: String = "uli-node"
+    ) {
+        self.kind = kind
         self.node = node
         self.instance = instance
         self.url = url
@@ -168,7 +173,7 @@ public final class JobRunner: @unchecked Sendable {
             adapters: HubAdapters(
                 stored: store.storedIDs.map(\.raw), resident: store.residentIDs.map(\.raw),
                 maxResident: store.residentLimit),
-            queueDepth: scheduler.queueDepth, load: load(), job: report)
+            queueDepth: scheduler.queueDepth, load: load(), job: report, kind: identity.kind)
     }
 
     /// Counters and per-update losses from the attached trainer.

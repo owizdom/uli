@@ -30,6 +30,7 @@ type metricEvent struct {
 	Correct          int       `json:"correct"`
 	Total            int       `json:"total"`
 	ModelKind        string    `json:"model_kind"`
+	NodeKind         string    `json:"node_kind"`
 	Status           int       `json:"status"`
 	PromptTokens     *int64    `json:"prompt_tokens"`
 	CompletionTokens *int64    `json:"completion_tokens"`
@@ -47,27 +48,67 @@ type evalEntry struct {
 
 // statRow is the report for one tester, the day or everyone.
 type statRow struct {
-	Tester          *string     `json:"tester,omitempty"`
-	ActiveTesters   int         `json:"active_testers"`
-	JobsCreated     int         `json:"jobs_created"`
-	JobsSucceeded   int         `json:"jobs_succeeded"`
-	JobsFailed      int         `json:"jobs_failed"`
-	JobsCancelled   int         `json:"jobs_cancelled"`
-	Examples        int64       `json:"examples_trained"`
-	TokensTrained   int64       `json:"tokens_trained"`
-	TrainingHours   float64     `json:"training_hours"`
-	MedianQueueWait float64     `json:"median_queue_wait_seconds"`
-	ChatsBase       int         `json:"chats_base"`
-	ChatsAdapter    int         `json:"chats_adapter"`
-	ChatsFailed     int         `json:"chats_failed"`
-	PromptTokens    int64       `json:"prompt_tokens"`
-	CompletionToks  int64       `json:"completion_tokens"`
-	TokensUnknown   int         `json:"chats_tokens_unknown"`
-	TTFBp50         float64     `json:"ttfb_p50_ms"`
-	TTFBp95         float64     `json:"ttfb_p95_ms"`
-	Evals           []evalEntry `json:"evals"`
-	AdapterAccuracy *float64    `json:"adapter_accuracy"`
-	BaseAccuracy    *float64    `json:"base_accuracy"`
+	Tester          *string              `json:"tester,omitempty"`
+	ActiveTesters   int                  `json:"active_testers"`
+	JobsCreated     int                  `json:"jobs_created"`
+	JobsSucceeded   int                  `json:"jobs_succeeded"`
+	JobsFailed      int                  `json:"jobs_failed"`
+	JobsCancelled   int                  `json:"jobs_cancelled"`
+	Examples        int64                `json:"examples_trained"`
+	TokensTrained   int64                `json:"tokens_trained"`
+	TrainingHours   float64              `json:"training_hours"`
+	MedianQueueWait float64              `json:"median_queue_wait_seconds"`
+	ChatsBase       int                  `json:"chats_base"`
+	ChatsAdapter    int                  `json:"chats_adapter"`
+	ChatsFailed     int                  `json:"chats_failed"`
+	PromptTokens    int64                `json:"prompt_tokens"`
+	CompletionToks  int64                `json:"completion_tokens"`
+	TokensUnknown   int                  `json:"chats_tokens_unknown"`
+	TTFBp50         float64              `json:"ttfb_p50_ms"`
+	TTFBp95         float64              `json:"ttfb_p95_ms"`
+	ByNodeKind      map[string]*kindStat `json:"by_node_kind"`
+	Evals           []evalEntry          `json:"evals"`
+	AdapterAccuracy *float64             `json:"adapter_accuracy"`
+	BaseAccuracy    *float64             `json:"base_accuracy"`
+}
+
+// kindStat is the part of a report that depends on the node kind (design 0009, D8).
+type kindStat struct {
+	TokensTrained int64   `json:"tokens_trained"`
+	TrainingHours float64 `json:"training_hours"`
+	ChatsBase     int     `json:"chats_base"`
+	ChatsAdapter  int     `json:"chats_adapter"`
+}
+
+// kindOrder lists darkbloom-provider first, then uli-node, then any other kind by name.
+func kindOrder(m map[string]*kindStat) []string {
+	var ks []string
+	for k := range m {
+		ks = append(ks, k)
+	}
+	rank := func(k string) int {
+		switch k {
+		case "darkbloom-provider":
+			return 0
+		case "uli-node":
+			return 1
+		}
+		return 2
+	}
+	sort.Slice(ks, func(a, b int) bool {
+		if ra, rb := rank(ks[a]), rank(ks[b]); ra != rb {
+			return ra < rb
+		}
+		return ks[a] < ks[b]
+	})
+	return ks
+}
+
+func eventKind(e metricEvent) string {
+	if e.NodeKind == "" {
+		return "uli-node"
+	}
+	return e.NodeKind
 }
 
 type statDay struct {
@@ -222,7 +263,14 @@ func readMetricsFile(path, day string) ([]metricEvent, error) {
 }
 
 func summarize(evs []metricEvent) statRow {
-	r := statRow{Evals: []evalEntry{}}
+	r := statRow{Evals: []evalEntry{}, ByNodeKind: map[string]*kindStat{}}
+	kind := func(k string) *kindStat {
+		if r.ByNodeKind[k] == nil {
+			r.ByNodeKind[k] = &kindStat{}
+		}
+		return r.ByNodeKind[k]
+	}
+	jobKind := map[string]string{}
 	named := map[string]bool{}
 	created, started, ended := map[string]time.Time{}, map[string]time.Time{}, map[string]time.Time{}
 	type sideKey struct{ job, side string }
@@ -239,6 +287,7 @@ func summarize(evs []metricEvent) statRow {
 		case "job_started":
 			if _, ok := started[e.Job]; !ok {
 				started[e.Job] = e.Time
+				jobKind[e.Job] = eventKind(e)
 			}
 		case "job_ended":
 			switch e.Outcome {
@@ -252,6 +301,10 @@ func summarize(evs []metricEvent) statRow {
 			r.Examples += e.Examples
 			r.TokensTrained += e.Tokens
 			ended[e.Job] = e.Time
+			if _, ok := jobKind[e.Job]; !ok {
+				jobKind[e.Job] = eventKind(e)
+			}
+			kind(jobKind[e.Job]).TokensTrained += e.Tokens
 		case "eval_recorded":
 			k := sideKey{e.Job, e.Side}
 			if old, ok := latest[k]; !ok || !e.Time.Before(old.Time) {
@@ -260,8 +313,10 @@ func summarize(evs []metricEvent) statRow {
 		case "chat":
 			if e.ModelKind == "adapter" {
 				r.ChatsAdapter++
+				kind(eventKind(e)).ChatsAdapter++
 			} else {
 				r.ChatsBase++
+				kind(eventKind(e)).ChatsBase++
 			}
 			if e.Status >= 400 {
 				r.ChatsFailed++
@@ -287,6 +342,7 @@ func summarize(evs []metricEvent) statRow {
 		}
 		if e, ok := ended[job]; ok {
 			r.TrainingHours += e.Sub(s).Hours()
+			kind(jobKind[job]).TrainingHours += e.Sub(s).Hours()
 		}
 	}
 	r.MedianQueueWait = median(waits)
@@ -412,4 +468,14 @@ func writeStatsTable(w io.Writer, rep statReport) {
 		}
 	}
 	_ = tw.Flush()
+	if len(rep.Total.ByNodeKind) > 0 {
+		fmt.Fprintln(w)
+		kw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+		fmt.Fprintln(kw, "node kind\ttokens_trained\ttraining_hours\tchats_base\tchats_adapter")
+		for _, k := range kindOrder(rep.Total.ByNodeKind) {
+			v := rep.Total.ByNodeKind[k]
+			fmt.Fprintf(kw, "%s\t%d\t%s\t%d\t%d\n", k, v.TokensTrained, statNum(v.TrainingHours), v.ChatsBase, v.ChatsAdapter)
+		}
+		_ = kw.Flush()
+	}
 }

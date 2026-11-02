@@ -78,11 +78,14 @@ public struct HubHeartbeat: Codable, Sendable, Equatable {
     public var queueDepth: Int
     public var load: HubLoad
     public var job: HubNodeJob?
+    /// "uli-node" for the standalone node, "darkbloom-provider" for the node hosted in the provider (design 0009, D8).
+    public var kind: String
 
     public init(
         node: String, instance: String, url: String, base: String, baseIdentity: BaseIdentity,
-        adapters: HubAdapters, queueDepth: Int, load: HubLoad, job: HubNodeJob?
+        adapters: HubAdapters, queueDepth: Int, load: HubLoad, job: HubNodeJob?, kind: String = "uli-node"
     ) {
+        self.kind = kind
         self.node = node
         self.instance = instance
         self.url = url

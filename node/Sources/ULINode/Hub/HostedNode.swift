@@ -217,7 +217,7 @@ public final class HostedNode: @unchecked Sendable {
             identity: NodeIdentity(
                 node: storedOptions.nodeID, instance: UUID().uuidString.lowercased(),
                 url: storedOptions.advertisedURL, base: storedOptions.baseID,
-                baseIdentity: identity),
+                baseIdentity: identity, kind: "darkbloom-provider"),
             scheduler: storedScheduler, base: base, bank: bank, store: storedStore,
             jobsDirectory: storedOptions.jobsDirectory, meter: meter)
         lock.withLock { runner = Task { await job.run() } }
