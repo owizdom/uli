@@ -162,9 +162,14 @@ func (s *Server) chat(w http.ResponseWriter, r *http.Request) {
 	system := ""
 	if adapter != "" {
 		rec, _, found := s.st.Adapter(adapter)
+		if who := caller(r); found && who != "" {
+			if j := s.find(rec.Job); j == nil || j.Owner != who {
+				found = false
+			}
+		}
 		if !found || rec.Base != base {
 			defer s.mu.Unlock()
-			if j := s.find(adapter); j != nil && (j.State == jobs.Queued || j.State == jobs.Training) {
+			if j := s.find(adapter); j != nil && visible(j, caller(r)) && (j.State == jobs.Queued || j.State == jobs.Training) {
 				fail(w, http.StatusConflict, "adapter_training", "the adapter's job has not succeeded")
 				return
 			}

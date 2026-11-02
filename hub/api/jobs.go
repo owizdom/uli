@@ -80,7 +80,7 @@ func (s *Server) createJob(w http.ResponseWriter, r *http.Request) {
 	}
 	micro, updates := jobs.Totals(ds.Rows, cfg)
 	j := &jobs.Job{
-		ID: id, Name: name, Base: base, State: jobs.Queued, CreatedAt: s.now(),
+		Owner: caller(r), ID: id, Name: name, Base: base, State: jobs.Queued, CreatedAt: s.now(),
 		Config: cfg, Dataset: ds, Totals: jobs.Work{MicroSteps: micro, Updates: updates},
 		Losses: []float64{}, Resumes: []jobs.Resume{},
 	}
@@ -109,34 +109,37 @@ func (s *Server) newID() (string, error) {
 	}
 }
 
-func (s *Server) listJobs(w http.ResponseWriter) {
+func (s *Server) listJobs(w http.ResponseWriter, who string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	all := s.st.Jobs()
 	sort.SliceStable(all, func(a, b int) bool { return all[a].CreatedAt.After(all[b].CreatedAt) })
 	out := make([]jobs.Job, 0, len(all))
 	for _, j := range all {
+		if !visible(j, who) {
+			continue
+		}
 		out = append(out, s.view(j))
 	}
 	reply(w, http.StatusOK, out)
 }
 
-func (s *Server) getJob(w http.ResponseWriter, ref string) {
+func (s *Server) getJob(w http.ResponseWriter, ref, who string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	j := s.find(ref)
-	if j == nil {
+	if j == nil || !visible(j, who) {
 		notFound(w)
 		return
 	}
 	reply(w, http.StatusOK, s.view(j))
 }
 
-func (s *Server) cancelJob(w http.ResponseWriter, ref string) {
+func (s *Server) cancelJob(w http.ResponseWriter, ref, who string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	j := s.find(ref)
-	if j == nil {
+	if j == nil || !visible(j, who) {
 		notFound(w)
 		return
 	}
@@ -175,7 +178,7 @@ func (s *Server) recordEval(w http.ResponseWriter, r *http.Request, ref string) 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	j := s.find(ref)
-	if j == nil {
+	if j == nil || !visible(j, caller(r)) {
 		notFound(w)
 		return
 	}

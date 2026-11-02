@@ -107,6 +107,7 @@ type Eval struct {
 type Job struct {
 	ID          string         `json:"id"`
 	Name        string         `json:"name"`
+	Owner       string         `json:"owner,omitempty"`
 	Base        string         `json:"base"`
 	State       State          `json:"state"`
 	CreatedAt   time.Time      `json:"createdAt"`
