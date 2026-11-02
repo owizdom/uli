@@ -1,140 +1,124 @@
-# uli roadmap, November 2026 to October 2027
+# uli roadmap
 
-> Last updated: 2026-10-31
+> Last updated: 2026-11-02
 
-Status: Approved by Wisdom Okechukwu, 2026-10-31. M3 comes first, then Phase 0. Each phase becomes one or more milestones with its own spec, failing tests, review and close report, as M0 to M2 were.
+Status: Revised 2026-11-02 from the roadmap approved 2026-10-31. Awaiting Wisdom Okechukwu. Prices were read on 2026-11-02 from the linked pages; check them again before paying.
+
+The goal for the next eight weeks: a private alpha where outside teams train and use their own small models on a Mac uli rents, open before OpenAI stops taking new fine-tuning jobs on 2027-01-06, and shown to Darkbloom as something that already works.
 
 ## Where uli stands
 
-Verified in the [M2 close](reports/2026-10-30-m2-close.md) and the [paper](../papers/paper/uli.pdf):
-
-- One 16 GiB M1 Pro trains a LoRA adapter for Qwen3.5-9B (4-bit) inside the EngineV2 engine, in its idle calls, and serves it beside other adapters on one copy of the base.
-- On Banking77 the adapter answers 90 of 100 held-out questions; the same base, given every label, answers 69.
-- Training added at most 0.134 s to a waiting request (p99, one run at 0.2 requests per second), and 0.30 GB of memory.
-- A hub and CLI take a dataset, run the job, survive a killed node with a bit-identical adapter, and delete the training data on both ends when the job ends.
-
-What is not yet true: no adapter has been graded after training under live traffic; one Mac and one base have been measured; one API key serves everyone; transport is plain HTTP; the Mac's owner can read the data while it trains; the memory-pressure gate can stall a job for good.
-
-## The bet
-
-Generic token serving is a price and speed race that large data centers win. A model trained on one team's labels is different work: its value comes from the data, not from scale, so it fits machines that already exist. In two years, uli should be the easiest place to get your own small model: upload labelled examples in the format you already use, get back a model that beats a prompted base on your task with a report that proves it, and call it through the API you already call, trained and served on Macs with spare time, on Darkbloom's fleet or your own.
-
-Three things must hold for the bet to pay. Each phase tests one of them before the next phase spends on it.
-
-| Assumption | Tested by |
+| Proven | Evidence |
 |---|---|
-| Training in the gaps keeps working under real traffic and on other Macs and bases | Phase 0 and Phase 2 measurements |
-| Teams with labelled data will move their small custom models here | Phase 1 design partners |
-| A fleet of consumer Macs can run many customers' jobs and adapters safely and cheaply | Phase 2 and Phase 4 |
+| A Mac trains a LoRA adapter in the engine's idle gaps and serves it beside other adapters on one base: 90 of 100 Banking77 rows against the base's 69 with every label | [M2 close](reports/2026-10-30-m2-close.md) (A8), [M1 close](reports/2026-10-29-m1-close.md) (A4) |
+| Training adds at most 0.134 s p99 to a waiting request on the 16 GiB Mac | [M1 close](reports/2026-10-29-m1-close.md), [paper](../papers/paper/uli.pdf) |
+| Inside the patched Darkbloom provider on a rented 24 GiB M6: 91 of 100, time to first token p99 0.130 s without training and 0.159 s during it | [M3 close](reports/2026-10-31-m3-close.md) |
+| A hub and CLI run jobs, resume one after its node is killed with a bit-identical adapter, and delete training data at the end | [M2 close](reports/2026-10-30-m2-close.md) |
+| An agent trains, grades and chats with an adapter through `uli mcp` with no input after the prompt; other applications were closed mid-run, and the approver ruled that L1 counts | [L1 evidence](reports/evidence/2026-11-02-l1-agent/) |
 
-## The six pillars
-
-Every feature below belongs to one pillar. A phase moves several pillars a step each instead of finishing one.
-
-| Pillar | What "solid" means by October 2027 |
+| Not yet true | Why it blocks testers |
 |---|---|
-| 1. Training engine | Trains under live load without a stall; a validation split and early stopping chosen automatically; several base families and sizes; classification, extraction and short generation; preference tuning from feedback |
-| 2. Serving | Hundreds of adapters per node with paging; batch and streaming APIs; output constrained to a label set or JSON schema; a fused per-row adapter kernel |
-| 3. Platform | Accounts and keys; an OpenAI-compatible fine-tuning and chat API; datasets with checks; an eval report for every job; a fleet of nodes with placement and job migration; metering, then billing; a web console |
-| 4. Privacy and trust | Customers isolated from each other; deletion on request; TLS everywhere; data encrypted at rest; a written retention rule with tests; then training inside a hardened provider process so the Mac's owner cannot read the data |
-| 5. Reliability and operations | Structured logs with no customer text; metrics for every gate decision; node health; upgrades that do not kill jobs; soak runs on M1 to M5 Macs from 16 to 192 GB |
-| 6. Research | Every claim measured and published with its limits; a second paper on fleet scheduling and multi-tenant interference |
+| uli runs only on a work laptop | No one can be hosted on it |
+| One API key serves everyone; plain HTTP | Testers would see each other's jobs, over the open internet |
+| No adapter has been graded after training under live traffic | The paper's main caveat |
 
-## Next: M3, the Darkbloom patch (November 2026)
+## Where the alpha runs, and what it costs
 
-M3 follows M2, as spec 0001 set out: a research-only patch to the d-inference provider that exposes the training gaps and runs one uli job in local direct mode (spec 0001, G14).
+The development Mac is the approver's work laptop and cannot host testers (approver, 2026-11-02). The L1 run on it stalled 18 minutes until other applications closed ([journal](JOURNAL.md), 2026-11-02). The alpha needs a Mac that does nothing else.
 
-- Two prerequisites first. Every Darkbloom catalog model needs a Mac with 24 GB or more, and the development Mac has 16 GB. The provider is proprietary, so the patch needs Darkbloom's agreement.
-- Map uli's data handling onto Darkbloom's existing privacy model, as spec 0001 section 4.6 requires before any pitch.
+| Option | Cost | For | Against |
+|---|---|---|---|
+| A. One rented Mac mini M6, 24 GB, hub and node on it (recommended) | $219 a month at [MyRemoteMac](https://myremotemac.com/pricing), dedicated, no setup fee, 24-hour minimum | The chip and memory M3 passed on; testers' data stays on a machine uli controls | Paid whether used or not |
+| A'. Mac mini M4, 24 GB, same vendor | $129 a month | 40% cheaper | Training speed on M4 not measured |
+| B. One Mac of the Darkbloom provider who runs 7 devices, running a uli node | Paid per training hour, $0.30 to start ($219 / 730 hours) | Pays only for use; a provider paid for training before the Darkbloom call | A stranger's Mac holds a tester's data |
+| C. Darkbloom's network, through the M3 patch | Set with Darkbloom | No second model in memory; any 24 GB provider | Needs Darkbloom to ship the patch |
 
-Exit: one job runs in local direct mode on a Mac that meets the model's memory floor (spec 0001, section 6).
+One M6 is enough. M3 trained 6,000 Banking77 examples in 5 h 02 min, about 3.0 s each ([M3 close](reports/2026-10-31-m3-close.md), M3-A3). A 1,000-row job for 3 epochs is about 2.5 hours, and ten teams with three such jobs each need about 75 hours over six weeks, under 10% of one Mac [INFERENCE]. A second Mac is rented only when a job waits more than a day.
 
-## Phase 0: harden v1 (after M3, three weeks)
+Budget, November to January: $657 for the M6, about $23 for partner hours (75 hours at $0.30, if all ran on option B) [INFERENCE], and TLS at a cost not yet confirmed. About $680 in all.
 
-Make the measured system safe to leave running and close the paper's main caveat.
+## Step 1: alpha-ready (November 3 to 23)
 
-- Guard job ids so a crafted id cannot reach outside the jobs folder; fill the progress fields `uli watch` shows during training.
-- Train under live traffic: a full Banking77 job while the A2 load generator runs, overnight.
-- Measure the batch shape customers will send: short prompts, label-sized answers, requests and tokens per second on the 16 GiB Mac.
-- Make uli usable by agents: an MCP server and a skill file over the hub API, so an agent such as Hermes Agent or grokbot can upload a dataset, submit and watch a job, run the eval and chat with `<base>:<adapter>`. A Darkbloom provider who runs 7 devices asked for this on X on 2026-10-31 and offered to try it; they are the first user to onboard.
-- Write spec 0002 for Phase 1, privacy layer 1 included.
+| Item | Done when |
+|---|---|
+| A rented Mac (M6, 24 GB) runs the hub and a node as services | Both restart on their own after a crash or reboot |
+| TLS in front of the hub | A tester reaches it by `https://` name only |
+| One key per tester | A tester lists, reads and cancels only their own jobs, adapters and chats; anything else is a 404, each case a test |
+| The loaded run, on the rented Mac | A full Banking77 job under the A2 load ends without help, within 3 points of 90 of 100, added wait p99 under 0.25 s; requests per second for label-sized answers in a report |
+| Onboarding | A quickstart page (install `uli`, the dataset format, the MCP config, the first job); the skill grades the base with the label list |
+| Sign-up form and update post | Drafted, approved and sent |
 
-Exit: the loaded job finishes without help and grades within 3 points of 90/100 on the same rows, with added wait p99 still under 0.25 s; the batch numbers are in a report; an agent trains and chats with an adapter through the MCP server with no human step.
+Exit: one outside tester, the Darkbloom provider who runs 7 devices and asked for an agent interface on X on 2026-10-31, trains and chats from their own machine with no help from us.
 
-## Phase 1: first real users (December 2026 to January 2027)
+## Step 2: the cohort (late November to January)
 
-Make uli something a real team can use with its own data, timed to OpenAI's self-serve fine-tuning closing to new jobs on January 6, 2027.
+| Item | Done when |
+|---|---|
+| Invite in waves of three, up to ten teams | Each wave starts with one call and its first job |
+| An eval report with every job | Adapter against the prompted base on held-out rows, and the hours and cost of the run |
+| An OpenAI-compatible fine-tuning surface | Files, jobs and chat with the fine-tuned model id, so a team moving off OpenAI changes a base URL and a key |
+| Measure the alpha | Jobs, training hours, requests and cost per job, weekly, in a report |
+| One partner Mac (option B above) | One consenting tester's job trains on the provider's Mac and the provider is paid per hour |
 
-- Accounts and per-customer keys. A job, its adapter and its chats belong to one customer; anyone else gets a 404.
-- Delete on request, everywhere: dataset, checkpoint, adapter, caches. A retention rule in the docs, one test per line.
-- TLS between client, hub and node; the dataset encrypted at rest on the node with a per-job key from the hub.
-- An OpenAI-compatible surface: file upload, fine-tuning jobs (create, list, retrieve, cancel, events) and chat with the fine-tuned model id, so a team moves by changing a base URL and a key.
-- Dataset checks before a job starts: format, label balance, duplicates, overlap between train and eval. A validation split held out automatically and early stopping on it, so no configuration is ever chosen on test rows again.
-- An eval report for every job: adapter against the prompted base on held-out rows, the confusions that remain, and the cost of the run.
-- A batch API in the OpenAI batch format, and answers constrained to the label set.
-- A quickstart: move an OpenAI fine-tune to uli in ten minutes.
+Exit: three teams each train on their own data and send at least 1,000 requests; on each team's held-out rows the adapter beats the prompted base.
 
-Exit: three design-partner teams each train at least one model on their own data and send at least 1,000 real requests; on each team's held-out rows the adapter beats the prompted base.
+## Step 3: the Darkbloom partnership (from the call with Kydo)
 
-## Phase 2: the fleet (February to April 2027)
+What uli brings to the call: the alpha running, the sign-up count, the cohort's numbers, and one provider already paid for training hours.
 
-Run many customers on many Macs, including Darkbloom's.
+The proposal: uli jobs train in Darkbloom providers' idle gaps through the M3 patch; Darkbloom bills customers and pays providers through its existing payouts; uli brings the customers and the training engine. The agreement and the mapping onto Darkbloom's privacy model (spec 0001 section 4.6) are written then, for this proposal.
 
-- A hub that places jobs fleet-wide by chip, memory and headroom, and moves a job to another Mac when its node dies, resuming from the last checkpoint.
-- More bases, each passing an A1-style learning test before it is offered: Qwen3.5 at several sizes, a dense Gemma, a Llama 8B.
-- Adapter paging: hundreds of adapters per node, an in-memory cache with a disk tier, and the cold-load time measured.
-- Metering of training and serving per customer, and the metrics and logs from pillar 5.
+Exit: one cohort team's job trains on a Darkbloom provider inside the provider process, and the provider is paid for it.
 
-Exit: a job killed on one Mac resumes on another and ends with the same adapter; jobs run across at least three Macs, one of them a Darkbloom provider; one 16 GiB node serves 200 adapters within the added-wait bound.
+## Why each party joins
 
-## Phase 3: breadth and quality (May to July 2027)
+| Party | They get | What it rests on |
+|---|---|---|
+| Teams with labelled data | A home for their fine-tune: OpenAI's self-serve fine-tuning stops taking new jobs from active customers on 2027-01-06. Free training and serving in the alpha. A small model that beats the prompted base, with the number. Data deleted when the job ends. An agent can run the whole loop | [OpenAI deprecations](https://developers.openai.com/api/docs/deprecations); Banking77 90 against 69 and A10 ([M2 close](reports/2026-10-30-m2-close.md)); [L1](reports/evidence/2026-11-02-l1-agent/) |
+| Mac owners who carry training | Paid hours: a 2.5-hour job pays $0.75 at $0.30 an hour. Darkbloom pays providers only per completed request, with no idle reward; the only estimate of that income uli has is an outside one, $10 to $21 per machine a month from Darkbloom's public stats on 2026-09-18, not recorded in this repository, about $0.01 to $0.03 an hour [INFERENCE] | [Darkbloom earnings docs](https://docs.darkbloom.dev/provider/earnings.md) |
+| Darkbloom | A paid workload besides token serving. Demand that stays on the network, because an adapter is served only where it is loaded. More earnings per provider from idle gaps, with time to first token p99 moving from 0.130 s to 0.159 s during training. Teams leaving OpenAI | [M3 close](reports/2026-10-31-m3-close.md), M3-A4 and M3-A5 |
 
-Cover the tasks teams actually bring, without hand tuning.
+What uli asks of each team: a real labelled dataset of a few hundred rows or more, and at least one job. Then about 1,000 requests to the adapter, one 20-minute feedback call, and permission to quote their numbers without their name.
 
-- Task types: classification, field extraction to a JSON schema, short generation such as replies and summaries, each with its own eval.
-- Configuration chosen from the dataset on the validation split: rank, epochs, learning rate.
-- Preference tuning from thumbs up and down, and continual tuning: new labels each night become a new adapter version with promote and roll back.
-- MoE bases on Macs with 36 GB or more.
-- The web console: upload, watch, the eval report, a chat playground, keys and usage. Billing, priced with the Darkbloom team.
-- Paper 2: placement, migration and multi-tenant interference across the fleet.
+The sign-up form asks for:
 
-Exit: ten teams using uli in production; a public comparison on three open tasks of adapter, prompted base and a hosted frontier model, with accuracy and cost each.
+- Name, team and email.
+- The task in one sentence, with one example input and its label.
+- How many rows and labels they have.
+- Where the model runs today: an OpenAI fine-tune, a prompted API model, or none.
+- Whether they use an agent.
+- Consent for their data to train on a Mac uli rents and be deleted after the job. The form says plainly that the Mac's operator can read the data while it trains.
+- Requests a day they expect.
 
-## Phase 4: trust and scale (August to October 2027)
+## Decisions for the approver
 
-Remove the remaining reasons a careful team would say no.
+| # | Question | Recommendation |
+|---|---|---|
+| Q1 | A free alpha paid by uli (about $680), or testers pay at cost? | Free; the dataset, requests and feedback are worth more than the fee |
+| Q2 | M6 at $219 or M4 at $129? | M6, the only 24 GB Mac uli has measured |
+| Q3 | Pay the 7-device provider for one consenting tester's job? | Yes, so the Darkbloom call shows a provider paid for training |
 
-- Privacy layer 2: training inside the hardened provider process, with the dataset delivered encrypted to that process.
-- The fused per-row adapter kernel, for throughput when many adapters share a batch.
-- Tuning against checkable answers for tasks that have them: extraction that must match a schema, code that must pass tests.
-- Service levels, runbooks, and upgrades that leave running jobs alone.
-- The open-source decision for the node library, taken deliberately because it cannot be undone.
+## Later, once Step 3 sets the shape
 
-Exit targets are set at the Phase 3 close from real usage, not guessed now.
-
-## 2028: the shape it grows into
-
-- Every team that has labels has its own small model, retrained as new labels arrive.
-- A private mode: train and serve on your own Mac, with nothing leaving it.
-- Vision input, tool calls and multi-token prediction for adapters (spec 0001, L8).
-- The fleet runs on whatever Macs have spare time, not only one network's.
+- Jobs placed across many Macs, moved when a node dies.
+- More bases, each passing an A1-style learning test first.
+- Hundreds of adapters per node.
+- A web console and billing.
+- Training inside the hardened provider process, so the Mac's owner cannot read the data.
 
 ## Checkpoints
 
 | When | If | Then |
 |---|---|---|
-| End of Phase 0 | Training under load misses the quality or wait bound | Rework the scheduler before Phase 1 |
-| End of Phase 1 | Fewer than two design partners after real effort | Lead with the private mode on a single Mac, which reuses all the engine work |
-| M3 | Darkbloom declines the integration | Run the fleet on Macs we recruit, or stay local-first |
-| Every phase close | A cost per job above what hosted fine-tuning charges for the same task | Fix the cost before adding features |
+| End of Step 1 | The loaded run misses the quality or wait bound | Fix the scheduler before anyone is invited |
+| December 15 | Fewer than three teams signed up | Narrow the pitch to teams with an OpenAI fine-tune to move |
+| The Kydo call | Darkbloom declines | Keep paying partner providers per training hour on uli's own node |
+| Any time | Cost per job above what OpenAI charged for the same job | Fix the cost before adding features |
 
 ## What uli will not build
 
-- A race on price per token against data centers.
-- Its own GPU cluster.
-- A general chatbot or a frontier-size model.
-- Its own verification or attestation scheme; trust comes from the platform the node runs in.
+A race on price per token, its own GPU cluster, a general chatbot, or its own verification scheme.
 
 ## How the work runs
 
-Each phase is split into milestones of a few weeks. Each milestone follows the same steps as M0 to M2: a spec the approver signs, failing tests first, implementers in worktrees with disjoint files, an independent review limited to findings in scope, a measured close report, and docs moving with every change. Numbers that reach the site, a post or a paper come from a report.
+Each step's items become specs with failing tests first, implementers in worktrees, an independent review and a close report, as M0 to M3 and wave 22 were. Numbers that reach a post, the form or a call come from a report.
