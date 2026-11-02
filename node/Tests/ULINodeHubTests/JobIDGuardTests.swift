@@ -96,5 +96,77 @@ extension HubSuite {
         func jg2(id: String) async throws {
             try await reject(id)
         }
+
+        /// The removal seam, called directly. A rejected id never reaches it with a hostile path
+        /// (the job directory is swapped for ".rejected" first), so this test is what proves the
+        /// direct-child check itself: every path below must survive except the one direct child.
+        @Test("JG2_removeDirectChildDeletesOnlyDirectChildren")
+        func jg2RemoveDirectChild() throws {
+            let fm = FileManager.default
+            let root = fm.temporaryDirectory.appendingPathComponent(
+                "uli-jg2-\(UUID().uuidString.lowercased())", isDirectory: true)
+            let jobs = root.appendingPathComponent("jobs", isDirectory: true)
+            try fm.createDirectory(at: jobs, withIntermediateDirectories: true)
+            defer { try? fm.removeItem(at: root) }
+
+            func plantFile(_ url: URL) throws {
+                try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try Data("keep".utf8).write(to: url)
+            }
+            func present(_ url: URL) -> Bool { fm.fileExists(atPath: url.path) }
+
+            // Planted next to and inside the jobs folder. J is `jobs`, R is `root`.
+            let jobsFile = jobs.appendingPathComponent("keep.txt")
+            let rootFile = root.appendingPathComponent("sentinel.txt")
+            let siblingJobFile = jobs.appendingPathComponent("j-99999999/sentinel.txt")
+            let nestedFile = jobs.appendingPathComponent("a/b")
+            let besideJobsFile = root.appendingPathComponent("x/sentinel.txt")
+            let besideJobsFolder = root.appendingPathComponent("x", isDirectory: true)
+            let removable = jobs.appendingPathComponent("j-0123abcd", isDirectory: true)
+            let removableFile = removable.appendingPathComponent("rows.jsonl")
+            for file in [jobsFile, rootFile, siblingJobFile, nestedFile, besideJobsFile, removableFile] {
+                try plantFile(file)
+            }
+
+            // Paths are built as strings so that ".." survives until the seam standardizes it.
+            func url(_ path: String) -> URL { URL(fileURLWithPath: path) }
+
+            // Case "J itself": J and everything in it survive.
+            JobRunner.removeDirectChild(jobs, in: jobs)
+            #expect(present(jobs), "case 'J itself': the jobs folder was deleted")
+            #expect(present(jobsFile), "case 'J itself': a file inside the jobs folder was deleted")
+            #expect(present(siblingJobFile), "case 'J itself': a job inside the jobs folder was deleted")
+            #expect(present(rootFile), "case 'J itself': a file beside the jobs folder was deleted")
+
+            // Case "J/..": resolves to R, so R and its contents survive.
+            JobRunner.removeDirectChild(url(jobs.path + "/.."), in: jobs)
+            #expect(present(root), "case 'J/..': the parent of the jobs folder was deleted")
+            #expect(present(rootFile), "case 'J/..': a file in the parent of the jobs folder was deleted")
+            #expect(present(jobs), "case 'J/..': the jobs folder was deleted")
+            #expect(present(besideJobsFile), "case 'J/..': a folder beside the jobs folder was deleted")
+
+            // Case "J/j-99999999/..": resolves to J, so J and the job inside it survive.
+            JobRunner.removeDirectChild(url(jobs.path + "/j-99999999/.."), in: jobs)
+            #expect(present(jobs), "case 'J/j-99999999/..': the jobs folder was deleted")
+            #expect(present(siblingJobFile), "case 'J/j-99999999/..': the job folder was deleted")
+            #expect(present(jobsFile), "case 'J/j-99999999/..': a file inside the jobs folder was deleted")
+
+            // Case "J/a/b": a file inside the folder J/a is not a direct child of J.
+            JobRunner.removeDirectChild(nestedFile, in: jobs)
+            #expect(present(nestedFile), "case 'J/a/b': a grandchild of the jobs folder was deleted")
+
+            // Case "J/../x": resolves to R/x, a sibling of J.
+            JobRunner.removeDirectChild(url(jobs.path + "/../x"), in: jobs)
+            #expect(present(besideJobsFolder), "case 'J/../x': the folder beside the jobs folder was deleted")
+            #expect(present(besideJobsFile), "case 'J/../x': a file in the folder beside the jobs folder was deleted")
+
+            // Case "J/j-0123abcd": a direct child with a file inside is removed.
+            JobRunner.removeDirectChild(removable, in: jobs)
+            #expect(!present(removable), "case 'J/j-0123abcd': the direct child folder was not removed")
+            #expect(!present(removableFile), "case 'J/j-0123abcd': a file inside the direct child was not removed")
+            #expect(present(jobs), "case 'J/j-0123abcd': the jobs folder was deleted")
+            #expect(present(siblingJobFile), "case 'J/j-0123abcd': another job folder was deleted")
+            #expect(present(jobsFile), "case 'J/j-0123abcd': a file beside the removed job was deleted")
+        }
     }
 }
