@@ -2,7 +2,7 @@
 
 > Last updated: 2026-11-02
 
-Status: Approved by Wisdom Okechukwu on 2026-11-02. At approval he named tokens trained as a number the pitch needs, so training tokens moved from the non-goals into D7 and MX10 to MX12.
+Status: Approved by Wisdom Okechukwu on 2026-11-02. At approval he named tokens trained as a number the pitch needs, so training tokens moved from the non-goals into D7 and MX10 to MX12. On the same day he chose to run the alpha host as the patched Darkbloom provider, which added D8, MX13 and MX14.
 
 The private alpha needs numbers that describe real use, for the weekly update, the roadmap's cohort exit and the call with Darkbloom: how many testers are active, how many jobs they ran, how long training took, how many tokens they trained on, how much better their models are than the base, and how many requests and tokens their models served. Today the hub keeps job records only, so none of the serving side is measured.
 
@@ -27,6 +27,7 @@ The hub records, per tester, every job and every chat request as counts and timi
 | D4 | Recording never fails a request. A metrics write error is logged once per minute and the request goes on |
 | D5 | `uli stats --dir DIR [--from DATE] [--to DATE] [--format table\|json\|csv] [--daily]` reports, per tester and in total: active testers, jobs by outcome, examples trained, tokens trained, training hours, median queue wait, latest adapter and base accuracy per job, chat requests to base and to adapters, failed requests, prompt and completion tokens (with the count of requests whose tokens are unknown), and p50 and p95 time to first byte |
 | D7 | Tokens trained are exact: the node adds each micro-step's token count (`MicroStepReport.tokens`) to a running total for the job, keeps that total in every checkpoint so a resumed job continues from it, and reports it in each heartbeat as `tokens` beside `microSteps`. A checkpoint or report without the field counts as 0 tokens so far |
+| D8 | Every event that names a node also names its kind: `uli-node` for the standalone node, `darkbloom-provider` for the node hosted inside the patched Darkbloom provider. The node states its kind in each heartbeat as `kind`; a heartbeat without it counts as `uli-node`. `uli stats` splits tokens trained, training hours and chats by node kind |
 | D6 | The data terms (`docs/tester/terms.md` and the site's data page) gain one line: usage counts and timings are recorded, never content |
 
 ## 4. Acceptance tests
@@ -45,6 +46,8 @@ The hub records, per tester, every job and every chat request as counts and timi
 | MX10 | Hub: a node report carrying `tokens` is stored on the job, shown in `GET /v1/jobs/{ref}`, and written in `job_ended`; a report without it is accepted as 0 |
 | MX11 | Node: after a job's micro-steps, the reported `tokens` equals the sum of their `MicroStepReport.tokens`, and every checkpoint carries the running total |
 | MX12 | Node: a job resumed from a checkpoint continues the total from the checkpoint's `tokens` |
+| MX13 | Hub: `job_started`, `job_ended` and `chat` carry `node_kind` from the node's heartbeat, `uli-node` when the heartbeat has none; `uli stats` reports the per-kind split exactly on a fixture |
+| MX14 | Node: the standalone node's heartbeat says `uli-node` and the hosted node's says `darkbloom-provider` |
 
 ## 5. Pre-mortem
 
@@ -61,12 +64,14 @@ It is the week of the Darkbloom call and the numbers cannot be used. Why:
 |---|---|---|
 | T27 | Failing tests MX1 to MX8 and MX10 | new `hub/api/metrics_test.go`, new `hub/cli/stats_test.go`, new `hub/cli/testdata/metrics/` |
 | T28 | Failing tests MX11, MX12 | new `node/Tests/ULINodeHubTests/TrainingTokensTests.swift` |
+| T29 | Failing tests MX13, MX14 | `hub/api/metrics_test.go`, `hub/cli/stats_test.go` and its fixture, `node/Tests/ULINodeHubTests/TrainingTokensTests.swift` (additions only) |
+| F44 | Node kind in heartbeats, events and stats | `hub/wire/wire.go`, `hub/api/metrics.go`, `hub/api/api.go`, `hub/api/nodes.go`, `hub/cli/stats.go`, `node/Sources/ULINode/Hub/HubWire.swift`, `node/Sources/ULINode/Hub/HostedNode.swift`, the standalone node's heartbeat |
 | F43 | Tokens trained on the node and on the wire | `hub/wire/wire.go`, `hub/jobs/jobs.go`, `node/Sources/ULINode/Hub/HubWire.swift`, `node/Sources/ULINode/Hub/JobRunner.swift` |
 | F41 | The event log and the capture in the job routes and the chat proxy | new `hub/api/metrics.go`, `hub/api/api.go`, `hub/api/jobs.go`, `hub/api/nodes.go` |
 | F42 | `uli stats` | new `hub/cli/stats.go`, `hub/cli/cli.go` |
 | K5 | Docs and the terms line | `docs/reference/hub-api.md`, `docs/developer/hub-and-cli.md`, `docs/tester/terms.md`, a changelog fragment; the site's data page in `uli-web` |
 
-Order: T27 and T28, then F41, F42 and F43 in one context, then K5, then one review.
+Order: T27 and T28, then F41, F42 and F43 in one context, then T29 and F44, then K5, then one review.
 
 ## 7. Rollout, rollback, removal
 
