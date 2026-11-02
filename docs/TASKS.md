@@ -341,7 +341,9 @@ Out of scope, follow-ups from R10. TK5's adapter download case asks for an adapt
 
 | Track | State |
 |---|---|
-| T27, T28 | Running |
-| F41, F42, F43, K5, review | Not started |
+| T27, T28, T29 | Done: `b5e256f`, `fab5832`, `8e81049` |
+| F41, F42, F43, F44 | Done: `cd4dc59`, `a5045bf`, `8f6ec49`, `05ae929` |
+| K5 | Done: `4da7523` |
+| Review R11 | Round 1: F1 and F2 fixed in `ba614ca`, `bd80416`. Round 2: none; loop closed |
 
 Out of scope, follow-ups from R11. A chat refused for want of a node (503) carries no `node_kind` and is counted as `uli-node`; it never counts toward `darkbloom-provider`. Chats refused before routing (400, 404) write no event, so they are missing from failed requests. Job events are written while the hub's lock is held, so a slow disk would delay other routes.

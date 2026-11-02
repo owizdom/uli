@@ -16,4 +16,4 @@ move here once approved.
 | [0006: M3, uli inside the Darkbloom provider](0006-m3-darkbloom-provider-patch.md) | Approved, 2026-10-31 |
 | [0007: an agent interface, and the job id guard](0007-agent-interface-and-job-id-guard.md) | Approved, 2026-11-02 |
 | [0008: private alpha readiness](0008-private-alpha-readiness.md) | Implemented, wave 23, 2026-11-02 |
-| [0009: alpha usage metrics](0009-alpha-usage-metrics.md) | Approved, 2026-11-02 |
+| [0009: alpha usage metrics](0009-alpha-usage-metrics.md) | Implemented, wave 24, 2026-11-02 |
