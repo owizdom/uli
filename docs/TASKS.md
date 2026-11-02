@@ -327,5 +327,8 @@ Follow-ups from L1. The skill's base-eval step gives the base no label list, so 
 
 | Track | State |
 |---|---|
-| T25, T26b | Running |
-| F38, F40, F39, K4, review | Not started |
+| T25, T26b | Done: `2e737bf`, `ae0f4b2` |
+| F40 | Done: `805bf98` |
+| F38, F39 | Done: `1e7322d`, `85680ae`; TK4 test fixed in `2b7db1e` |
+| K4 | Tester pages done (`ba18653`); reference docs running |
+| Review | Not started |
