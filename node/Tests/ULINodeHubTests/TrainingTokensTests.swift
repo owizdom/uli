@@ -6,6 +6,8 @@
 
 import Foundation
 import MLX
+import MLXLLM
+import MLXLMCommon
 import Testing
 
 @testable import ULINode
@@ -99,6 +101,68 @@ extension HubSuite {
                 #expect(last.tokens == carried + counts.suffix(4).reduce(0, +),
                     "reported \(last.tokens), expected \(carried + counts.suffix(4).reduce(0, +))")
             }
+        }
+
+        @Test("MX14_standaloneNodeHeartbeatSaysUliNode")
+        func mx14Standalone() async throws {
+            let marker = HubData.newMarker()
+            try await HubRig.with { rig in
+                let dataset = HubData.rows(marker: marker)
+                rig.hub.datasetBytes = dataset
+                rig.hub.assignment = HubData.assignment(dataset: dataset)
+                await rig.drive(fastTicks: 2, until: { false })
+                #expect(!rig.hub.delivered.isEmpty)
+                #expect(rig.hub.delivered.allSatisfy { $0.kind == "uli-node" })
+            }
+        }
+
+        @Test("MX14_hostedNodeHeartbeatSaysDarkbloomProvider")
+        func mx14Hosted() async throws {
+            let root = FileManager.default.temporaryDirectory
+                .appendingPathComponent("uli-mx14-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: root) }
+            let hub = FakeHub()
+            let bridge = HubBridge(hub: hub)
+            defer { bridge.stop() }
+            let hubURL = try await bridge.start()
+
+            let base = try HubTiny.makeBase()
+            let model = try #require(base.model as? Qwen35TextModel)
+            let tokenizer = HubByteTokenizer()
+            let options = HostedNode.Options(
+                baseID: "tiny", advertisedURL: "http://127.0.0.1:8000",
+                adaptersDirectory: root.appendingPathComponent("adapters"),
+                jobsDirectory: root.appendingPathComponent("jobs"),
+                hubURL: hubURL, apiKey: "secret")
+            let node = try HostedNode(
+                model: model, tokenizer: tokenizer, identity: HubTiny.identity, options: options)
+            let caches = model.newCacheV2 { CBv2LayerCache(layerIndex: $0, kind: $1) }
+            let engine = EngineV2(
+                model: CBv2SteppableLanguageModelAdapter(model),
+                layerKinds: model.cbv2LayerKinds,
+                backend: CBv2ContiguousKVBackend(
+                    config: .init(bytesCapacity: 64 << 20, kvDType: .bfloat16)),
+                cacheProvider: CBv2LayerCacheBank(caches: caches),
+                sampler: CBv2GreedySampler(),
+                detokenizerFactory: CBv2TextDetokenizerFactory(tokenizer: tokenizer),
+                schedulerConfig: .init(
+                    maxConcurrentRequests: 4, maxBatchedTokensPerStep: 2048,
+                    prefillChunkSize: 16, maxWaiting: 64, enablePrefixCache: false),
+                loopObserver: node.loopObserver)
+            do {
+                try node.engineStarted(engine)
+                let beat = await HubTiny.waitUntil(timeout: 60) { !hub.delivered.isEmpty }
+                await node.stop()
+                await engine.shutdown()
+                #expect(beat, "no heartbeat reached the hub")
+            } catch {
+                await node.stop()
+                await engine.shutdown()
+                throw error
+            }
+            #expect(!hub.delivered.isEmpty)
+            #expect(hub.delivered.allSatisfy { $0.kind == "darkbloom-provider" })
         }
     }
 }

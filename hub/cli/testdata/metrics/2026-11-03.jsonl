@@ -1,7 +1,7 @@
-{"event":"chat","time":"2026-11-03T09:00:00Z","tester":"alice","model_kind":"adapter","job":"j1","node":"n1","status":200,"stream":false,"prompt_tokens":20,"completion_tokens":10,"ttfb_ms":300,"total_ms":900}
-{"event":"chat","time":"2026-11-03T09:01:00Z","tester":"alice","model_kind":"adapter","job":"j1","node":"n1","status":200,"stream":true,"prompt_tokens":null,"completion_tokens":null,"ttfb_ms":300,"total_ms":1500}
+{"event":"chat","time":"2026-11-03T09:00:00Z","tester":"alice","model_kind":"adapter","job":"j1","node":"n1","status":200,"stream":false,"prompt_tokens":20,"completion_tokens":10,"ttfb_ms":300,"total_ms":900,"node_kind":"darkbloom-provider"}
+{"event":"chat","time":"2026-11-03T09:01:00Z","tester":"alice","model_kind":"adapter","job":"j1","node":"n1","status":200,"stream":true,"prompt_tokens":null,"completion_tokens":null,"ttfb_ms":300,"total_ms":1500,"node_kind":"uli-node"}
 {"event":"chat","time":"2026-11-03T09:02:00Z","tester":"alice","model_kind":"base","job":"","node":"","status":503,"stream":false,"prompt_tokens":null,"completion_tokens":null,"ttfb_ms":9000,"total_ms":9000}
-{"event":"chat","time":"2026-11-03T10:00:00Z","tester":"bob","model_kind":"adapter","job":"j4","node":"n1","status":200,"stream":false,"prompt_tokens":7,"completion_tokens":3,"ttfb_ms":200,"total_ms":700}
-{"event":"chat","time":"2026-11-03T10:01:00Z","tester":"bob","model_kind":"base","job":"","node":"n1","status":200,"stream":false,"prompt_tokens":8,"completion_tokens":4,"ttfb_ms":200,"total_ms":600}
+{"event":"chat","time":"2026-11-03T10:00:00Z","tester":"bob","model_kind":"adapter","job":"j4","node":"n1","status":200,"stream":false,"prompt_tokens":7,"completion_tokens":3,"ttfb_ms":200,"total_ms":700,"node_kind":"darkbloom-provider"}
+{"event":"chat","time":"2026-11-03T10:01:00Z","tester":"bob","model_kind":"base","job":"","node":"n1","status":200,"stream":false,"prompt_tokens":8,"completion_tokens":4,"ttfb_ms":200,"total_ms":600,"node_kind":"uli-node"}
 {"event":"eval_recorded","time":"2026-11-03T11:00:00Z","tester":"bob","job":"j4","side":"adapter","correct":8,"total":10}
 {"event":"eval_recorded","time":"2026-11-03T11:05:00Z","tester":"bob","job":"j4","side":"base","correct":4,"total":10}

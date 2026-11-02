@@ -1,10 +1,10 @@
 {"event":"job_created","time":"2026-11-01T08:00:00Z","tester":"bob","job":"j4","base":"qwen","rows":10,"labels":3,"bytes":900,"epochs":3}
-{"event":"job_started","time":"2026-11-01T08:00:30Z","tester":"bob","job":"j4","node":"n1"}
+{"event":"job_started","time":"2026-11-01T08:00:30Z","tester":"bob","job":"j4","node":"n1","node_kind":"darkbloom-provider"}
 {"event":"job_created","time":"2026-11-01T09:00:00Z","tester":"alice","job":"j1","base":"qwen","rows":10,"labels":3,"bytes":900,"epochs":3}
-{"event":"job_started","time":"2026-11-01T09:01:00Z","tester":"alice","job":"j1","node":"n1"}
-{"event":"job_ended","time":"2026-11-01T09:30:30Z","tester":"bob","job":"j4","outcome":"succeeded","updates":50,"examples":200,"tokens":10000,"epochs":3,"error_code":""}
+{"event":"job_started","time":"2026-11-01T09:01:00Z","tester":"alice","job":"j1","node":"n1","node_kind":"darkbloom-provider"}
+{"event":"job_ended","time":"2026-11-01T09:30:30Z","tester":"bob","job":"j4","outcome":"succeeded","updates":50,"examples":200,"tokens":10000,"epochs":3,"error_code":"","node_kind":"darkbloom-provider"}
 {"event":"job_created","time":"2026-11-01T09:30:00Z","tester":"alice","job":"j2","base":"qwen","rows":10,"labels":3,"bytes":900,"epochs":3}
-{"event":"job_started","time":"2026-11-01T09:32:00Z","tester":"alice","job":"j2","node":"n1"}
-{"event":"job_ended","time":"2026-11-01T10:01:00Z","tester":"alice","job":"j1","outcome":"succeeded","updates":25,"examples":100,"tokens":5000,"epochs":3,"error_code":""}
-{"event":"job_ended","time":"2026-11-01T10:02:00Z","tester":"alice","job":"j2","outcome":"failed","updates":10,"examples":40,"tokens":2000,"epochs":1,"error_code":"node_error"}
+{"event":"job_started","time":"2026-11-01T09:32:00Z","tester":"alice","job":"j2","node":"n1","node_kind":"uli-node"}
+{"event":"job_ended","time":"2026-11-01T10:01:00Z","tester":"alice","job":"j1","outcome":"succeeded","updates":25,"examples":100,"tokens":5000,"epochs":3,"error_code":"","node_kind":"darkbloom-provider"}
+{"event":"job_ended","time":"2026-11-01T10:02:00Z","tester":"alice","job":"j2","outcome":"failed","updates":10,"examples":40,"tokens":2000,"epochs":1,"error_code":"node_error","node_kind":"uli-node"}
 {"event":"eval_recorded","time":"2026-11-01T11:00:00Z","tester":"alice","job":"j1","side":"adapter","correct":5,"total":10}

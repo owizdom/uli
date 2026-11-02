@@ -424,3 +424,96 @@ func TestMX6Accuracy(t *testing.T) {
 		}
 	}
 }
+
+// MX13: the per-node-kind split of tokens_trained, training_hours, chats_base and chats_adapter.
+// Fixture: jobs j1 and j4 and the chats on n1 for alice at 11-02 16:00 and 11-03 09:00 and for bob's adapter chat
+// carry node_kind darkbloom-provider; every other event that names a node says uli-node, and events without a node say nothing.
+type kindSplit map[string]map[string]float64
+
+var (
+	darkAlice = map[string]float64{"tokens_trained": 5000, "training_hours": 1, "chats_base": 1, "chats_adapter": 1}
+	liteAlice = map[string]float64{"tokens_trained": 2500, "training_hours": 0.75, "chats_base": 1, "chats_adapter": 1}
+	darkBob   = map[string]float64{"tokens_trained": 10000, "training_hours": 1.5, "chats_base": 0, "chats_adapter": 1}
+	liteBob   = map[string]float64{"tokens_trained": 0, "training_hours": 0, "chats_base": 1, "chats_adapter": 0}
+	liteOp    = map[string]float64{"tokens_trained": 1000, "training_hours": 0.5, "chats_base": 0, "chats_adapter": 0}
+	darkTotal = map[string]float64{"tokens_trained": 15000, "training_hours": 2.5, "chats_base": 1, "chats_adapter": 2}
+	liteTotal = map[string]float64{"tokens_trained": 3500, "training_hours": 1.25, "chats_base": 2, "chats_adapter": 1}
+)
+
+func checkKinds(t *testing.T, label string, got kindSplit, want kindSplit) {
+	t.Helper()
+	if len(got) != len(want) {
+		t.Errorf("%s: by_node_kind has kinds %v, want %v", label, got, want)
+	}
+	for kind, w := range want {
+		for k, wv := range w {
+			g, ok := got[kind][k]
+			if !ok || math.Abs(g-wv) > 1e-9 {
+				t.Errorf("%s: by_node_kind[%s].%s = %v (present %v), want %v", label, kind, k, g, ok, wv)
+			}
+		}
+	}
+}
+
+func TestMX13Stats(t *testing.T) {
+	r := runStats(t, "--format", "json")
+	if r.code != 0 {
+		t.Fatalf("exit %d, stderr %q", r.code, r.errOut)
+	}
+	var raw struct {
+		Testers []struct {
+			Tester     string    `json:"tester"`
+			ByNodeKind kindSplit `json:"by_node_kind"`
+		} `json:"testers"`
+		Total struct {
+			ByNodeKind kindSplit `json:"by_node_kind"`
+		} `json:"total"`
+	}
+	if err := json.Unmarshal([]byte(r.out), &raw); err != nil {
+		t.Fatalf("stdout is not the JSON report: %v\n%s", err, r.out)
+	}
+	checkKinds(t, "total", raw.Total.ByNodeKind, kindSplit{"darkbloom-provider": darkTotal, "uli-node": liteTotal})
+	want := map[string]kindSplit{
+		"alice": {"darkbloom-provider": darkAlice, "uli-node": liteAlice},
+		"bob":   {"darkbloom-provider": darkBob, "uli-node": liteBob},
+		"":      {"uli-node": liteOp},
+	}
+	if len(raw.Testers) != len(want) {
+		t.Fatalf("testers = %d, want %d", len(raw.Testers), len(want))
+	}
+	for _, row := range raw.Testers {
+		checkKinds(t, "tester "+row.Tester, row.ByNodeKind, want[row.Tester])
+	}
+}
+
+func TestMX13Table(t *testing.T) {
+	r := runStats(t, "--format", "table")
+	if r.code != 0 {
+		t.Fatalf("exit %d, stderr %q", r.code, r.errOut)
+	}
+	dark, lite := -1, -1
+	for i, line := range strings.Split(r.out, "\n") {
+		f := strings.Fields(line)
+		if len(f) == 0 {
+			continue
+		}
+		switch f[0] {
+		case "darkbloom-provider":
+			if dark < 0 {
+				dark = i
+				for _, cell := range []string{"15000", "2.5"} {
+					if !strings.Contains(" "+strings.Join(f[1:], " ")+" ", " "+cell+" ") {
+						t.Errorf("darkbloom-provider line lacks %s: %v", cell, f)
+					}
+				}
+			}
+		case "uli-node":
+			if lite < 0 {
+				lite = i
+			}
+		}
+	}
+	if dark < 0 || lite < 0 || dark > lite {
+		t.Errorf("table must list darkbloom-provider (line %d) before uli-node (line %d):\n%s", dark, lite, r.out)
+	}
+}

@@ -488,3 +488,52 @@ func TestMX10(t *testing.T) {
 		t.Fatalf("job_ended without tokens = %v, want 0", ended[1])
 	}
 }
+
+// MX13: events that name a node also carry its kind from the heartbeat; no kind in the heartbeat means uli-node.
+func TestMX13(t *testing.T) {
+	h := newTKHub(t)
+	alice := h.tester("alice")
+	node := newUsageNode(t, "the answer")
+	hdr := map[string]string{"Content-Type": "application/json"}
+
+	j1 := h.create(alice, "hosted")
+	hb := beat("hosted-node", "qwen", node.srv.URL, 0)
+	hb.Kind = "darkbloom-provider"
+	if r := h.beat(hb); r.Assign == nil || r.Assign.ID != j1.ID {
+		t.Fatalf("assign = %+v, want %s", r.Assign, j1.ID)
+	}
+	h.clk.Advance(time.Second)
+	h.upload(j1.ID, "hosted")
+	if status, body := h.do(alice, "POST", "/v1/chat/completions", mxChatBody("qwen", "hello", false, false), hdr); status != 200 {
+		t.Fatalf("chat on the hosted node: %d %s", status, body)
+	}
+
+	// A heartbeat that omits kind, as an older node sends it, is a uli-node.
+	h.clk.Advance(time.Second)
+	j2 := h.create(alice, "plain")
+	raw, _ := json.Marshal(beat("plain-node", "qwen", node.srv.URL, 0))
+	if bytes.Contains(raw, []byte(`"kind":"uli-node"`)) {
+		t.Fatalf("test beat already names a kind: %s", raw)
+	}
+	if status, body := h.do(apiKey, "POST", "/v1/nodes/plain-node/heartbeat", raw, nil); status != 200 {
+		t.Fatalf("heartbeat: %d %s", status, body)
+	}
+	h.upload(j2.ID, "plain")
+
+	started := mxWait(t, h.dir, "job_started", 2)
+	ended := mxWait(t, h.dir, "job_ended", 2)
+	for i, want := range []struct{ job, node, kind string }{{j1.ID, "hosted-node", "darkbloom-provider"}, {j2.ID, "plain-node", "uli-node"}} {
+		if started[i].str("job") != want.job || started[i].str("node") != want.node || started[i].str("node_kind") != want.kind {
+			t.Fatalf("job_started %d = %v, want job %s on %s with node_kind %s", i, started[i], want.job, want.node, want.kind)
+		}
+		if ended[i].str("job") != want.job || ended[i].str("node_kind") != want.kind {
+			t.Fatalf("job_ended %d = %v, want job %s with node_kind %s", i, ended[i], want.job, want.kind)
+		}
+	}
+	chats := mxWait(t, h.dir, "chat", 1)
+	if c := chats[0]; c.str("node") != "hosted-node" && c.str("node") != "plain-node" {
+		t.Fatalf("chat = %v, want a node", c)
+	} else if want := map[string]string{"hosted-node": "darkbloom-provider", "plain-node": "uli-node"}[c.str("node")]; c.str("node_kind") != want {
+		t.Fatalf("chat on %s has node_kind %q, want %q", c.str("node"), c.str("node_kind"), want)
+	}
+}
