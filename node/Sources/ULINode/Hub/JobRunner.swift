@@ -193,11 +193,16 @@ public final class JobRunner: @unchecked Sendable {
 
     private func prepare(_ assignment: HubAssignment) async {
         let id = assignment.id
-        var job = Job(assignment: assignment, directory: jobsDirectory.appendingPathComponent(id, isDirectory: true))
+        // An invalid id never reaches a path: the directory is a fixed placeholder child, and
+        // end() deletes only after re-checking the id.
+        let safeID = Self.isValidJobID(id)
+        var job = Job(
+            assignment: assignment,
+            directory: jobsDirectory.appendingPathComponent(safeID ? id : ".rejected", isDirectory: true))
         current = job
         do {
-            guard !id.isEmpty, id != ".", id != "..", !id.contains("/") else {
-                throw ULIError.hub("assignment: job id '\(id)' is not a directory name")
+            guard Self.isValidJobID(id) else {
+                throw ULIError.hub("assignment: job id is not j-<8 lowercase hex>")
             }
             let adapter = try AdapterStore.validate(assignment.name)
             let files = FileManager.default
@@ -356,7 +361,7 @@ public final class JobRunner: @unchecked Sendable {
                 try bank.remove(adapter)
             }
             let sha = Self.sha256(try Data(contentsOf: file, options: .mappedIfSafe))
-            try? FileManager.default.removeItem(at: job.directory)
+            removeDirectChild(job.directory)
             update {
                 $0.trainer = nil
                 $0.upload = (file, sha)
@@ -387,6 +392,23 @@ public final class JobRunner: @unchecked Sendable {
         await end(outcome: "cancelled", error: "", dropAdapter: true)
     }
 
+    /// The job id rule shared with the hub (hub/store): "j-" and eight lowercase hex digits.
+    static func isValidJobID(_ id: String) -> Bool {
+        let u = Array(id.utf8)
+        guard u.count == 10, u[0] == UInt8(ascii: "j"), u[1] == UInt8(ascii: "-") else { return false }
+        return u[2...].allSatisfy { ($0 >= 0x30 && $0 <= 0x39) || ($0 >= 0x61 && $0 <= 0x66) }
+    }
+
+    /// Removes `url` only when its standardized parent is the jobs directory itself.
+    private func removeDirectChild(_ url: URL) {
+        let target = url.standardizedFileURL
+        let root = jobsDirectory.standardizedFileURL
+        guard target.deletingLastPathComponent().path == root.path,
+            !target.lastPathComponent.isEmpty, target.lastPathComponent != ".", target.lastPathComponent != ".."
+        else { return }
+        try? FileManager.default.removeItem(at: target)
+    }
+
     /// Deletes the job's files, optionally its bank entry, and records the outcome.
     private func end(outcome: String, error: String, dropAdapter: Bool) async {
         guard let job = current else { return }
@@ -397,10 +419,9 @@ public final class JobRunner: @unchecked Sendable {
                 if bank.adapterIDs.contains(adapter) { try bank.remove(adapter) }
             }
         }
-        try? FileManager.default.removeItem(at: job.directory)
+        removeDirectChild(job.directory)
         if outcome != "succeeded" {
-            try? FileManager.default.removeItem(
-                at: jobsDirectory.appendingPathComponent(".upload-\(job.id).safetensors"))
+            removeDirectChild(jobsDirectory.appendingPathComponent(".upload-\(job.id).safetensors"))
         }
         update {
             $0.trainer = nil
