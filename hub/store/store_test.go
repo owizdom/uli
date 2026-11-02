@@ -2,7 +2,9 @@ package store_test
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -10,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"uli/hub/jobs"
 	"uli/hub/store"
 	"uli/hub/wire"
 )
@@ -230,5 +233,55 @@ func TestHS7_DatasetMode(t *testing.T) {
 	got, _ := os.ReadFile(path)
 	if !bytes.Equal(got, data) {
 		t.Errorf("dataset bytes differ")
+	}
+}
+
+// Design 0007 JG3: a job.json whose id breaks ^j-[0-9a-f]{8}$ is not loaded, the rest are.
+func TestJG3_OpenRefusesBadJobID(t *testing.T) {
+	defer noPanic(t)
+	dir := t.TempDir()
+	good := map[string]string{"j-0123abcd": "good-a", "j-00000001": "good-b"}
+	bad := []string{"..", ".", "../x", "a/b", "J-0000000A", "j-0000000", "j-000000001", "j-0000000g", strings.Repeat("a", 200)}
+
+	write := func(folder string, j *jobs.Job) {
+		d := filepath.Join(dir, "jobs", folder)
+		if err := os.MkdirAll(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		raw, err := json.Marshal(j)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(d, "job.json"), raw, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for id, name := range good {
+		write(id, sample(id, name, t0))
+	}
+	for i, id := range bad {
+		write(fmt.Sprintf("bad-%d", i), sample(id, fmt.Sprintf("evil-%d", i), t0))
+	}
+
+	s, err := store.Open(dir)
+	if err != nil {
+		t.Fatalf("Open must skip a bad record and load the rest, got error: %v", err)
+	}
+	got := map[string]bool{}
+	for _, j := range s.Jobs() {
+		got[j.ID] = true
+	}
+	for id := range good {
+		if !got[id] {
+			t.Errorf("valid job %q was not loaded", id)
+		}
+	}
+	for _, id := range bad {
+		if got[id] {
+			t.Errorf("job with id %q was loaded", id)
+		}
+	}
+	if len(got) != len(good) {
+		t.Errorf("loaded %d jobs, want %d", len(got), len(good))
 	}
 }
