@@ -1,4 +1,5 @@
 {
+  "kind": "uli-node",
   "node": "macbook-pro",
   "instance": "6c1f3d0e-6a2b-4e8f-9a4d-2b7d1c0e9f31",
   "url": "http://127.0.0.1:8081",
