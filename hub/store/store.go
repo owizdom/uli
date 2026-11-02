@@ -7,8 +7,10 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"sync"
 
@@ -34,6 +36,10 @@ type AdapterRecord struct {
 	Rank         int               `json:"rank"`
 	Scale        float64           `json:"scale"`
 }
+
+// jobIDPattern is the only job id form the hub accepts: "j-" and eight lowercase hex digits,
+// the format api.Server.newID produces (hub/api/jobs.go). The node enforces the same rule.
+var jobIDPattern = regexp.MustCompile(`^j-[0-9a-f]{8}$`)
 
 // Store is the hub directory.
 type Store struct {
@@ -63,6 +69,10 @@ func Open(dir string) (*Store, error) {
 		var j jobs.Job
 		if err := json.Unmarshal(raw, &j); err != nil {
 			return nil, err
+		}
+		if !jobIDPattern.MatchString(j.ID) {
+			log.Printf("store: skipping %s: job id %q is not j-<8 hex>", e.Name(), j.ID)
+			continue
 		}
 		s.jobs[j.ID] = &j
 	}
