@@ -10,11 +10,11 @@
 
 Standard output carries only MCP messages. `mcpEnv` in `hub/cli/mcp.go` points the tools' output at standard error, so no tool can write into the stream.
 
-Each tool call builds its own hub client through `NewMCPServer` and `tools.client`. A key or hub address set after the server starts is read on the next call.
+A tool that contacts the hub builds its own client through `tools.client` (`hub/cli/mcp.go`), which calls `newClient` and `readKey` (`hub/cli/cli.go`). `ULI_HUB` and `ULI_API_KEY` come from the server's environment (`hub/cmd/uli/main.go`), fixed when the server starts, so changing either one needs a restart. The key file `~/.uli/hub/api-key` is read on each call, so a key file created after the server starts is picked up.
 
 ## Hub address and key
 
-Each tool call reads these two settings. The server has no `--hub` flag.
+Only tools that contact the hub read these two settings; `uli_check_dataset` contacts no hub. The server has no `--hub` flag.
 
 | Setting | Source | Default |
 |---|---|---|
@@ -68,7 +68,7 @@ Behavior that the outputs do not show:
 
 ## Errors
 
-A failed call returns an `isError` result with the text below. A protocol error is reserved for a malformed call. `TestMC3` and `TestMC3Eval` in `hub/cli/mcp_test.go` check that hub errors come back as `isError`.
+A failed call returns an `isError` result with the text below. Arguments that fail a tool's input schema also come back as an `isError` result. For a `tools/call`, only an unknown tool name is a JSON-RPC protocol error, code -32602 (`callTool`, `github.com/modelcontextprotocol/go-sdk` v1.8.0, `mcp/server.go`). `TestMC3` and `TestMC3Eval` in `hub/cli/mcp_test.go` check that hub errors come back as `isError`.
 
 | Case | Text |
 |---|---|
@@ -77,6 +77,7 @@ A failed call returns an `isError` result with the text below. A protocol error 
 | Eval, some requests failed, none a hub error | `N of M requests failed and count as wrong; the result was not recorded; answers are in <path>` |
 | Submit refused for bad rows | `N bad rows in <path>, nothing uploaded`, then one line per bad row, first 10: `line L: reason` |
 | No key | `no api key: set ULI_API_KEY or create ~/.uli/hub/api-key` (`newClient`, `hub/cli/cli.go`) |
+| Arguments fail the tool's input schema, such as a missing required field or a wrong type | `validating "arguments": <schema error>`, set by `toolForErr` in `github.com/modelcontextprotocol/go-sdk` v1.8.0 (`mcp/server.go`) before any uli handler runs |
 | Anything else | The local error text, for example a dataset file that cannot be read, or `every must be at least 1` |
 
 Match on `hub error <code>: <message>` as text the result contains. In the eval case the count follows that text.

@@ -16,7 +16,7 @@ A job id is `j-` followed by eight lowercase hex digits, for example `j-7f3a0c11
 |---|---|
 | Hub load | `Store.Open` skips a stored `job.json` whose `id` does not match, logs `store: skipping`, and loads the other jobs |
 | Node assignment | A node refuses an assignment whose id fails `isValidJobID` (`node/Sources/ULINode/Hub/JobRunner.swift`). The job fails with an assignment error |
-| Node disk | The node builds no job directory from a refused id and writes no file for it. Its failure path (`end`) then deletes only direct children of the jobs folder, so a stored `.upload-<id>.safetensors` file with that same id would be removed |
+| Node disk | The node builds no job directory from a refused id and writes no file for it; `prepare` uses the fixed placeholder `.rejected` (`node/Sources/ULINode/Hub/JobRunner.swift`). On failure, `end` passes `.rejected` and `.upload-<id>.safetensors` to `removeDirectChild`, which removes a path only when it resolves to a direct child of the jobs folder. For an id containing `/`, the upload path can resolve to no direct child (`.upload-a/b.safetensors` removes nothing) or to another one (`.upload-/../x.safetensors` removes `x.safetensors` in the jobs folder). Nothing outside the jobs folder is removed |
 
 ## Errors
 
