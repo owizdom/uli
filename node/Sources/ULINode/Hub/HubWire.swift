@@ -36,22 +36,38 @@ public struct HubLosses: Codable, Sendable, Equatable {
 public struct HubNodeJob: Codable, Sendable, Equatable {
     public var id: String, phase: String
     public var microSteps: Int, updates: Int
+    /// Tokens trained on so far, exact (design 0009, D7). A report without the field reads as 0.
+    public var tokens: Int
     public var losses: HubLosses
     public var outcome: String, error: String
     public var dataDeleted: Bool
 
     public init(
         id: String, phase: String, microSteps: Int, updates: Int, losses: HubLosses,
-        outcome: String, error: String, dataDeleted: Bool
+        outcome: String, error: String, dataDeleted: Bool, tokens: Int = 0
     ) {
         self.id = id
         self.phase = phase
         self.microSteps = microSteps
         self.updates = updates
+        self.tokens = tokens
         self.losses = losses
         self.outcome = outcome
         self.error = error
         self.dataDeleted = dataDeleted
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        phase = try c.decode(String.self, forKey: .phase)
+        microSteps = try c.decode(Int.self, forKey: .microSteps)
+        updates = try c.decode(Int.self, forKey: .updates)
+        tokens = try c.decodeIfPresent(Int.self, forKey: .tokens) ?? 0
+        losses = try c.decode(HubLosses.self, forKey: .losses)
+        outcome = try c.decode(String.self, forKey: .outcome)
+        error = try c.decode(String.self, forKey: .error)
+        dataDeleted = try c.decode(Bool.self, forKey: .dataDeleted)
     }
 }
 

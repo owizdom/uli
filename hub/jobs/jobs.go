@@ -59,6 +59,7 @@ type Anchor struct {
 // Progress is what the node reported, plus the figures computed at read time.
 type Progress struct {
 	MicroSteps     int      `json:"microSteps"`
+	Tokens         int64    `json:"tokens"`
 	Updates        int      `json:"updates"`
 	Epoch          int      `json:"epoch"`
 	Percent        float64  `json:"percent"`

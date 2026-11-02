@@ -27,6 +27,11 @@ public final class JobRunner: @unchecked Sendable {
         var firstUpdate = 0
         var microSteps = 0
         var updates = 0
+        /// Tokens trained on so far: the restored checkpoint's total plus every folded micro-step.
+        var tokens = 0
+        /// The restored checkpoint's total and the report index it was current at.
+        var tokenBase = 0
+        var tokenStart = 0
         var lastCheckpoint = 0
         /// Index into the scheduler's reports of the next micro-step to fold into `losses`.
         var cursor = 0
@@ -45,6 +50,7 @@ public final class JobRunner: @unchecked Sendable {
             while cursor < reports.count {
                 let report = reports[cursor]
                 cursor += 1
+                tokens += report.tokens
                 lossSum += Double(report.loss)
                 lossCount += 1
                 if report.optimizerUpdated {
@@ -154,7 +160,7 @@ public final class JobRunner: @unchecked Sendable {
             report = HubNodeJob(
                 id: job.id, phase: job.phase, microSteps: job.microSteps, updates: job.updates,
                 losses: HubLosses(from: job.firstUpdate + 1, values: job.losses),
-                outcome: job.outcome, error: job.error, dataDeleted: job.dataDeleted)
+                outcome: job.outcome, error: job.error, dataDeleted: job.dataDeleted, tokens: job.tokens)
         }
         return HubHeartbeat(
             node: identity.node, instance: identity.instance, url: identity.url,
@@ -233,17 +239,21 @@ public final class JobRunner: @unchecked Sendable {
 
             let config = assignment.config
             let bank = self.bank, base = self.base
-            let trainer = try await scheduler.runOnIdle {
+            let built = try await scheduler.runOnIdle {
                 if bank.adapterIDs.contains(adapter) { try bank.remove(adapter) }
                 try bank.create(adapter, config: config.adapterConfig, seed: config.seed)
                 let trainer = try Trainer(
                     base: base, bank: bank, adapter: adapter, examples: examples,
                     config: config.trainingConfig)
+                var carried = 0
                 if let checkpointFile {
-                    try trainer.restore(try TrainerCheckpoint.read(from: checkpointFile))
+                    let restored = try TrainerCheckpoint.read(from: checkpointFile)
+                    try trainer.restore(restored)
+                    carried = restored.tokens
                 }
-                return trainer
+                return (trainer, carried)
             }
+            let (trainer, carried) = built
             if let checkpointFile { try? files.removeItem(at: checkpointFile) }
 
             job.trainer = trainer
@@ -252,6 +262,9 @@ public final class JobRunner: @unchecked Sendable {
             job.microSteps = trainer.microSteps
             job.updates = job.firstUpdate
             job.cursor = scheduler.microStepReports.count
+            job.tokens = carried
+            job.tokenBase = carried
+            job.tokenStart = job.cursor
             job.phase = "training"
             current = job
             scheduler.attach(trainer)
@@ -307,11 +320,14 @@ public final class JobRunner: @unchecked Sendable {
         let file = job.directory.appendingPathComponent("checkpoint.safetensors")
         defer { try? FileManager.default.removeItem(at: file) }
         let id = job.id
+        let tokenBase = job.tokenBase, tokenStart = job.tokenStart
         do {
             let taken: TakenCheckpoint? = try await scheduler.runOnIdle {
                 guard trainer.isAtUpdateBoundary else { return nil }
+                let reports = self.scheduler.microStepReports
                 let started = DispatchTime.now().uptimeNanoseconds
-                let checkpoint = try trainer.checkpoint(job: id)
+                var checkpoint = try trainer.checkpoint(job: id)
+                checkpoint.tokens = tokenBase + reports.dropFirst(tokenStart).reduce(0) { $0 + $1.tokens }
                 try checkpoint.write(to: file)
                 let seconds = Double(DispatchTime.now().uptimeNanoseconds - started) / 1e9
                 return TakenCheckpoint(

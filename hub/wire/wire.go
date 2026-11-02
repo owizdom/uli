@@ -33,6 +33,7 @@ type NodeJob struct {
 	ID          string `json:"id"`
 	Phase       string `json:"phase"`
 	MicroSteps  int    `json:"microSteps"`
+	Tokens      int64  `json:"tokens"`
 	Updates     int    `json:"updates"`
 	Losses      Losses `json:"losses"`
 	Outcome     string `json:"outcome"`

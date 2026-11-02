@@ -10,6 +10,8 @@ public struct TrainerCheckpoint: @unchecked Sendable {
 
     public var job: String
     public var microSteps: Int, updates: Int, examples: Int
+    /// Tokens trained on so far across the whole job (design 0009, D7). Metadata key `tokens`; a file without it reads as 0.
+    public var tokens = 0
     public var config: TrainingConfig
     public var adapter: [String: MLXArray]
     /// Per key: m, v, step, in `innerState()` order.
@@ -47,7 +49,7 @@ public struct TrainerCheckpoint: @unchecked Sendable {
         let metadata = [
             "format": Self.format, "version": String(Self.version),
             "microSteps": String(microSteps), "updates": String(updates),
-            "examples": String(examples), "config": configJSON, "job": job,
+            "examples": String(examples), "config": configJSON, "job": job, "tokens": String(tokens),
         ]
         eval(Array(arrays.values))
         try save(arrays: arrays, metadata: metadata, url: url)
@@ -86,9 +88,11 @@ public struct TrainerCheckpoint: @unchecked Sendable {
                 throw ULIError.checkpoint("moments of \(key) are incomplete")
             }
         }
-        return TrainerCheckpoint(
+        var checkpoint = TrainerCheckpoint(
             job: metadata["job"] ?? "", microSteps: try number("microSteps"),
             updates: try number("updates"), examples: try number("examples"), config: config,
             adapter: adapter, moments: moments)
+        checkpoint.tokens = metadata["tokens"].flatMap { Int($0) } ?? 0
+        return checkpoint
     }
 }
