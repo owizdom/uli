@@ -1006,3 +1006,67 @@ func TestMC8(t *testing.T) {
 		t.Errorf("SKILL.md says a tool error \"starts with\"; the text only contains hub error <code>: <message>")
 	}
 }
+
+// EV1 of design 0008: uli_eval takes an optional system text, sent before each row.
+func TestEV1(t *testing.T) {
+	dir := t.TempDir()
+	data, idx := heldOut(10)
+	file := writeFile(t, dir, "heldout.jsonl", data)
+	var stdout bytes.Buffer
+
+	t.Run("with system", func(t *testing.T) {
+		f, chats := evalHub(t, idx, 99)
+		cs := mcpClient(t, testMCPEnv(f, &stdout))
+		okResult(t, "uli_eval", callTool(t, cs, "uli_eval", map[string]any{"model": "m", "path": file, "system": "pick one of: a, b, c"}))
+		got := chats()
+		if len(got) != 2 {
+			t.Fatalf("%d chat requests, want 2", len(got))
+		}
+		for i, c := range got {
+			if len(c.Messages) != 2 || c.Messages[0].Role != "system" || c.Messages[0].Content != "pick one of: a, b, c" || c.Messages[1].Role != "user" {
+				t.Fatalf("request %d messages = %+v, want the system text then the user row", i, c.Messages)
+			}
+		}
+	})
+
+	t.Run("without system", func(t *testing.T) {
+		f, chats := evalHub(t, idx, 99)
+		cs := mcpClient(t, testMCPEnv(f, &stdout))
+		okResult(t, "uli_eval", callTool(t, cs, "uli_eval", map[string]any{"model": "m", "path": file}))
+		got := chats()
+		if len(got) != 2 {
+			t.Fatalf("%d chat requests, want 2", len(got))
+		}
+		for i, c := range got {
+			if len(c.Messages) != 1 || c.Messages[0].Role != "user" {
+				t.Fatalf("request %d messages = %+v, want the user row only, as today", i, c.Messages)
+			}
+		}
+	})
+}
+
+// SK1 of design 0008: the skill names the system input and says to give the base the label list.
+func TestSK1(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", "..", "skills", "uli", "SKILL.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := string(b)
+	if !strings.Contains(body, "`system`") {
+		t.Errorf("SKILL.md does not name the `system` input of uli_eval")
+	}
+	lower := strings.ToLower(body)
+	if !strings.Contains(lower, "label list") {
+		t.Errorf("SKILL.md does not mention the label list")
+	}
+	// The instruction must tie the label list to the base eval: the two appear in one paragraph.
+	ok := false
+	for _, para := range strings.Split(lower, "\n\n") {
+		if strings.Contains(para, "label list") && strings.Contains(para, "base") && strings.Contains(para, "system") {
+			ok = true
+		}
+	}
+	if !ok {
+		t.Errorf("no paragraph of SKILL.md tells the agent to give the base the label list as the system text")
+	}
+}

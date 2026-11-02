@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
@@ -35,6 +36,8 @@ type Server struct {
 	client *http.Client
 
 	mu       sync.Mutex
+	dir      string
+	testers  testerCache
 	nodes    map[string]routing.Node
 	resuming map[string]bool // job ids sent to a new node process whose first report has not arrived
 }
@@ -43,6 +46,7 @@ type Server struct {
 func New(st *store.Store, key string, now func() time.Time, client *http.Client) *Server {
 	return &Server{
 		st: st, key: key, now: now, client: client,
+		dir:   filepath.Dir(filepath.Dir(filepath.Dir(st.DatasetPath("x")))),
 		nodes: map[string]routing.Node{}, resuming: map[string]bool{},
 	}
 }
@@ -53,10 +57,12 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	body := r.Body
 	defer func() { _, _ = io.Copy(io.Discard, io.LimitReader(body, maxDrain)) }()
 
-	if !s.authorized(r) {
+	who, ok := s.authorized(r)
+	if !ok {
 		fail(w, http.StatusUnauthorized, "unauthorized", "missing or wrong API key")
 		return
 	}
+	r = withCaller(r, who)
 	seg := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
 	if len(seg) < 2 || seg[0] != "v1" {
 		fail(w, http.StatusNotFound, "not_found", "no such route")
@@ -68,7 +74,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		case http.MethodPost:
 			s.createJob(w, r)
 		case http.MethodGet:
-			s.listJobs(w)
+			s.listJobs(w, who)
 		default:
 			wrongMethod(w)
 		}
@@ -77,7 +83,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			wrongMethod(w)
 			return
 		}
-		s.getJob(w, seg[2])
+		s.getJob(w, seg[2], who)
 	case len(seg) == 4 && seg[1] == "jobs":
 		s.jobAction(w, r, seg[2], seg[3])
 	case len(seg) == 2 && seg[1] == "nodes":
@@ -85,16 +91,24 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			wrongMethod(w)
 			return
 		}
-		s.listNodes(w)
+		s.listNodes(w, who)
 	case len(seg) == 4 && seg[1] == "nodes" && seg[3] == "heartbeat":
 		if r.Method != http.MethodPost {
 			wrongMethod(w)
+			return
+		}
+		if who != "" {
+			fail(w, http.StatusNotFound, "not_found", "no such route")
 			return
 		}
 		s.heartbeat(w, r, seg[2])
 	case len(seg) == 3 && seg[1] == "adapters":
 		if r.Method != http.MethodGet {
 			wrongMethod(w)
+			return
+		}
+		if who != "" {
+			fail(w, http.StatusNotFound, "not_found", "no such route")
 			return
 		}
 		s.getAdapter(w, r, seg[2])
@@ -123,9 +137,14 @@ func (s *Server) jobAction(w http.ResponseWriter, r *http.Request, ref, action s
 		wrongMethod(w)
 		return
 	}
+	who := caller(r)
+	if who != "" && (action == "dataset" || action == "checkpoint" || action == "adapter") {
+		notFound(w)
+		return
+	}
 	switch action {
 	case "cancel":
-		s.cancelJob(w, ref)
+		s.cancelJob(w, ref, who)
 	case "eval":
 		s.recordEval(w, r, ref)
 	case "adapter":
@@ -144,13 +163,18 @@ func (s *Server) jobAction(w http.ResponseWriter, r *http.Request, ref, action s
 	}
 }
 
-func (s *Server) authorized(r *http.Request) bool {
+// authorized reports who is calling: "" for the operator (the hub key) or a tester's name.
+func (s *Server) authorized(r *http.Request) (string, bool) {
 	const prefix = "Bearer "
 	h := r.Header.Get("Authorization")
 	if !strings.HasPrefix(h, prefix) {
-		return false
+		return "", false
 	}
-	return subtle.ConstantTimeCompare([]byte(h[len(prefix):]), []byte(s.key)) == 1
+	tok := h[len(prefix):]
+	if subtle.ConstantTimeCompare([]byte(tok), []byte(s.key)) == 1 {
+		return "", true
+	}
+	return s.testers.lookup(s.dir, tok)
 }
 
 // find returns the job whose id or name is ref. The caller holds s.mu.
@@ -196,7 +220,7 @@ func (s *Server) sortedNodes() []routing.Node {
 	return out
 }
 
-func (s *Server) listNodes(w http.ResponseWriter) {
+func (s *Server) listNodes(w http.ResponseWriter, who string) {
 	type entry struct {
 		routing.Node
 		Live bool `json:"live"`
@@ -205,6 +229,9 @@ func (s *Server) listNodes(w http.ResponseWriter) {
 	defer s.mu.Unlock()
 	out := []entry{}
 	for _, n := range s.sortedNodes() {
+		if who != "" {
+			n.Beat.Job = nil
+		}
 		out = append(out, entry{Node: n, Live: routing.Live(n, s.now())})
 	}
 	reply(w, http.StatusOK, out)

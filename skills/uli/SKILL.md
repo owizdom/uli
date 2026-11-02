@@ -33,6 +33,8 @@ Write the file yourself and pass its absolute path. Tools take paths, never inli
 
 uli_eval sends one request per graded row, and every defaults to 5. 100 graded rows take about a minute through a live node. If the client gave a progress token, the tool reports progress per row.
 
+uli_eval also takes an optional `system`, sent before each row. A base model has not seen the labels, so eval the base with the label list as `system`: every label from the training file, one per line. Eval the adapter without `system`, because it learned the labels. The adapter keeps its own system text.
+
 If the state is failed, read the error field of uli_job_status and tell the user. If it is cancelled, say so and ask before submitting again.
 
 ## Cancelling
