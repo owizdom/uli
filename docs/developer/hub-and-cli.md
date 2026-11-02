@@ -1,12 +1,12 @@
 # Run the hub and the uli CLI
 
-> Last updated: 2026-10-29
+> Last updated: 2026-11-02
 
 How to start the hub and drive a training job with `uli`. For developers with a built node; the command table and exit codes are here, the HTTP routes are in the [design](../design/0005-m2-hub-jobs-and-resume.md).
 
 ## Prerequisites
 
-1. Go 1.27 or later. The hub module in `hub/` uses the standard library only.
+1. Go 1.27 or later. The hub module in `hub/` uses the standard library and the official MCP Go SDK, pinned in `hub/go.mod`.
 2. A node that can reach the hub; see [Run the node](run-node.md).
 3. A dataset of chat rows, one JSON object per line, each with an optional system message, one user message and one assistant message.
 
@@ -54,7 +54,7 @@ How to start the hub and drive a training job with `uli`. For developers with a 
 
 ## Commands
 
-Every command except `hub` takes `--hub URL`, default `ULI_HUB` or `http://127.0.0.1:8080`. The key comes from `ULI_API_KEY`, else `~/.uli/hub/api-key`. A missing key exits 2 before any request.
+Every command except `hub` and `mcp` takes `--hub URL`, default `ULI_HUB` or `http://127.0.0.1:8080`. The key comes from `ULI_API_KEY`, else `~/.uli/hub/api-key`. A missing key exits 2 before any request. `mcp` takes no flags, and a missing key there is a tool error instead; see the [MCP server](../reference/mcp.md) page.
 
 | Command | Does |
 |---|---|
@@ -65,6 +65,7 @@ Every command except `hub` takes `--hub URL`, default `ULI_HUB` or `http://127.0
 | `uli chat MODEL` | Reads lines from stdin; `/base TEXT` asks the base model |
 | `uli cancel REF` | Cancels a job |
 | `uli eval MODEL FILE [--every 5] [--system-file F] [--answers FILE] [--record REF]` | Sends every n-th row greedily with `max_tokens` 32 and prints exact-match accuracy |
+| `uli mcp` | Serves eight agent tools over stdio for an MCP client; see the [MCP server](../reference/mcp.md) page |
 
 `eval` grades with `Grade` in `hub/cli/commands.go`: it keeps the first line of the answer, trims it and compares it to the label exactly. A failed request counts as wrong and the run continues; the command then exits non-zero without recording. `--answers FILE` writes one JSON line per graded row with `index`, `query`, `expected`, `answer`, `correct` and, for a failed request, `error`.
 
@@ -87,3 +88,4 @@ Every command except `hub` takes `--hub URL`, default `ULI_HUB` or `http://127.0
 
 - [Design 0005](../design/0005-m2-hub-jobs-and-resume.md), section 6, for the CLI and sections 2 and 3 for the hub.
 - [Run the node](run-node.md).
+- [MCP server](../reference/mcp.md): the `uli mcp` tools, their inputs and outputs, and client configuration.
