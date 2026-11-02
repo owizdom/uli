@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"net/http"
@@ -101,13 +102,81 @@ func hubKey(env Env, dir string) (string, error) {
 	return key, nil
 }
 
+// submitHooks lets a caller act between the steps of submitDataset; both fields may be nil.
+type submitHooks struct {
+	checked  func(d jobs.Dataset) // the dataset parsed with no bad rows
+	uploaded func(d jobs.Dataset) // the hub accepted the upload
+}
+
+// submitResult is what submitDataset learned: the dataset, the job as last read, and where it runs.
+type submitResult struct {
+	Dataset  jobs.Dataset
+	Job      jobs.Job
+	Queued   bool   // still queued when the wait for an assignment ran out
+	Activity string // "idle" or "training" on the assigned node; empty while Queued
+}
+
+// badRowsError is the refusal of a dataset with bad rows; nothing was uploaded.
+type badRowsError struct {
+	path string
+	bad  []jobs.BadRow
+}
+
+func (e *badRowsError) Error() string {
+	return fmt.Sprintf("%d bad rows in %s, nothing uploaded", len(e.bad), e.path)
+}
+
+// submitDataset validates the file locally, uploads it and waits up to assignWait for a node.
+func submitDataset(c *client, path, base, name string, params map[string]string, h submitHooks) (submitResult, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return submitResult{}, err
+	}
+	d, bad := jobs.ParseDataset(data)
+	if len(bad) > 0 {
+		return submitResult{}, &badRowsError{path, bad}
+	}
+	if h.checked != nil {
+		h.checked(d)
+	}
+
+	q := url.Values{"name": {name}, "base": {base}}
+	for k, v := range params {
+		if v != "" {
+			q.Set(k, v)
+		}
+	}
+	r, err := c.do("POST", "/v1/jobs", q, data)
+	if err != nil {
+		return submitResult{}, err
+	}
+	var j jobs.Job
+	if err := json.Unmarshal(r.body, &j); err != nil {
+		return submitResult{}, err
+	}
+	if h.uploaded != nil {
+		h.uploaded(d)
+	}
+
+	for waited := time.Duration(0); j.State == jobs.Queued && waited < assignWait; waited += assignPoll {
+		time.Sleep(assignPoll)
+		if err := c.getJSON("/v1/jobs/"+j.ID, &j); err != nil {
+			return submitResult{}, err
+		}
+	}
+	if j.State == jobs.Queued {
+		return submitResult{Dataset: d, Job: j, Queued: true}, nil
+	}
+	return submitResult{Dataset: d, Job: j, Activity: nodeActivity(c, j.Node)}, nil
+}
+
 // runSubmit validates a dataset locally, uploads it and reports the assignment.
 func runSubmit(env Env, args []string) error {
 	fs := flag.NewFlagSet("submit", flag.ContinueOnError)
 	hub := hubFlag(fs)
 	base := fs.String("base", "", "base model id")
 	name := fs.String("name", "", "job and adapter name")
-	params := map[string]*string{
+	flags := map[string]*string{
 		"epochs":           fs.String("epochs", "", "epochs"),
 		"decay_epochs":     fs.String("decay-epochs", "", "decay epochs"),
 		"learning_rate":    fs.String("learning-rate", "", "learning rate"),
@@ -125,47 +194,33 @@ func runSubmit(env Env, args []string) error {
 	if err != nil {
 		return err
 	}
-	data, err := os.ReadFile(pos[0])
-	if err != nil {
-		return err
+	params := map[string]string{}
+	for k, v := range flags {
+		params[k] = *v
 	}
-	d, bad := jobs.ParseDataset(data)
-	if len(bad) > 0 {
-		for _, b := range bad[:min(len(bad), 10)] {
+	res, err := submitDataset(c, pos[0], *base, *name, params, submitHooks{
+		checked: func(d jobs.Dataset) {
+			fmt.Fprintf(env.Stdout, "dataset %s examples · %d labels · 0 bad rows · %s\n", thousands(d.Rows), d.Labels, byteSize(d.Bytes))
+		},
+		uploaded: func(d jobs.Dataset) {
+			fmt.Fprintf(env.Stdout, "uploaded sha256 %s…%s\n", d.SHA256[:4], d.SHA256[len(d.SHA256)-4:])
+		},
+	})
+	var bre *badRowsError
+	if errors.As(err, &bre) {
+		for _, b := range bre.bad[:min(len(bre.bad), 10)] {
 			fmt.Fprintf(env.Stderr, "line %d: %s\n", b.Line, b.Reason)
 		}
-		return fmt.Errorf("%d bad rows in %s, nothing uploaded", len(bad), pos[0])
 	}
-	digest := d.SHA256
-	fmt.Fprintf(env.Stdout, "dataset %s examples · %d labels · 0 bad rows · %s\n", thousands(d.Rows), d.Labels, byteSize(d.Bytes))
-
-	q := url.Values{"name": {*name}, "base": {*base}}
-	for k, v := range params {
-		if *v != "" {
-			q.Set(k, *v)
-		}
-	}
-	r, err := c.do("POST", "/v1/jobs", q, data)
 	if err != nil {
 		return err
 	}
-	var j jobs.Job
-	if err := json.Unmarshal(r.body, &j); err != nil {
-		return err
-	}
-	fmt.Fprintf(env.Stdout, "uploaded sha256 %s…%s\n", digest[:4], digest[len(digest)-4:])
-
-	for waited := time.Duration(0); j.State == jobs.Queued && waited < assignWait; waited += assignPoll {
-		time.Sleep(assignPoll)
-		if err := c.getJSON("/v1/jobs/"+j.ID, &j); err != nil {
-			return err
-		}
-	}
-	if j.State == jobs.Queued {
+	j := res.Job
+	if res.Queued {
 		fmt.Fprintf(env.Stdout, "job %s (%s) queued for a node holding %s\n", j.Name, j.ID, j.Base)
 		return nil
 	}
-	fmt.Fprintf(env.Stdout, "assigned node %s · %s resident · %s\n", j.Node, j.Base, nodeActivity(c, j.Node))
+	fmt.Fprintf(env.Stdout, "assigned node %s · %s resident · %s\n", j.Node, j.Base, res.Activity)
 	fmt.Fprintf(env.Stdout, "job %s (%s) queued → %s\n", j.Name, j.ID, j.State)
 	return nil
 }
@@ -200,8 +255,8 @@ func runWatch(env Env, args []string) error {
 	}
 	last, drawn := "", 0
 	for {
-		var j jobs.Job
-		if err := c.getJSON("/v1/jobs/"+url.PathEscape(pos[0]), &j); err != nil {
+		j, err := fetchJob(c, pos[0])
+		if err != nil {
 			return err
 		}
 		var node *routing.Node
@@ -251,12 +306,12 @@ func runStatus(env Env, args []string) error {
 	if err != nil {
 		return err
 	}
-	var js []jobs.Job
-	var ns []nodeView
-	if err := c.getJSON("/v1/jobs", &js); err != nil {
+	js, err := listJobs(c)
+	if err != nil {
 		return err
 	}
-	if err := c.getJSON("/v1/nodes", &ns); err != nil {
+	ns, err := listNodes(c)
+	if err != nil {
 		return err
 	}
 	nodes := make([]routing.Node, len(ns))
@@ -265,6 +320,27 @@ func runStatus(env Env, args []string) error {
 	}
 	fmt.Fprint(env.Stdout, RenderStatus(js, nodes, env.Now()))
 	return nil
+}
+
+// listJobs fetches every job the hub holds, oldest first.
+func listJobs(c *client) ([]jobs.Job, error) {
+	var js []jobs.Job
+	err := c.getJSON("/v1/jobs", &js)
+	return js, err
+}
+
+// listNodes fetches the hub's node registry.
+func listNodes(c *client) ([]nodeView, error) {
+	var ns []nodeView
+	err := c.getJSON("/v1/nodes", &ns)
+	return ns, err
+}
+
+// fetchJob reads one job by id or name.
+func fetchJob(c *client, ref string) (jobs.Job, error) {
+	var j jobs.Job
+	err := c.getJSON("/v1/jobs/"+url.PathEscape(ref), &j)
+	return j, err
 }
 
 // runCancel cancels a job.
@@ -282,16 +358,23 @@ func runCancel(env Env, args []string) error {
 	if err != nil {
 		return err
 	}
-	r, err := c.do("POST", "/v1/jobs/"+url.PathEscape(pos[0])+"/cancel", nil, nil)
+	j, err := cancelJob(c, pos[0])
 	if err != nil {
-		return err
-	}
-	var j jobs.Job
-	if err := json.Unmarshal(r.body, &j); err != nil {
 		return err
 	}
 	fmt.Fprintf(env.Stdout, "job %s (%s) %s\n", j.Name, j.ID, j.State)
 	return nil
+}
+
+// cancelJob cancels a job by id or name and returns the job as the hub now holds it.
+func cancelJob(c *client, ref string) (jobs.Job, error) {
+	r, err := c.do("POST", "/v1/jobs/"+url.PathEscape(ref)+"/cancel", nil, nil)
+	if err != nil {
+		return jobs.Job{}, err
+	}
+	var j jobs.Job
+	err = json.Unmarshal(r.body, &j)
+	return j, err
 }
 
 // chatMessage is one message of a chat request.
@@ -323,6 +406,23 @@ func (c *client) ask(model string, msgs []chatMessage, maxTokens int) (string, h
 	return out.Choices[0].Message.Content, r.header, nil
 }
 
+// chatReply is one answer with the response headers and the seconds the request took.
+type chatReply struct {
+	Answer  string
+	Header  http.Header
+	Seconds float64
+}
+
+// chatTurn sends msgs to model and times the answer.
+func chatTurn(c *client, model string, msgs []chatMessage) (chatReply, error) {
+	start := time.Now()
+	answer, h, err := c.ask(model, msgs, 0)
+	if err != nil {
+		return chatReply{}, err
+	}
+	return chatReply{answer, h, time.Since(start).Seconds()}, nil
+}
+
 // runChat reads lines from stdin and prints the model's answers; "/base TEXT" asks the base model.
 func runChat(env Env, args []string) error {
 	fs := flag.NewFlagSet("chat", flag.ContinueOnError)
@@ -352,11 +452,11 @@ func runChat(env Env, args []string) error {
 		if text == "" {
 			continue
 		}
-		start := time.Now()
-		answer, h, err := c.ask(target, []chatMessage{{"user", text}}, 0)
+		reply, err := chatTurn(c, target, []chatMessage{{"user", text}})
 		if err != nil {
 			return err
 		}
+		h := reply.Header
 		if !connected {
 			cached := "adapter loaded on request"
 			if h.Get("Uli-Adapter-Cached") == "true" {
@@ -365,7 +465,7 @@ func runChat(env Env, args []string) error {
 			fmt.Fprintf(env.Stdout, "connected · node %s · %s\n", h.Get("Uli-Node"), cached)
 			connected = true
 		}
-		fmt.Fprintf(env.Stdout, "%s  (%.2f s)\n", answer, time.Since(start).Seconds())
+		fmt.Fprintf(env.Stdout, "%s  (%.2f s)\n", reply.Answer, reply.Seconds)
 	}
 	return sc.Err()
 }
@@ -419,46 +519,78 @@ func runEval(env Env, args []string) error {
 	if err != nil {
 		return err
 	}
-	lines := strings.Split(strings.TrimRight(string(data), "\n"), "\n")
-	var answerLog bytes.Buffer
-	correct, total, failed := 0, 0, 0
-	for i := 0; i < len(lines); i += *every {
-		var row struct{ Messages []chatMessage }
-		if err := json.Unmarshal([]byte(lines[i]), &row); err != nil || len(row.Messages) < 2 {
-			return fmt.Errorf("%s line %d is not a chat row", pos[1], i+1)
-		}
-		user, want := row.Messages[len(row.Messages)-2], row.Messages[len(row.Messages)-1]
-		got, _, err := c.ask(model, append(append([]chatMessage(nil), system...), user), evalMaxTokens)
-		total++
-		ok := err == nil && Grade(got, want.Content)
-		if ok {
-			correct++
-		}
-		entry := evalAnswer{Index: i, Query: user.Content, Expected: want.Content, Answer: got, Correct: ok}
-		if err != nil {
-			failed++
-			entry.Error = err.Error()
-		}
-		line, _ := json.Marshal(entry)
-		answerLog.Write(append(line, '\n'))
-	}
-	if total == 0 {
-		return fmt.Errorf("%s has no rows", pos[1])
+	run, err := gradeRows(c, model, system, pos[1], data, *every, nil)
+	if err != nil {
+		return err
 	}
 	if *answers != "" {
-		if err := os.WriteFile(*answers, answerLog.Bytes(), 0o600); err != nil {
+		if err := os.WriteFile(*answers, run.Answers, 0o600); err != nil {
 			return err
 		}
 	}
-	fmt.Fprintf(env.Stdout, "%s: %.1f%% exact match (%d of %d)\n", model, pct(correct, total), correct, total)
-	if failed > 0 {
-		return fmt.Errorf("%d of %d requests failed and count as wrong; the result was not recorded", failed, total)
+	fmt.Fprintf(env.Stdout, "%s: %.1f%% exact match (%d of %d)\n", model, pct(run.Correct, run.Total), run.Correct, run.Total)
+	if run.Failed > 0 {
+		return fmt.Errorf("%d of %d requests failed and count as wrong; the result was not recorded", run.Failed, run.Total)
 	}
 	if *record != "" {
-		body, _ := json.Marshal(map[string]any{"model": model, "correct": correct, "total": total})
-		if _, err := c.do("POST", "/v1/jobs/"+url.PathEscape(*record)+"/eval", nil, body); err != nil {
+		if err := recordEval(c, *record, model, run.Correct, run.Total); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// evalRun is the graded outcome of gradeRows; Answers holds one JSON line per graded row.
+type evalRun struct {
+	Correct, Total, Failed int
+	Answers                []byte
+	HubErr                 *hubError // the first hub error among failed rows, nil when none
+}
+
+// gradeRows sends every n-th row of the chat dataset in data to model and grades the answers.
+// progress, when set, is called after each graded row with the rows done and the rows to grade.
+func gradeRows(c *client, model string, system []chatMessage, path string, data []byte, every int, progress func(done, total int)) (evalRun, error) {
+	lines := strings.Split(strings.TrimRight(string(data), "\n"), "\n")
+	want := (len(lines) + every - 1) / every
+	var answerLog bytes.Buffer
+	run := evalRun{}
+	for i := 0; i < len(lines); i += every {
+		var row struct{ Messages []chatMessage }
+		if err := json.Unmarshal([]byte(lines[i]), &row); err != nil || len(row.Messages) < 2 {
+			return evalRun{}, fmt.Errorf("%s line %d is not a chat row", path, i+1)
+		}
+		user, expected := row.Messages[len(row.Messages)-2], row.Messages[len(row.Messages)-1]
+		got, _, err := c.ask(model, append(append([]chatMessage(nil), system...), user), evalMaxTokens)
+		run.Total++
+		ok := err == nil && Grade(got, expected.Content)
+		if ok {
+			run.Correct++
+		}
+		entry := evalAnswer{Index: i, Query: user.Content, Expected: expected.Content, Answer: got, Correct: ok}
+		if err != nil {
+			run.Failed++
+			var he *hubError
+			if run.HubErr == nil && errors.As(err, &he) {
+				run.HubErr = he
+			}
+			entry.Error = err.Error()
+		}
+		line, _ := json.Marshal(entry)
+		answerLog.Write(append(line, '\n'))
+		if progress != nil {
+			progress(run.Total, want)
+		}
+	}
+	if run.Total == 0 {
+		return evalRun{}, fmt.Errorf("%s has no rows", path)
+	}
+	run.Answers = answerLog.Bytes()
+	return run, nil
+}
+
+// recordEval posts a graded result to a job.
+func recordEval(c *client, ref, model string, correct, total int) error {
+	body, _ := json.Marshal(map[string]any{"model": model, "correct": correct, "total": total})
+	_, err := c.do("POST", "/v1/jobs/"+url.PathEscape(ref)+"/eval", nil, body)
+	return err
 }
