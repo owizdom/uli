@@ -332,3 +332,5 @@ Follow-ups from L1. The skill's base-eval step gives the base no label list, so 
 | F38, F39 | Done: `1e7322d`, `85680ae`; TK4 test fixed in `2b7db1e` |
 | K4 | Tester pages done (`ba18653`); reference docs running |
 | Review | Not started |
+
+Out of scope, follow-ups from R10. TK5's adapter download case asks for an adapter by job id, so it passes without the tester check. No test chats with another tester's adapter while its job is training. `GET /v1/nodes` gives testers the node's URL; nodes bind to 127.0.0.1 by default. `health.sh` reports a 401 as "hub unreachable". `Server.dir` is derived from `st.DatasetPath`; a store accessor would be cleaner. The usage text omits `tester` from the commands that take no `--hub`.

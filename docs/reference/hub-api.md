@@ -32,7 +32,7 @@ Each route with a tester key. Node routes are refused for every tester.
 | `GET /v1/jobs/{ref}`, `POST /v1/jobs/{ref}/cancel`, `POST /v1/jobs/{ref}/eval` | 404 `job_not_found` for a job owned by another tester (`getJob`, `cancelJob`, `recordEval`) |
 | `GET /v1/jobs/{ref}/dataset`, `GET` and `PUT /v1/jobs/{ref}/checkpoint`, `PUT /v1/jobs/{ref}/adapter` | 404 `job_not_found` for any job (`jobAction`, `hub/api/api.go`) |
 | `POST /v1/nodes/{node}/heartbeat`, `GET /v1/adapters/{id}` | 404 `not_found` (`ServeHTTP`, `hub/api/api.go`) |
-| `GET /v1/nodes` | The same list with `current_job` removed (`listNodes`) |
+| `GET /v1/nodes` | The same list, with each node's current job (`beat.job`) removed and its adapter lists (`beat.adapters.stored`, `beat.adapters.resident`) holding only the tester's own adapters (`listNodes`) |
 | `POST /v1/chat/completions` with `<base>` | Proxied, as for the operator key |
 | `POST /v1/chat/completions` with `<base>:<adapter>` | 404 `adapter_not_found` when the adapter's job has another owner, whatever its state (`Server.chat`, `hub/api/nodes.go`) |
 

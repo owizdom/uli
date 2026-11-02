@@ -228,9 +228,28 @@ func (s *Server) listNodes(w http.ResponseWriter, who string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	out := []entry{}
+	mine := map[string]bool{}
+	if who != "" {
+		for _, j := range s.st.Jobs() {
+			if j.Owner == who {
+				mine[j.Name] = true
+			}
+		}
+	}
+	own := func(names []string) []string {
+		keep := []string{}
+		for _, a := range names {
+			if mine[a] {
+				keep = append(keep, a)
+			}
+		}
+		return keep
+	}
 	for _, n := range s.sortedNodes() {
 		if who != "" {
 			n.Beat.Job = nil
+			n.Beat.Adapters.Stored = own(n.Beat.Adapters.Stored)
+			n.Beat.Adapters.Resident = own(n.Beat.Adapters.Resident)
 		}
 		out = append(out, entry{Node: n, Live: routing.Live(n, s.now())})
 	}

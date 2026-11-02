@@ -81,6 +81,7 @@ func writeTesters(dir string, ts []tester) error {
 }
 
 // AddTester creates a tester called name in the hub directory dir and returns its key, which is not stored.
+// A revoked name is re-issued a new key; an active name is refused.
 func AddTester(dir, name string) (string, error) {
 	if err := jobs.ValidateName(name); err != nil {
 		return "", err
@@ -91,9 +92,13 @@ func AddTester(dir, name string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	for _, t := range ts {
+	at := -1
+	for i, t := range ts {
 		if t.Name == name {
-			return "", fmt.Errorf("tester %q exists", name)
+			if !t.Revoked {
+				return "", fmt.Errorf("tester %q exists", name)
+			}
+			at = i
 		}
 	}
 	var b [32]byte
@@ -102,7 +107,12 @@ func AddTester(dir, name string) (string, error) {
 	}
 	key := hex.EncodeToString(b[:])
 	sum := sha256.Sum256([]byte(key))
-	ts = append(ts, tester{Name: name, SHA256: hex.EncodeToString(sum[:]), Created: time.Now().UTC()})
+	fresh := tester{Name: name, SHA256: hex.EncodeToString(sum[:]), Created: time.Now().UTC()}
+	if at >= 0 {
+		ts[at] = fresh // a revoked name gets a new key and stays the same owner
+	} else {
+		ts = append(ts, fresh)
+	}
 	if err := writeTesters(dir, ts); err != nil {
 		return "", err
 	}
