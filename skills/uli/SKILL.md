@@ -41,7 +41,7 @@ uli_cancel_job stops a job by id or name. The hub has one key, so it stops the j
 
 ## Errors and what to do
 
-A hub error comes back as a tool error that starts with the hub's code and message.
+A hub error comes back as a tool error that contains `hub error <code>: <message>`.
 
 - invalid_dataset: a row breaks the rule. Run uli_check_dataset and fix the lines.
 - invalid_name: the job name breaks the pattern. Choose a lowercase name of at most 64 characters.
