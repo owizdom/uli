@@ -10,7 +10,7 @@
   "job": {
     "id": "j-7f3a0c11",
     "phase": "training",
-    "microSteps": 2460,
+    "microSteps": 2460, "tokens": 0,
     "updates": 615,
     "losses": {"from": 601, "values": [0.43, 0.41]},
     "outcome": "",

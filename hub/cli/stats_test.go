@@ -24,6 +24,23 @@ import (
 
 type totals map[string]float64
 
+// UnmarshalJSON keeps the numeric totals and skips lists such as evals and null accuracies,
+// so the same report decodes here and in TestMX6Accuracy.
+func (t *totals) UnmarshalJSON(b []byte) error {
+	var raw map[string]any
+	if err := json.Unmarshal(b, &raw); err != nil {
+		return err
+	}
+	m := totals{}
+	for k, v := range raw {
+		if f, ok := v.(float64); ok {
+			m[k] = f
+		}
+	}
+	*t = m
+	return nil
+}
+
 type testerRow struct {
 	name string
 	t    totals

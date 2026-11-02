@@ -13,7 +13,7 @@
   "node": "macbook-pro",
   "instance": "6c1f3d0e-6a2b-4e8f-9a4d-2b7d1c0e9f31",
   "anchor": {"at": "2026-10-30T20:00:02Z", "updates": 600},
-  "progress": {"microSteps": 2460, "updates": 615, "epoch": 2, "percent": 41, "elapsedSeconds": 9000, "etaSeconds": 8850},
+  "progress": {"microSteps": 2460, "updates": 615, "tokens": 0, "epoch": 2, "percent": 41, "elapsedSeconds": 9000, "etaSeconds": 8850},
   "losses": [0.43, 0.41],
   "checkpoint": {"updates": 600, "microSteps": 2400, "sha256": "<sha256>", "bytes": 196608000, "at": "2026-10-30T22:27:00Z", "writeSeconds": 0.2},
   "resumes": [{"at": "2026-10-30T21:00:00Z", "fromUpdates": 300}],

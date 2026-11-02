@@ -169,6 +169,7 @@ func TestMX1(t *testing.T) {
 	h := newTKHub(t)
 	alice := h.tester("alice")
 	ok := h.create(alice, "bank")
+	h.clk.Advance(time.Second) // distinct creation times: routing picks the oldest job
 	bad := h.create(alice, "broken")
 	h.clk.Advance(30 * time.Second)
 	if r := h.beat(beat("n1", "qwen", "http://n1", 0)); r.Assign == nil || r.Assign.ID != ok.ID {
