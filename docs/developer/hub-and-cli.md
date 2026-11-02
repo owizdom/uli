@@ -69,6 +69,7 @@ Every command except `hub`, `mcp` and `tester` takes `--hub URL`, default `ULI_H
 | `uli tester add NAME [--dir D]` | Adds a tester key and prints it once. `NAME` follows the job name rule; the default `--dir` is `~/.uli/hub` |
 | `uli tester list [--dir D]` | Prints each tester's name and creation time, with `revoked` where it applies. It never prints a key |
 | `uli tester revoke NAME [--dir D]` | Marks the tester revoked; the key fails on the hub's next request |
+| `uli stats [--dir D] [--from DAY] [--to DAY] [--format table\|json\|csv] [--daily]` | Reports usage from the hub's metrics files, per tester and in total: jobs by outcome, examples and tokens trained, training hours, queue wait, adapter and base accuracy, chats, prompt and completion tokens and time to first byte, split by node kind with `darkbloom-provider` first. Days are UTC; the default range is every day with a file |
 
 The tester key rules and the routes a tester may call are in the [Hub API](../reference/hub-api.md) page, under Keys.
 

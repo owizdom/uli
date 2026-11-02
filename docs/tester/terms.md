@@ -18,6 +18,7 @@ The alpha runs on one Mac that the operator, Wisdom Okechukwu, rents and control
 | Your job record (name, settings, progress, eval results) | The hub | The end of the alpha, or sooner when you ask |
 | Your tester key | Not stored. The hub keeps only a SHA-256 of it | You or the operator revoke it |
 | Your chat messages | Forwarded by the hub to the node and answered; the hub keeps no copy | Not stored by the hub |
+| Usage counts and timings | The hub: how many jobs, examples, tokens and requests, how long they took, and grading scores. Never the content of your data, prompts or answers | The end of the alpha |
 
 ## Who can read it
 

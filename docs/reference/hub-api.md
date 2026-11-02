@@ -119,6 +119,20 @@ On each heartbeat the hub first applies the node's job report, then asks `routin
 | Outcome `succeeded` | No state change; the job succeeds when the adapter upload verifies |
 | `cancel` | Lists the reported job id when the hub does not hold it as `training` on that node |
 
+## Usage metrics
+
+The hub appends one JSON line per event to `metrics/YYYY-MM-DD.jsonl` in its directory, by UTC day, with mode 0600 (`hub/api/metrics.go`). Every line has `event`, `time` and `tester` (empty for the operator). Lines hold counts and timings only: no dataset rows, prompts, answers, labels or keys. A write failure is logged and never fails the request.
+
+| Event | Written when | Fields |
+|---|---|---|
+| `job_created` | `POST /v1/jobs` succeeds | `job`, `base`, `rows`, `labels`, `bytes`, `epochs` |
+| `job_started` | The job is first assigned to a node | `job`, `node`, `node_kind` |
+| `job_ended` | The job succeeds, fails or is cancelled | `job`, `outcome`, `updates`, `examples`, `tokens`, `epochs`, `error_code`, `node_kind` |
+| `eval_recorded` | `POST /v1/jobs/{ref}/eval` succeeds | `job`, `side` (`adapter` or `base`), `correct`, `total` |
+| `chat` | A proxied chat response closes | `model_kind` (`base` or `adapter`), `job`, `node`, `node_kind`, `status`, `stream`, `prompt_tokens`, `completion_tokens`, `ttfb_ms`, `total_ms` |
+
+`node_kind` is `darkbloom-provider` for the node hosted inside the patched Darkbloom provider and `uli-node` for the standalone node; a heartbeat without `kind` counts as `uli-node`. Chat tokens come from the node's `usage`: the JSON body, or the final usage chunk of a stream that asked for it; otherwise both are `null`. `tokens` on a job is the node's running total of training tokens, summed from each micro-step and kept through checkpoints. `uli stats` reads these files ([CLI guide](../developer/hub-and-cli.md)).
+
 ## Related
 
 - [Node API](node-api.md): the routes the hub proxies chat to.
