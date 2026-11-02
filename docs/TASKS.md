@@ -303,5 +303,18 @@ Out of scope, follow-ups from R5: the hosted `stop()` race in `EngineScheduler` 
 | T24 | Failing tests JG1 to JG3, WP1 | new `node/Tests/ULINodeHubTests/JobIDGuardTests.swift`, `hub/store/store_test.go`, new `hub/api/progress_test.go` |
 | F35 | `uli mcp`, the D5 refactor, the skill | new `hub/cli/mcp.go`, `hub/cli/commands.go`, `hub/cli/cli.go`, new `skills/uli/SKILL.md` |
 | F36 | The id guard on hub and node | `node/Sources/ULINode/Hub/JobRunner.swift`, `hub/store/store.go` |
-| K3 | Docs | new `docs/reference/mcp.md`, `docs/developer/hub-and-cli.md`, `docs/reference/hub-api.md`, `docs/design/README.md` |
+| K3 | Docs | new `docs/reference/mcp.md`, `docs/developer/hub-and-cli.md`, `docs/reference/hub-api.md`, `docs/reference/README.md` (the design index already lists 0007) |
+
+Review R8 of F36 found one in-scope gap: JG2 still passes when `removeDirectChild` deletes without its direct-child check (D6). T26 lands the failing test first, then F37 makes it pass; review R8 round 2 follows. Review R9 checks K3 against the code.
+
+| Track | Scope | Owned files |
+|---|---|---|
+| T26 | `JG2_removeDirectChildDeletesOnlyDirectChildren`, failing: calls the delete check directly with the jobs folder, `jobs/..`, `jobs/j-99999999/..`, `jobs/a/b`, `jobs/../x` (all survive) and `jobs/j-0123abcd` (removed) | `node/Tests/ULINodeHubTests/JobIDGuardTests.swift` |
+| F37 | `JobRunner.removeDirectChild(_:in:)` as an internal static seam with the same body; the instance call sites use it; T26 green | `node/Sources/ULINode/Hub/JobRunner.swift` |
+
+Out of scope, follow-ups from R7 and R8. `TestMC2Stdout` tests `mcpEnv` alone, so reverting its call in `runMCP` fails no test. `uli_eval` names only the first hub code when rows fail with different codes. `mcpEnv` would set `Stdout` to nil if `Stderr` were nil. The comment in `prepare()` names an id re-check that `end()` does not do. `prepare()` checks the id twice. A skipped `job.json` stays on disk. A refused assignment still passes `jobs/.upload-<id>.safetensors` to the delete check and drops the in-memory bank entry for its name.
+
+Out of scope, follow-ups from R9. The `uli` usage text says every command except `hub` takes `--hub`, but `mcp` takes no flags. The changelog fragment leaves out "lowercase" from the id rule. The Claude Code block in `docs/reference/mcp.md` adds `uli` twice and does not mention `-s user`. That page's client configuration section is how-to steps on a reference page. Some table ledes run to several sentences. The Hermes Agent block has no source in the tree and is marked `[INFERENCE]`. The first hub build downloads the SDK and 8 indirect modules. The page does not say `uli_eval` writes its answers file under `$TMPDIR`. Design 0007's status line still reads Approved. The doc comment on `NewMCPServer` says every tool call builds a client, but `uli_check_dataset` builds none. `docs/reference/mcp.md` does not say a `tools/call` with no `params` gets JSON-RPC -32600, or that `MCPGODEBUG` and protocol version 2026-07-28 change some codes.
+
+Out of scope, follow-ups from R8 round 2. No test fails if `end()` or the upload cleanup deletes without calling `removeDirectChild`. The last-component checks in `removeDirectChild` are never exercised and are probably unreachable after standardizing.
 
