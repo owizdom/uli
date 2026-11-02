@@ -11,7 +11,7 @@ milestone; log entries are never edited.
 |---|---|
 | Phase | Phase 0 wave 22 closed 2026-11-02: the agent interface (`uli mcp`, eight tools, the uli skill) and the job id guard, reviewed (R7 to R9); L1 passed (approver's ruling 2026-11-02: closing other apps mid-run counts, since the agent got no input); M3 closed 2026-10-31 (M3-A1's provider suites skipped, approver's ruling 2026-11-02); M4 paper drafted; M0 to M2 closed; F11 parked |
 | Built | M0 core; M1 on EngineV2; M2 hub, CLI, checkpoint and resume; M3 provider patches `0000` to `0003`, hosted scheduler and node; Phase 0 wave 22: `uli mcp`, `skills/uli/SKILL.md`, the job id rule on hub and node. At `e2ca987`: 310 node tests and all 7 hub packages pass, 0 skipped |
-| Next action | The three remaining Phase 0 items in the [roadmap](roadmap.md): a full Banking77 job under the A2 load overnight, the batch-shape report, spec 0002. Wave 22 follow-ups are in TASKS. Before the patch goes further: Darkbloom's agreement and the privacy mapping (spec 0001 section 4.6) |
+| Next action | The three remaining Phase 0 items in the [roadmap](roadmap.md): a full Banking77 job under the A2 load overnight, the batch-shape report, spec 0002. Wave 22 follow-ups are in TASKS. Darkbloom's agreement and the privacy mapping (spec 0001 section 4.6) come when the work is ready to show, not before; building continues without them |
 | Blockers | None |
 | Pins | Node: `mlx-swift-lm` `aee6ebb6` plus patches `0001` to `0003`, `mlx-swift` `eedca444`. Provider: d-inference `6ffeaf06c` plus patches `0000` to `0003`, its `mlx-swift-lm` `7933a0fa` plus the rebased set |
 
@@ -619,3 +619,4 @@ milestone; log entries are never edited.
 - The base scores 0 because the held-out file's system prompt carries no label list, so the base answers in prose; A8 gave the base the list and it scored 69 of 100. L1 proves the loop, not accuracy (design 0007 section 5). Follow-up: the skill's base-eval step should give the base the label list, as A8 does.
 - Approver's ruling on L1: it counts. Closing other applications mid-run relieved memory pressure on the machine; the agent received no input between the prompt and its final answer. Phase 0's agent exit item is met.
 - Approver's ruling on M3-A1: Darkbloom's provider test suites, which need full Xcode and did not build on the rented Mac's Command Line Tools, are skipped. M3 is closed with no open item.
+- Approver's decision: no agreement with Darkbloom is needed to keep building. Work continues under the licence's research terms, and Darkbloom sees the finished result; the agreement and the privacy mapping come then.
