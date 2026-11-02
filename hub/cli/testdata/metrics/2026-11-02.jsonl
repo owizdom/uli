@@ -1,0 +1,12 @@
+{"event":"job_created","time":"2026-11-02T11:50:00Z","tester":"alice","job":"j3","base":"qwen","rows":10,"labels":3,"bytes":900,"epochs":3}
+{"event":"job_started","time":"2026-11-02T11:55:00Z","tester":"alice","job":"j3","node":"n1"}
+{"event":"job_ended","time":"2026-11-02T12:10:00Z","tester":"alice","job":"j3","outcome":"cancelled","updates":2,"examples":10,"tokens":500,"epochs":0,"error_code":""}
+{"event":"job_created","time":"2026-11-02T13:00:00Z","tester":"bob","job":"j5","base":"qwen","rows":10,"labels":3,"bytes":900,"epochs":3}
+{"event":"job_ended","time":"2026-11-02T13:05:00Z","tester":"bob","job":"j5","outcome":"cancelled","updates":0,"examples":0,"tokens":0,"epochs":0,"error_code":""}
+{"event":"job_created","time":"2026-11-02T14:00:00Z","tester":"","job":"j6","base":"qwen","rows":10,"labels":3,"bytes":900,"epochs":3}
+{"event":"job_started","time":"2026-11-02T14:01:30Z","tester":"","job":"j6","node":"n1"}
+{"event":"job_ended","time":"2026-11-02T14:31:30Z","tester":"","job":"j6","outcome":"succeeded","updates":12,"examples":50,"tokens":1000,"epochs":3,"error_code":""}
+{"event":"eval_recorded","time":"2026-11-02T15:00:00Z","tester":"alice","job":"j1","side":"adapter","correct":9,"total":10}
+{"event":"chat","time":"2026-11-02T16:00:00Z","tester":"alice","model_kind":"base","job":"","node":"n1","status":200,"stream":false,"prompt_tokens":10,"completion_tokens":5,"ttfb_ms":100,"total_ms":400}
+{"event":"eval_recorded","time":"2026-11-02T15:05:00Z","tester":"alice","job":"j1","side":"base","correct":6,"total":10}
+{"event":"eval_recorded","time":"2026-11-02T15:10:00Z","tester":"alice","job":"j2","side":"adapter","correct":3,"total":10}

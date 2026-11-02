@@ -1,0 +1,409 @@
+package cli
+
+import (
+	"encoding/csv"
+	"encoding/json"
+	"math"
+	"os"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+// Test MX6 of design 0009: uli stats on the fixture directory testdata/metrics.
+//
+// Conventions the fixture pins:
+//   - percentiles are nearest-rank, the ceil(q*n)-th smallest, over chats with status below 400;
+//   - chats_base and chats_adapter count every request including failed ones; chats_failed counts status 400 and above;
+//   - chats_tokens_unknown counts requests with status below 400 whose tokens are null; prompt and completion tokens sum the known ones;
+//   - training_hours is the sum of job_ended minus job_started over jobs that have both in range;
+//   - median_queue_wait_seconds is the median of job_started minus job_created, 0 when no job started;
+//   - active_testers counts named testers with any event in range, the operator (tester "") is not counted;
+//   - the operator has a row with tester "" in JSON and CSV, and rows exist only for testers with events in range;
+//   - without --from and --to the range is the first and last day that has a file.
+
+type totals map[string]float64
+
+type testerRow struct {
+	name string
+	t    totals
+}
+
+type parsedStats struct {
+	from, to string
+	testers  []testerRow
+	total    totals
+	daily    map[string]totals
+}
+
+var totalKeys = []string{
+	"active_testers", "jobs_created", "jobs_succeeded", "jobs_failed", "jobs_cancelled", "examples_trained", "tokens_trained",
+	"training_hours", "median_queue_wait_seconds", "chats_base", "chats_adapter", "chats_failed", "prompt_tokens",
+	"completion_tokens", "chats_tokens_unknown", "ttfb_p50_ms", "ttfb_p95_ms",
+}
+
+func runStats(t *testing.T, args ...string) result {
+	t.Helper()
+	return runCLI(t, nil, "", append([]string{"stats", "--dir", "testdata/metrics"}, args...)...)
+}
+
+func statsJSON(t *testing.T, args ...string) parsedStats {
+	t.Helper()
+	r := runStats(t, append(args, "--format", "json")...)
+	if r.code != 0 {
+		t.Fatalf("uli stats %v: exit %d, stderr %q", args, r.code, r.errOut)
+	}
+	var raw struct {
+		From    string                       `json:"from"`
+		To      string                       `json:"to"`
+		Testers []map[string]json.RawMessage `json:"testers"`
+		Total   totals                       `json:"total"`
+		Daily   []struct {
+			Date  string `json:"date"`
+			Total totals `json:"total"`
+		} `json:"daily"`
+	}
+	if err := json.Unmarshal([]byte(r.out), &raw); err != nil {
+		t.Fatalf("uli stats %v: stdout is not the JSON report: %v\n%s", args, err, r.out)
+	}
+	p := parsedStats{from: raw.From, to: raw.To, total: raw.Total, daily: map[string]totals{}}
+	for _, row := range raw.Testers {
+		var name string
+		if err := json.Unmarshal(row["tester"], &name); err != nil {
+			t.Fatalf("tester row without a tester name: %v", row)
+		}
+		tt := totals{}
+		for k, v := range row {
+			var f float64
+			if k != "tester" && json.Unmarshal(v, &f) == nil {
+				tt[k] = f
+			}
+		}
+		p.testers = append(p.testers, testerRow{name, tt})
+	}
+	for _, d := range raw.Daily {
+		p.daily[d.Date] = d.Total
+	}
+	return p
+}
+
+func wantTotals(t *testing.T, label string, got totals, want totals) {
+	t.Helper()
+	for _, k := range totalKeys {
+		w, ok := want[k]
+		if !ok {
+			continue
+		}
+		g, present := got[k]
+		if !present || math.Abs(g-w) > 1e-9 {
+			t.Errorf("%s: %s = %v (present %v), want %v", label, k, g, present, w)
+		}
+	}
+}
+
+func rowFor(t *testing.T, p parsedStats, name string) totals {
+	t.Helper()
+	for _, r := range p.testers {
+		if r.name == name {
+			return r.t
+		}
+	}
+	t.Fatalf("no row for tester %q in %v", name, p.testers)
+	return nil
+}
+
+var fullAlice = totals{"jobs_created": 3, "jobs_succeeded": 1, "jobs_failed": 1, "jobs_cancelled": 1, "examples_trained": 150,
+	"tokens_trained": 7500, "training_hours": 1.75, "median_queue_wait_seconds": 120, "chats_base": 2, "chats_adapter": 2,
+	"chats_failed": 1, "prompt_tokens": 30, "completion_tokens": 15, "chats_tokens_unknown": 1, "ttfb_p50_ms": 300, "ttfb_p95_ms": 300}
+var fullBob = totals{"jobs_created": 2, "jobs_succeeded": 1, "jobs_failed": 0, "jobs_cancelled": 1, "examples_trained": 200,
+	"tokens_trained": 10000, "training_hours": 1.5, "median_queue_wait_seconds": 30, "chats_base": 1, "chats_adapter": 1,
+	"chats_failed": 0, "prompt_tokens": 15, "completion_tokens": 7, "chats_tokens_unknown": 0, "ttfb_p50_ms": 200, "ttfb_p95_ms": 200}
+var fullOperator = totals{"jobs_created": 1, "jobs_succeeded": 1, "examples_trained": 50, "tokens_trained": 1000,
+	"training_hours": 0.5, "median_queue_wait_seconds": 90, "chats_base": 0, "chats_adapter": 0, "chats_failed": 0}
+var fullTotal = totals{"active_testers": 2, "jobs_created": 6, "jobs_succeeded": 3, "jobs_failed": 1, "jobs_cancelled": 2,
+	"examples_trained": 400, "tokens_trained": 18500, "training_hours": 3.75, "median_queue_wait_seconds": 90, "chats_base": 3,
+	"chats_adapter": 3, "chats_failed": 1, "prompt_tokens": 45, "completion_tokens": 22, "chats_tokens_unknown": 1,
+	"ttfb_p50_ms": 200, "ttfb_p95_ms": 300}
+
+func TestMX6Full(t *testing.T) {
+	p := statsJSON(t)
+	if p.from != "2026-11-01" || p.to != "2026-11-03" {
+		t.Errorf("range = %s to %s, want 2026-11-01 to 2026-11-03", p.from, p.to)
+	}
+	if len(p.testers) != 3 {
+		t.Fatalf("tester rows = %v, want alice, bob and the operator", p.testers)
+	}
+	wantTotals(t, "alice", rowFor(t, p, "alice"), fullAlice)
+	wantTotals(t, "bob", rowFor(t, p, "bob"), fullBob)
+	wantTotals(t, "operator", rowFor(t, p, ""), fullOperator)
+	wantTotals(t, "total", p.total, fullTotal)
+}
+
+func TestMX6Ranges(t *testing.T) {
+	p := statsJSON(t, "--to", "2026-11-02")
+	if p.from != "2026-11-01" || p.to != "2026-11-02" {
+		t.Errorf("range = %s to %s, want 2026-11-01 to 2026-11-02", p.from, p.to)
+	}
+	wantTotals(t, "to alice", rowFor(t, p, "alice"), totals{"jobs_created": 3, "jobs_succeeded": 1, "jobs_failed": 1, "jobs_cancelled": 1,
+		"examples_trained": 150, "tokens_trained": 7500, "training_hours": 1.75, "median_queue_wait_seconds": 120,
+		"chats_base": 1, "chats_adapter": 0, "chats_failed": 0, "prompt_tokens": 10, "completion_tokens": 5,
+		"chats_tokens_unknown": 0, "ttfb_p50_ms": 100, "ttfb_p95_ms": 100})
+	wantTotals(t, "to total", p.total, totals{"active_testers": 2, "jobs_created": 6, "jobs_succeeded": 3, "jobs_failed": 1,
+		"jobs_cancelled": 2, "examples_trained": 400, "tokens_trained": 18500, "training_hours": 3.75,
+		"median_queue_wait_seconds": 90, "chats_base": 1, "chats_adapter": 0, "chats_failed": 0, "prompt_tokens": 10,
+		"completion_tokens": 5, "chats_tokens_unknown": 0, "ttfb_p50_ms": 100, "ttfb_p95_ms": 100})
+
+	p = statsJSON(t, "--from", "2026-11-03")
+	if p.from != "2026-11-03" || p.to != "2026-11-03" {
+		t.Errorf("range = %s to %s, want 2026-11-03 to 2026-11-03", p.from, p.to)
+	}
+	if len(p.testers) != 2 {
+		t.Fatalf("tester rows = %v, want alice and bob only", p.testers)
+	}
+	wantTotals(t, "from alice", rowFor(t, p, "alice"), totals{"jobs_created": 0, "tokens_trained": 0, "chats_base": 1, "chats_adapter": 2,
+		"chats_failed": 1, "prompt_tokens": 20, "completion_tokens": 10, "chats_tokens_unknown": 1, "ttfb_p50_ms": 300, "ttfb_p95_ms": 300})
+	wantTotals(t, "from total", p.total, totals{"active_testers": 2, "jobs_created": 0, "jobs_succeeded": 0, "examples_trained": 0,
+		"tokens_trained": 0, "training_hours": 0, "median_queue_wait_seconds": 0, "chats_base": 2, "chats_adapter": 3,
+		"chats_failed": 1, "prompt_tokens": 35, "completion_tokens": 17, "chats_tokens_unknown": 1, "ttfb_p50_ms": 200, "ttfb_p95_ms": 300})
+
+	p = statsJSON(t, "--from", "2026-11-02", "--to", "2026-11-02")
+	wantTotals(t, "one day", p.total, totals{"jobs_created": 3, "jobs_succeeded": 1, "jobs_cancelled": 2, "examples_trained": 60,
+		"tokens_trained": 1500, "chats_base": 1, "chats_adapter": 0})
+}
+
+func TestMX6Daily(t *testing.T) {
+	p := statsJSON(t, "--daily")
+	wantTotals(t, "full total with --daily", p.total, fullTotal)
+	if len(p.daily) != 3 {
+		t.Fatalf("daily = %v, want the days 2026-11-01, 2026-11-02 and 2026-11-03", p.daily)
+	}
+	wantTotals(t, "day 1", p.daily["2026-11-01"], totals{"jobs_created": 3, "jobs_succeeded": 2, "jobs_failed": 1,
+		"examples_trained": 340, "tokens_trained": 17000, "chats_base": 0, "chats_adapter": 0})
+	wantTotals(t, "day 2", p.daily["2026-11-02"], totals{"jobs_created": 3, "jobs_succeeded": 1, "jobs_cancelled": 2,
+		"examples_trained": 60, "tokens_trained": 1500, "chats_base": 1, "chats_adapter": 0})
+	wantTotals(t, "day 3", p.daily["2026-11-03"], totals{"jobs_created": 0, "tokens_trained": 0, "chats_base": 2, "chats_adapter": 3,
+		"chats_failed": 1, "prompt_tokens": 35})
+	if q := statsJSON(t); len(q.daily) != 0 {
+		t.Errorf("without --daily the JSON has daily = %v, want none", q.daily)
+	}
+}
+
+func TestMX6Table(t *testing.T) {
+	r := runStats(t, "--format", "table")
+	if r.code != 0 {
+		t.Fatalf("exit %d, stderr %q", r.code, r.errOut)
+	}
+	rows := map[string][]string{}
+	for _, line := range strings.Split(r.out, "\n") {
+		if f := strings.Fields(line); len(f) > 0 {
+			rows[f[0]] = f
+		}
+	}
+	for name, want := range map[string]totals{"alice": fullAlice, "bob": fullBob, "total": fullTotal} {
+		f, ok := rows[name]
+		if !ok {
+			t.Fatalf("table has no row starting with %q:\n%s", name, r.out)
+		}
+		for _, k := range []string{"jobs_created", "examples_trained", "tokens_trained", "training_hours", "median_queue_wait_seconds",
+			"prompt_tokens", "completion_tokens", "ttfb_p50_ms", "ttfb_p95_ms"} {
+			cell := strconv.FormatFloat(want[k], 'f', -1, 64)
+			found := false
+			for _, c := range f[1:] {
+				if c == cell {
+					found = true
+				}
+			}
+			if !found {
+				t.Errorf("table row %q lacks the %s value %s: %v", name, k, cell, f)
+			}
+		}
+	}
+	if !strings.Contains(r.out, "2026-11-01") || !strings.Contains(r.out, "2026-11-03") {
+		t.Errorf("table does not state the range:\n%s", r.out)
+	}
+}
+
+func TestMX6CSV(t *testing.T) {
+	r := runStats(t, "--format", "csv")
+	if r.code != 0 {
+		t.Fatalf("exit %d, stderr %q", r.code, r.errOut)
+	}
+	recs, err := csv.NewReader(strings.NewReader(r.out)).ReadAll()
+	if err != nil || len(recs) != 5 {
+		t.Fatalf("csv = %q, %v, want a header and rows for alice, bob, the operator and total", r.out, err)
+	}
+	head := recs[0]
+	if head[0] != "tester" {
+		t.Fatalf("csv header = %v, want tester first", head)
+	}
+	col := map[string]int{}
+	for i, h := range head {
+		col[h] = i
+	}
+	rows := map[string][]string{}
+	for _, rec := range recs[1:] {
+		rows[rec[0]] = rec
+	}
+	for name, want := range map[string]totals{"alice": fullAlice, "bob": fullBob, "": fullOperator, "total": fullTotal} {
+		rec, ok := rows[name]
+		if !ok {
+			t.Fatalf("csv has no row for %q: %q", name, r.out)
+		}
+		for _, k := range totalKeys {
+			w, has := want[k]
+			if !has {
+				continue
+			}
+			i, ok := col[k]
+			if !ok {
+				t.Fatalf("csv header %v lacks %s", head, k)
+			}
+			g, err := strconv.ParseFloat(rec[i], 64)
+			if err != nil || math.Abs(g-w) > 1e-9 {
+				t.Errorf("csv row %q %s = %q, want %v", name, k, rec[i], w)
+			}
+		}
+	}
+}
+
+func TestMX6Errors(t *testing.T) {
+	notStats := func(r result) {
+		t.Helper()
+		if strings.Contains(r.errOut, "unknown command") {
+			t.Fatalf("stats is not a command yet: %q", r.errOut)
+		}
+	}
+	notStats(runStats(t))
+	if r := runCLI(t, nil, "", "stats", "--dir", t.TempDir()+"/missing", "--format", "json"); r.code == 0 {
+		t.Errorf("a missing directory exited 0, stdout %q", r.out)
+	}
+	if r := runStats(t, "--format", "xml"); r.code == 0 {
+		t.Errorf("an unknown format exited 0, stdout %q", r.out)
+	}
+	if r := runStats(t, "--from", "yesterday"); r.code == 0 {
+		t.Errorf("a bad date exited 0, stdout %q", r.out)
+	}
+	if _, err := os.Stat("testdata/metrics/2026-11-01.jsonl"); err != nil {
+		t.Fatalf("fixture missing: %v", err)
+	}
+}
+
+// Test MX6Accuracy (D5): the latest eval_recorded per job and side, and accuracy over jobs that have both sides.
+// A side with no eval is null. With no job holding both sides the accuracies are null. Accuracy is a fraction, 0.85 not 85.
+
+type evalRow struct {
+	Job            string `json:"job"`
+	AdapterCorrect *int   `json:"adapter_correct"`
+	AdapterTotal   *int   `json:"adapter_total"`
+	BaseCorrect    *int   `json:"base_correct"`
+	BaseTotal      *int   `json:"base_total"`
+}
+
+type accRow struct {
+	Tester          string    `json:"tester"`
+	Evals           []evalRow `json:"evals"`
+	AdapterAccuracy *float64  `json:"adapter_accuracy"`
+	BaseAccuracy    *float64  `json:"base_accuracy"`
+}
+
+func iptr(i int) *int { return &i }
+
+func checkAcc(t *testing.T, label string, got accRow, wantEvals []evalRow, ad, base *float64) {
+	t.Helper()
+	if len(got.Evals) != len(wantEvals) {
+		t.Errorf("%s: evals = %+v, want %d entries", label, got.Evals, len(wantEvals))
+	} else {
+		for i, w := range wantEvals {
+			g := got.Evals[i]
+			if g.Job != w.Job || !eqInt(g.AdapterCorrect, w.AdapterCorrect) || !eqInt(g.AdapterTotal, w.AdapterTotal) ||
+				!eqInt(g.BaseCorrect, w.BaseCorrect) || !eqInt(g.BaseTotal, w.BaseTotal) {
+				t.Errorf("%s: evals[%d] = %+v, want %+v", label, i, g, w)
+			}
+		}
+	}
+	if !eqF(got.AdapterAccuracy, ad) || !eqF(got.BaseAccuracy, base) {
+		t.Errorf("%s: accuracy adapter %v base %v, want %v and %v", label, got.AdapterAccuracy, got.BaseAccuracy, ad, base)
+	}
+}
+
+func eqInt(a, b *int) bool { return (a == nil) == (b == nil) && (a == nil || *a == *b) }
+func eqF(a, b *float64) bool {
+	return (a == nil) == (b == nil) && (a == nil || math.Abs(*a-*b) < 1e-9)
+}
+func fptr(f float64) *float64 { return &f }
+
+func TestMX6Accuracy(t *testing.T) {
+	r := runStats(t, "--format", "json")
+	if r.code != 0 {
+		t.Fatalf("exit %d, stderr %q", r.code, r.errOut)
+	}
+	var rep struct {
+		Testers []accRow `json:"testers"`
+		Total   accRow   `json:"total"`
+	}
+	if err := json.Unmarshal([]byte(r.out), &rep); err != nil {
+		t.Fatalf("not JSON: %v\n%s", err, r.out)
+	}
+	byName := map[string]accRow{}
+	for _, x := range rep.Testers {
+		byName[x.Tester] = x
+	}
+	j1 := evalRow{"j1", iptr(9), iptr(10), iptr(6), iptr(10)} // latest adapter eval (9/10) replaces the earlier 5/10
+	j2 := evalRow{Job: "j2", AdapterCorrect: iptr(3), AdapterTotal: iptr(10)}
+	j4 := evalRow{"j4", iptr(8), iptr(10), iptr(4), iptr(10)}
+	checkAcc(t, "alice", byName["alice"], []evalRow{j1, j2}, fptr(0.9), fptr(0.6))
+	checkAcc(t, "bob", byName["bob"], []evalRow{j4}, fptr(0.8), fptr(0.4))
+	checkAcc(t, "operator", byName[""], nil, nil, nil)
+	checkAcc(t, "total", rep.Total, []evalRow{j1, j2, j4}, fptr(0.85), fptr(0.5))
+
+	// Date range: with --to 2026-11-01 only the earlier 5/10 adapter eval of j1 exists, so no job has both sides.
+	r = runStats(t, "--format", "json", "--to", "2026-11-01")
+	var early struct {
+		Total accRow `json:"total"`
+	}
+	if r.code != 0 || json.Unmarshal([]byte(r.out), &early) != nil {
+		t.Fatalf("--to 2026-11-01: exit %d %q", r.code, r.out)
+	}
+	checkAcc(t, "total to day 1", early.Total, []evalRow{{Job: "j1", AdapterCorrect: iptr(5), AdapterTotal: iptr(10)}}, nil, nil)
+
+	// Table: the figures appear as 0.9 / 0.6 for alice and 0.85 / 0.5 for the total row.
+	tab := runStats(t, "--format", "table")
+	for name, want := range map[string][]string{"alice": {"0.9", "0.6"}, "bob": {"0.8", "0.4"}, "total": {"0.85", "0.5"}} {
+		var fields []string
+		for _, line := range strings.Split(tab.out, "\n") {
+			if f := strings.Fields(line); len(f) > 0 && f[0] == name {
+				fields = f
+			}
+		}
+		for _, w := range want {
+			found := false
+			for _, c := range fields {
+				found = found || c == w
+			}
+			if !found {
+				t.Errorf("table row %q lacks accuracy %s: %v", name, w, fields)
+			}
+		}
+	}
+
+	// CSV: columns adapter_accuracy and base_accuracy; an empty cell is null.
+	recs, err := csv.NewReader(strings.NewReader(runStats(t, "--format", "csv").out)).ReadAll()
+	if err != nil || len(recs) < 2 {
+		t.Fatalf("csv unreadable: %v", err)
+	}
+	col := map[string]int{}
+	for i, h := range recs[0] {
+		col[h] = i
+	}
+	ai, aok := col["adapter_accuracy"]
+	bi, bok := col["base_accuracy"]
+	if !aok || !bok {
+		t.Fatalf("csv header %v lacks adapter_accuracy and base_accuracy", recs[0])
+	}
+	want := map[string][2]string{"alice": {"0.9", "0.6"}, "bob": {"0.8", "0.4"}, "": {"", ""}, "total": {"0.85", "0.5"}}
+	for _, rec := range recs[1:] {
+		if w, ok := want[rec[0]]; ok && (rec[ai] != w[0] || rec[bi] != w[1]) {
+			t.Errorf("csv row %q accuracy = %q, %q, want %q, %q", rec[0], rec[ai], rec[bi], w[0], w[1])
+		}
+	}
+}
