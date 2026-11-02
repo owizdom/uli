@@ -399,7 +399,7 @@ public final class JobRunner: @unchecked Sendable {
     private func uploadAdapter() async {
         guard let job = current, let upload = job.upload else { return }
         do {
-            try await hub.uploadAdapter(job: job.id, from: upload.file, sha256: upload.sha256)
+            try await hub.uploadAdapter(job: job.id, from: upload.file, sha256: upload.sha256, tokens: job.tokens)
         } catch {
             guard HubClient.status(of: error) == 409 else { return }
         }

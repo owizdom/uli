@@ -357,6 +357,9 @@ func (s *Server) putAdapter(w http.ResponseWriter, r *http.Request, ref string) 
 		fail(w, http.StatusConflict, "job_finished", "the job is "+string(j.State))
 		return
 	}
+	if tokens, err := strconv.ParseInt(r.Header.Get("Uli-Tokens"), 10, 64); err == nil && tokens > j.Progress.Tokens {
+		j.Progress.Tokens = tokens
+	}
 	stored, _, _ := s.st.Adapter(rec.ID)
 	if err := j.To(jobs.Succeeded, s.now()); err != nil {
 		fail(w, http.StatusConflict, "job_finished", err.Error())

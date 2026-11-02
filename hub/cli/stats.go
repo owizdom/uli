@@ -437,18 +437,42 @@ func (r statRow) cells(null string) []string {
 	}
 }
 
+var kindCSVOrder = []string{"darkbloom-provider", "uli-node"}
+
+func kindCSVCols() []string {
+	var out []string
+	for _, k := range kindCSVOrder {
+		p := strings.ReplaceAll(k, "-", "_") + "_"
+		out = append(out, p+"tokens_trained", p+"training_hours", p+"chats_base", p+"chats_adapter")
+	}
+	return out
+}
+
+// kindCells fills the per-kind columns, 0 for a kind with no events.
+func (r statRow) kindCells() []string {
+	var out []string
+	for _, k := range kindCSVOrder {
+		v := r.ByNodeKind[k]
+		if v == nil {
+			v = &kindStat{}
+		}
+		out = append(out, strconv.FormatInt(v.TokensTrained, 10), statNum(v.TrainingHours), strconv.Itoa(v.ChatsBase), strconv.Itoa(v.ChatsAdapter))
+	}
+	return out
+}
+
 func writeStatsCSV(w io.Writer, rep statReport) error {
 	cw := csv.NewWriter(w)
-	_ = cw.Write(append(append([]string{"tester"}, statCols...), "date"))
+	_ = cw.Write(append(append(append([]string{"tester"}, statCols...), "date"), kindCSVCols()...))
 	for _, r := range append(append([]statRow{}, rep.Testers...), rep.Total) {
 		name := "total"
 		if r.Tester != nil {
 			name = *r.Tester
 		}
-		_ = cw.Write(append(append([]string{name}, r.cells("")...), ""))
+		_ = cw.Write(append(append(append([]string{name}, r.cells("")...), ""), r.kindCells()...))
 	}
 	for _, d := range rep.Daily {
-		_ = cw.Write(append(append([]string{"total"}, d.Total.cells("")...), d.Date))
+		_ = cw.Write(append(append(append([]string{"total"}, d.Total.cells("")...), d.Date), d.Total.kindCells()...))
 	}
 	cw.Flush()
 	return cw.Error()

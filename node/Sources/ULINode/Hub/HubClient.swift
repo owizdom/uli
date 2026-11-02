@@ -22,7 +22,7 @@ public protocol HubTransport: Sendable {
     func uploadCheckpoint(
         job: String, from url: URL, updates: Int, microSteps: Int,
         sha256: String, writeSeconds: Double) async throws
-    func uploadAdapter(job: String, from url: URL, sha256: String) async throws
+    func uploadAdapter(job: String, from url: URL, sha256: String, tokens: Int) async throws
     /// Nil on 404.
     func fetchAdapter(_ id: String, to url: URL) async throws -> HubAdapterInfo?
 }
@@ -144,8 +144,9 @@ public final class HubClient: HubTransport {
         guard response.statusCode == 200 else { throw refusal(request, response, data) }
     }
 
-    public func uploadAdapter(job: String, from url: URL, sha256: String) async throws {
+    public func uploadAdapter(job: String, from url: URL, sha256: String, tokens: Int) async throws {
         var request = makeRequest("PUT", "/v1/jobs/\(job)/adapter", timeout: 600)
+        request.setValue(String(tokens), forHTTPHeaderField: "Uli-Tokens")
         request.setValue(sha256, forHTTPHeaderField: "Uli-Sha256")
         let (data, response) = try await send(request, file: url)
         guard response.statusCode == 200 else { throw refusal(request, response, data) }

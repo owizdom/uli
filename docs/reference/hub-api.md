@@ -89,7 +89,7 @@ Progress figures `epoch`, `percent`, `elapsedSeconds` and `etaSeconds` are compu
 | `GET /v1/jobs/{ref}/dataset` | The dataset bytes, with `Uli-Sha256`. 404 once the job's files are deleted |
 | `GET /v1/jobs/{ref}/checkpoint` | The latest checkpoint bytes, with `Uli-Sha256` |
 | `PUT /v1/jobs/{ref}/checkpoint` | A new checkpoint, at most 1 GiB. Headers `Uli-Updates`, `Uli-Micro-Steps`, `Uli-Sha256`, `Uli-Write-Seconds` |
-| `PUT /v1/jobs/{ref}/adapter` | The trained adapter, at most 512 MiB. Header `Uli-Sha256`. The job becomes `succeeded` and its dataset and checkpoint are deleted |
+| `PUT /v1/jobs/{ref}/adapter` | The trained adapter, at most 512 MiB. Header `Uli-Sha256`, and `Uli-Tokens` with the node's final count of tokens trained, which raises the job's `tokens` when larger (`putAdapter`). The job becomes `succeeded` and its dataset and checkpoint are deleted |
 | `GET /v1/adapters/{id}` | Adapter bytes. Headers `Uli-Sha256`, `Uli-Rank`, `Uli-Scale`, `Uli-Base` |
 
 Only the operator key reaches these routes. A tester key gets 404 on each of them, as the Keys section lists.
