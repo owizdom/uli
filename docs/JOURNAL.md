@@ -9,7 +9,7 @@ milestone; log entries are never edited.
 
 | Field | Value |
 |---|---|
-| Phase | Phase 0 wave 22 closed 2026-11-02: the agent interface (`uli mcp`, eight tools, the uli skill) and the job id guard, reviewed (R7 to R9); L1 passed (approver's ruling 2026-11-02: closing other apps mid-run counts, since the agent got no input); M3 closed 2026-10-31 pending the approver's call on M3-A1's provider suites; M4 paper drafted; M0 to M2 closed; F11 parked |
+| Phase | Phase 0 wave 22 closed 2026-11-02: the agent interface (`uli mcp`, eight tools, the uli skill) and the job id guard, reviewed (R7 to R9); L1 passed (approver's ruling 2026-11-02: closing other apps mid-run counts, since the agent got no input); M3 closed 2026-10-31 (M3-A1's provider suites skipped, approver's ruling 2026-11-02); M4 paper drafted; M0 to M2 closed; F11 parked |
 | Built | M0 core; M1 on EngineV2; M2 hub, CLI, checkpoint and resume; M3 provider patches `0000` to `0003`, hosted scheduler and node; Phase 0 wave 22: `uli mcp`, `skills/uli/SKILL.md`, the job id rule on hub and node. At `e2ca987`: 310 node tests and all 7 hub packages pass, 0 skipped |
 | Next action | The three remaining Phase 0 items in the [roadmap](roadmap.md): a full Banking77 job under the A2 load overnight, the batch-shape report, spec 0002. Wave 22 follow-ups are in TASKS. Before the patch goes further: Darkbloom's agreement and the privacy mapping (spec 0001 section 4.6) |
 | Blockers | None |
@@ -618,3 +618,4 @@ milestone; log entries are never edited.
 - During L1: for the first 18 minutes the gate refused on `warningLowAvailable` and `swapping`, with Chrome, VS Code, Slack and Spotify open beside the node; the approver closed them and the first update followed within a minute. The agent was not touched. The agent first passed the held-out path with one slash typed as a dash, read the error, named its mistake and reran both evals with the right path. It reported the stall as model loading, which it was not. A Python overlap check it tried was refused by its tool allowlist.
 - The base scores 0 because the held-out file's system prompt carries no label list, so the base answers in prose; A8 gave the base the list and it scored 69 of 100. L1 proves the loop, not accuracy (design 0007 section 5). Follow-up: the skill's base-eval step should give the base the label list, as A8 does.
 - Approver's ruling on L1: it counts. Closing other applications mid-run relieved memory pressure on the machine; the agent received no input between the prompt and its final answer. Phase 0's agent exit item is met.
+- Approver's ruling on M3-A1: Darkbloom's provider test suites, which need full Xcode and did not build on the rented Mac's Command Line Tools, are skipped. M3 is closed with no open item.
