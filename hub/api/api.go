@@ -37,6 +37,7 @@ type Server struct {
 
 	mu       sync.Mutex
 	dir      string
+	met      *metricsLog
 	testers  testerCache
 	nodes    map[string]routing.Node
 	resuming map[string]bool // job ids sent to a new node process whose first report has not arrived
@@ -44,11 +45,13 @@ type Server struct {
 
 // New returns a Server over st that accepts the bearer token key, reads time from now and calls nodes through client.
 func New(st *store.Store, key string, now func() time.Time, client *http.Client) *Server {
-	return &Server{
+	srv := &Server{
 		st: st, key: key, now: now, client: client,
 		dir:   filepath.Dir(filepath.Dir(filepath.Dir(st.DatasetPath("x")))),
 		nodes: map[string]routing.Node{}, resuming: map[string]bool{},
 	}
+	srv.met = &metricsLog{dir: filepath.Join(srv.dir, "metrics")}
+	return srv
 }
 
 // ServeHTTP checks the key, then dispatches on method and path.

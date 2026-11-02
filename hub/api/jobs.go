@@ -92,6 +92,7 @@ func (s *Server) createJob(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusInternalServerError, "internal_error", err.Error())
 		return
 	}
+	s.recordCreated(j)
 	reply(w, http.StatusCreated, s.view(j))
 }
 
@@ -158,6 +159,7 @@ func (s *Server) cancelJob(w http.ResponseWriter, ref, who string) {
 		fail(w, http.StatusInternalServerError, "internal_error", err.Error())
 		return
 	}
+	s.recordEnded(j)
 	reply(w, http.StatusOK, s.view(j))
 }
 
@@ -192,6 +194,11 @@ func (s *Server) recordEval(w http.ResponseWriter, r *http.Request, ref string) 
 		fail(w, http.StatusInternalServerError, "internal_error", err.Error())
 		return
 	}
+	side := "base"
+	if strings.Contains(req.Model, ":") {
+		side = "adapter"
+	}
+	s.emitEval(j, side, req.Correct, req.Total)
 	reply(w, http.StatusOK, s.view(j))
 }
 
@@ -365,6 +372,7 @@ func (s *Server) putAdapter(w http.ResponseWriter, r *http.Request, ref string) 
 		fail(w, http.StatusInternalServerError, "internal_error", err.Error())
 		return
 	}
+	s.recordEnded(j)
 	reply(w, http.StatusOK, s.view(j))
 }
 

@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"uli/hub/jobs"
 	"uli/hub/routing"
@@ -67,6 +68,7 @@ func (s *Server) assign(j *jobs.Job, hb wire.Heartbeat) (*wire.Assignment, error
 		}
 		j.Node, j.Instance = hb.Node, hb.Instance
 		j.Anchor = &jobs.Anchor{At: now}
+		s.recordStarted(j, hb.Node)
 	case j.Instance != hb.Instance:
 		j.Instance = hb.Instance
 		j.Anchor = &jobs.Anchor{At: now}
@@ -97,7 +99,7 @@ func (s *Server) applyReport(hb wire.Heartbeat) error {
 	}
 	changed := false
 	if (j.State == jobs.Training || j.State == jobs.Succeeded) && j.Node == hb.Node {
-		j.Progress.MicroSteps, j.Progress.Updates = rep.MicroSteps, rep.Updates
+		j.Progress.MicroSteps, j.Progress.Updates, j.Progress.Tokens = rep.MicroSteps, rep.Updates, rep.Tokens
 		if from := rep.Losses.From; from >= 1 && from-1 <= len(j.Losses) {
 			if s.resuming[j.ID] && j.Instance == hb.Instance {
 				j.Resumes = append(j.Resumes, jobs.Resume{At: s.now(), FromUpdates: from - 1})
@@ -137,6 +139,7 @@ func (s *Server) endFromReport(j *jobs.Job, rep *wire.NodeJob) error {
 	if err := j.To(to, s.now()); err != nil {
 		return err
 	}
+	s.recordEnded(j)
 	return s.st.DeleteJobFiles(j.ID)
 }
 
@@ -159,7 +162,7 @@ func (s *Server) chat(w http.ResponseWriter, r *http.Request) {
 	}
 
 	s.mu.Lock()
-	system := ""
+	system, adapterJob := "", ""
 	if adapter != "" {
 		rec, _, found := s.st.Adapter(adapter)
 		if who := caller(r); found && who != "" {
@@ -176,16 +179,25 @@ func (s *Server) chat(w http.ResponseWriter, r *http.Request) {
 			fail(w, http.StatusNotFound, "adapter_not_found", "no such adapter for this base")
 			return
 		}
-		system = rec.System
+		system, adapterJob = rec.System, rec.Job
 	}
 	node, cached, err := routing.Route(s.sortedNodes(), base, adapter, s.now())
 	s.mu.Unlock()
+	meter := &chatMeter{s: s, tester: caller(r), kind: "base", job: adapterJob, stream: bodyStreams(req), start: time.Now()}
+	if adapter != "" {
+		meter.kind = "adapter"
+	}
 	if err != nil {
+		meter.status = http.StatusServiceUnavailable
+		meter.finish()
 		fail(w, http.StatusServiceUnavailable, "no_node_for_model", "no live node holds "+base)
 		return
 	}
+	meter.node = node.Beat.Node
 	target, err := url.Parse(node.Beat.URL)
 	if err != nil || target.Host == "" {
+		meter.status = http.StatusBadGateway
+		meter.finish()
 		fail(w, http.StatusBadGateway, "node_unreachable", "the node's URL is not usable")
 		return
 	}
@@ -209,9 +221,13 @@ func (s *Server) chat(w http.ResponseWriter, r *http.Request) {
 		ModifyResponse: func(res *http.Response) error {
 			res.Header.Set("Uli-Node", node.Beat.Node)
 			res.Header.Set("Uli-Adapter-Cached", strconv.FormatBool(cached))
+			meter.status, meter.ttfb = res.StatusCode, max(time.Since(meter.start), time.Nanosecond)
+			res.Body = &meteredBody{ReadCloser: res.Body, c: meter, sse: strings.HasPrefix(res.Header.Get("Content-Type"), "text/event-stream")}
 			return nil
 		},
 		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, err error) {
+			meter.status = http.StatusBadGateway
+			meter.finish()
 			fail(w, http.StatusBadGateway, "node_unreachable", "the node did not answer: "+err.Error())
 		},
 	}
@@ -219,6 +235,12 @@ func (s *Server) chat(w http.ResponseWriter, r *http.Request) {
 		proxy.Transport = s.client.Transport
 	}
 	proxy.ServeHTTP(w, r)
+}
+
+// bodyStreams reports whether the chat request asked for a streamed answer.
+func bodyStreams(req map[string]json.RawMessage) bool {
+	var on bool
+	return json.Unmarshal(req["stream"], &on) == nil && on
 }
 
 type nopCloser struct{ *bytes.Reader }
