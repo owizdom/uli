@@ -187,9 +187,13 @@ func cmdStats(env Env, args []string) error {
 	var evs []metricEvent
 	starts := map[string]jobStart{} // job_started from any day file, the first one wins
 	for _, d := range days {
-		all, err := readMetricsFile(filepath.Join(*dir, d+".jsonl"), d)
+		outside := d < rep.From || d > rep.To
+		all, skipped, err := readMetricsFile(filepath.Join(*dir, d+".jsonl"), d, outside)
 		if err != nil {
 			return err
+		}
+		if skipped > 0 {
+			fmt.Fprintf(env.Stderr, "uli: warning: %s.jsonl is outside the range, skipped %d unreadable line(s)\n", d, skipped)
 		}
 		for _, e := range all {
 			if _, ok := starts[e.Job]; ok || e.Event != "job_started" {
@@ -197,7 +201,7 @@ func cmdStats(env Env, args []string) error {
 			}
 			starts[e.Job] = jobStart{at: e.Time, kind: eventKind(e)}
 		}
-		if d < rep.From || d > rep.To {
+		if outside {
 			continue
 		}
 		evs = append(evs, all...)
@@ -246,13 +250,16 @@ func cmdStats(env Env, args []string) error {
 	return nil
 }
 
-func readMetricsFile(path, day string) ([]metricEvent, error) {
+// readMetricsFile parses one day file. With lenient set (a day outside the report
+// range) an unreadable line is skipped and counted; otherwise it is an error.
+func readMetricsFile(path, day string, lenient bool) ([]metricEvent, int, error) {
 	f, err := os.Open(path)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	defer f.Close()
 	var out []metricEvent
+	skipped := 0
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 1<<16), 1<<22)
 	for n := 1; sc.Scan(); n++ {
@@ -262,12 +269,16 @@ func readMetricsFile(path, day string) ([]metricEvent, error) {
 		}
 		var e metricEvent
 		if err := json.Unmarshal([]byte(line), &e); err != nil {
-			return nil, fmt.Errorf("%s line %d: %v", filepath.Base(path), n, err)
+			if lenient {
+				skipped++
+				continue
+			}
+			return nil, 0, fmt.Errorf("%s line %d: %v", filepath.Base(path), n, err)
 		}
 		e.day = day
 		out = append(out, e)
 	}
-	return out, sc.Err()
+	return out, skipped, sc.Err()
 }
 
 // jobStart is a job's first job_started event, found in any day file.
