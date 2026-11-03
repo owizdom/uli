@@ -367,3 +367,16 @@ A full audit of `44fa488..d0868ad` and uli-web `2d001f1`: four fresh Opus review
 | K6 | Docs: the terms and the site say the dataset's system message stays with the adapter; quickstart troubleshooting by the CLI's messages; `uli stats` takes no `--hub` or key; the `chat` event's trigger | `docs/tester/terms.md`, `docs/tester/quickstart.md`, `docs/developer/hub-and-cli.md`, `docs/reference/hub-api.md`, uli-web `data/index.html` |
 
 Order: T30 and T31, then F45 and F46, then K6, then review R12 round 2.
+
+| Track | State |
+|---|---|
+| T30, T31 | Done: `61c3634`, `9e32953` |
+| F45, F46 | Done: `fad6972`, `d174890` |
+| K6 | Done: `cd5b45f`, `5710361`, `d5d7518`; uli-web `f1a2bdb`, `dcb6ff5` |
+| T32 | Done: `0cedef2` |
+| T33, F47 | Done: `045c1cf`, `b064537` |
+| T34, F48 | Done: `1dc9c00`, `8a97cea` |
+| T35 | Done: `bb04299` |
+| Review R12 | Round 1: four area reviewers, 23 in-scope findings. Round 2: four (a regression in `uli stats`, D9's scope, two doc sentences). Round 3: one (an over-long line outside the range). Round 4: none in scope by its own gate; its R4-1 test gap was promoted and fixed in T35, checked by mutation. Loop closed |
+
+Out of scope, follow-ups from R12. `GET /v1/nodes` gives testers the node's URL. A wrong method on a node route answers 405 before the tester check. Two concurrent `uli tester` processes can lose a write. `hub-api.md` says a tester's job is removed from node listings; it is `"job": null`. `uli help` omits `tester` and `stats` from the commands without `--hub`. `build.sh` has no `-trimpath`; `health.sh` and `install.sh` put the key and webhook URL in curl's argv; the script tests run from no Makefile target; `health.sh` exits 127 without python3. The usage changelog says tokens are exact; a stream without `include_usage` gives `null`. A partial metrics write followed by a later append joins two lines; a store error after a state change can lose or repeat a job event, and `uli stats` does not de-duplicate. `ttfb_ms` is taken when the response headers arrive. The hub accepts negative `tokens` in reports and any `kind`. A cancel snapshots the node's counters before detaching. `nodeKind` appears in the job API and is not in the field tables. Stats tests: no case where start and end kinds differ; the MX20 inside case checks "2" rather than "line 2"; the 4 MiB limit is not tested at its boundary and is one byte larger for a last line without a newline.
