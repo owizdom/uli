@@ -36,8 +36,24 @@ Everything needed before the first outside tester. Items marked "no" in the mone
 | 11 | The overnight run under live traffic on the host: a full Banking77 job within 3 points of 90 of 100, added wait p99 under 0.25 s | needs 9 | Not started |
 | 12 | Serving rate for label-sized answers, measured on the host | needs 9 | Not started |
 | 13 | Claude Ultra, for the build pace | yes, $200 a month | Not started |
+| 14 | Accept an OpenAI fine-tuning file as it is: drop per-message `weight`, list any row uli cannot train on, so a team leaving OpenAI uploads its existing file | no | Not started |
 
 Ready when: one outside tester installs `uli`, trains on their own data and chats with the result with no help from us.
+
+## The first cohort: who and how many
+
+The alpha proves one thing: a team that brings its own data trains a model with uli and keeps using it. Five sign-ups came in on 2026-11-02; two named a task.
+
+| Target | Number |
+|---|---|
+| Teams that bring data and finish a job | 5 |
+| Teams still sending requests in their second week | 3 |
+| Supply | The host, plus providers who train their own jobs on their own Macs |
+| Most active teams the host can carry | 10: one job trains at a time, about 1,200 examples an hour on the M6 (M3), so 8 to 9 jobs of 3,000 examples a day; serving capacity is item 12 |
+
+Where the teams come from: the two sign-ups with a task; teams with an OpenAI fine-tune, which stops serving on 2027-01-14 (one post, and replies in OpenAI's own threads on the shutdown); people who run the same AI task over and over in automation tools; one question in Darkbloom's Slack. Sign-ups count as nothing until a job finishes.
+
+What the alpha does not promise: production reliability (one rented Mac), or privacy from the operator beyond [the terms](tester/terms.md).
 
 ## Next: the cohort (December to January)
 
@@ -54,10 +70,18 @@ Ready when: one outside tester installs `uli`, trains on their own data and chat
 
 - Darkbloom partnership: uli jobs train in providers' idle time inside the provider; Darkbloom bills customers and pays providers; uli brings the customers and the engine.
 - Jobs spread across many Macs and moved when one dies.
-- More base models.
+- More base models: see Models below.
 - Hundreds of adapters per Mac.
 - A web console and billing.
 - Training the Mac's owner cannot read.
+
+## Models
+
+| When | Model | Why |
+|---|---|---|
+| Now, the alpha | Qwen3.5-9B, 4-bit, only | It is the model uli runs inside Darkbloom's provider today (M3). It suits narrow, repeated tasks: sorting, tagging, extracting, fixed-format answers |
+| After the alpha | The one model Darkbloom serves most | Adapters earn most where the base is already warm on many providers. Darkbloom's busiest models were mixture-of-experts models on 2026-10-23, so LoRA on expert layers is new engine work, a milestone of its own |
+| Later | More, only when a team's task needs a bigger model than the eval shows the 9B can do | Each base model is a new test of A1 to A10 |
 
 ## Money
 
