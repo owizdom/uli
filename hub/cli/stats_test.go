@@ -760,3 +760,43 @@ func TestMX20(t *testing.T) {
 		}
 	})
 }
+
+// TestMX20LongLine: a line longer than the scanner limit follows the same
+// rule as any unreadable line (design 0009 D10): skipped with a warning that
+// names the file outside the range, fatal and naming the file inside it.
+func TestMX20LongLine(t *testing.T) {
+	dir := t.TempDir()
+	in, err := os.ReadFile("testdata/metrics-badline/2026-11-02.jsonl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dir+"/2026-11-02.jsonl", in, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	good := `{"event":"job_started","time":"2026-11-01T23:00:00Z","tester":"alice","job":"j9","node":"n1","node_kind":"darkbloom-provider"}` + "\n"
+	long := strings.Repeat("x", 5_000_000) + "\n"
+	if err := os.WriteFile(dir+"/2026-11-01.jsonl", []byte(good+long+good), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Run("outside the range", func(t *testing.T) {
+		r := runCLI(t, nil, "", "stats", "--dir", dir, "--from", "2026-11-02", "--format", "json")
+		if r.code != 0 {
+			t.Fatalf("exit %d, stderr %q, want 0 with a warning", r.code, r.errOut)
+		}
+		if !strings.Contains(r.out, "total") {
+			t.Errorf("stdout %q lacks the report", r.out)
+		}
+		if !strings.Contains(r.errOut, "2026-11-01.jsonl") {
+			t.Errorf("stderr %q does not name 2026-11-01.jsonl", r.errOut)
+		}
+	})
+	t.Run("inside the range", func(t *testing.T) {
+		r := runCLI(t, nil, "", "stats", "--dir", dir, "--from", "2026-11-01", "--format", "json")
+		if r.code != 1 {
+			t.Fatalf("exit %d, want 1, stdout %q", r.code, r.out)
+		}
+		if !strings.Contains(r.errOut, "2026-11-01.jsonl") {
+			t.Errorf("stderr %q does not name 2026-11-01.jsonl", r.errOut)
+		}
+	})
+}
