@@ -1,0 +1,2 @@
+{"event":"job_created","time":"2026-11-01T22:00:00Z","tester":"alice","job":"j1","base":"qwen","rows":10,"labels":3,"bytes":900,"epochs":3}
+{"event":"job_started","time":"2026-11-01T23:00:00Z","tester":"alice","job":"j1","node":"n1","node_kind":"darkbloom-provider"}

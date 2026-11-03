@@ -31,6 +31,7 @@ type metricEvent struct {
 	Total            int       `json:"total"`
 	ModelKind        string    `json:"model_kind"`
 	NodeKind         string    `json:"node_kind"`
+	Node             string    `json:"node"`
 	Status           int       `json:"status"`
 	PromptTokens     *int64    `json:"prompt_tokens"`
 	CompletionTokens *int64    `json:"completion_tokens"`
@@ -184,15 +185,22 @@ func cmdStats(env Env, args []string) error {
 		}
 	}
 	var evs []metricEvent
+	starts := map[string]jobStart{} // job_started from any day file, the first one wins
 	for _, d := range days {
-		if d < rep.From || d > rep.To {
-			continue
-		}
-		got, err := readMetricsFile(filepath.Join(*dir, d+".jsonl"), d)
+		all, err := readMetricsFile(filepath.Join(*dir, d+".jsonl"), d)
 		if err != nil {
 			return err
 		}
-		evs = append(evs, got...)
+		for _, e := range all {
+			if _, ok := starts[e.Job]; ok || e.Event != "job_started" {
+				continue
+			}
+			starts[e.Job] = jobStart{at: e.Time, kind: eventKind(e)}
+		}
+		if d < rep.From || d > rep.To {
+			continue
+		}
+		evs = append(evs, all...)
 	}
 
 	byTester := map[string][]metricEvent{}
@@ -212,18 +220,18 @@ func cmdStats(env Env, args []string) error {
 		return names[a] < names[b]
 	})
 	for _, n := range names {
-		r := summarize(byTester[n])
+		r := summarize(byTester[n], starts)
 		name := n
 		r.Tester = &name
 		rep.Testers = append(rep.Testers, r)
 	}
-	rep.Total = summarize(evs)
+	rep.Total = summarize(evs, starts)
 	if *daily {
 		for _, d := range days {
 			if d < rep.From || d > rep.To {
 				continue
 			}
-			rep.Daily = append(rep.Daily, statDay{Date: d, Total: summarize(byDay[d])})
+			rep.Daily = append(rep.Daily, statDay{Date: d, Total: summarize(byDay[d], starts)})
 		}
 	}
 	switch *format {
@@ -262,7 +270,13 @@ func readMetricsFile(path, day string) ([]metricEvent, error) {
 	return out, sc.Err()
 }
 
-func summarize(evs []metricEvent) statRow {
+// jobStart is a job's first job_started event, found in any day file.
+type jobStart struct {
+	at   time.Time
+	kind string
+}
+
+func summarize(evs []metricEvent, starts map[string]jobStart) statRow {
 	r := statRow{Evals: []evalEntry{}, ByNodeKind: map[string]*kindStat{}}
 	kind := func(k string) *kindStat {
 		if r.ByNodeKind[k] == nil {
@@ -270,11 +284,11 @@ func summarize(evs []metricEvent) statRow {
 		}
 		return r.ByNodeKind[k]
 	}
-	jobKind := map[string]string{}
 	named := map[string]bool{}
 	created, started, ended := map[string]time.Time{}, map[string]time.Time{}, map[string]time.Time{}
 	type sideKey struct{ job, side string }
 	latest := map[sideKey]metricEvent{}
+	endKind := map[string]string{}
 	var ttfb []float64
 	for _, e := range evs {
 		if e.Tester != "" {
@@ -287,7 +301,6 @@ func summarize(evs []metricEvent) statRow {
 		case "job_started":
 			if _, ok := started[e.Job]; !ok {
 				started[e.Job] = e.Time
-				jobKind[e.Job] = eventKind(e)
 			}
 		case "job_ended":
 			switch e.Outcome {
@@ -301,22 +314,29 @@ func summarize(evs []metricEvent) statRow {
 			r.Examples += e.Examples
 			r.TokensTrained += e.Tokens
 			ended[e.Job] = e.Time
-			if _, ok := jobKind[e.Job]; !ok {
-				jobKind[e.Job] = eventKind(e)
+			k := eventKind(e)
+			if st, ok := starts[e.Job]; ok {
+				k = st.kind
 			}
-			kind(jobKind[e.Job]).TokensTrained += e.Tokens
+			kind(k).TokensTrained += e.Tokens
+			endKind[e.Job] = k
 		case "eval_recorded":
 			k := sideKey{e.Job, e.Side}
 			if old, ok := latest[k]; !ok || !e.Time.Before(old.Time) {
 				latest[k] = e
 			}
 		case "chat":
+			hasNode := e.Node != "" // a refused request names no node and belongs to no kind
 			if e.ModelKind == "adapter" {
 				r.ChatsAdapter++
-				kind(eventKind(e)).ChatsAdapter++
+				if hasNode {
+					kind(eventKind(e)).ChatsAdapter++
+				}
 			} else {
 				r.ChatsBase++
-				kind(eventKind(e)).ChatsBase++
+				if hasNode {
+					kind(eventKind(e)).ChatsBase++
+				}
 			}
 			if e.Status >= 400 {
 				r.ChatsFailed++
@@ -340,9 +360,11 @@ func summarize(evs []metricEvent) statRow {
 		if c, ok := created[job]; ok {
 			waits = append(waits, s.Sub(c).Seconds())
 		}
-		if e, ok := ended[job]; ok {
-			r.TrainingHours += e.Sub(s).Hours()
-			kind(jobKind[job]).TrainingHours += e.Sub(s).Hours()
+	}
+	for job, e := range ended {
+		if st, ok := starts[job]; ok {
+			r.TrainingHours += e.Sub(st.at).Hours()
+			kind(endKind[job]).TrainingHours += e.Sub(st.at).Hours()
 		}
 	}
 	r.MedianQueueWait = median(waits)

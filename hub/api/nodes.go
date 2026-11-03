@@ -3,6 +3,7 @@ package api
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
@@ -66,7 +67,7 @@ func (s *Server) assign(j *jobs.Job, hb wire.Heartbeat) (*wire.Assignment, error
 		if err := j.To(jobs.Training, now); err != nil {
 			return nil, err
 		}
-		j.Node, j.Instance = hb.Node, hb.Instance
+		j.Node, j.Instance, j.NodeKind = hb.Node, hb.Instance, nodeKind(hb)
 		j.Anchor = &jobs.Anchor{At: now}
 		s.recordStarted(j, hb)
 	case j.Instance != hb.Instance:
@@ -145,20 +146,35 @@ func (s *Server) endFromReport(j *jobs.Job, rep *wire.NodeJob) error {
 
 // chat routes an OpenAI chat request to a node and streams its answer back.
 func (s *Server) chat(w http.ResponseWriter, r *http.Request) {
-	body, ok := readBody(w, r, maxChat)
-	if !ok {
+	meter := &chatMeter{s: s, tester: caller(r), kind: "base", start: time.Now()}
+	refuse := func(status int, code, msg string) {
+		meter.status = status
+		meter.finish()
+		fail(w, status, code, msg)
+	}
+	body, err := io.ReadAll(io.LimitReader(r.Body, maxChat+1))
+	if err != nil {
+		refuse(http.StatusBadRequest, "invalid_request", "could not read the request body")
+		return
+	}
+	if int64(len(body)) > maxChat {
+		refuse(http.StatusRequestEntityTooLarge, "too_large", "request body is too large")
 		return
 	}
 	var req map[string]json.RawMessage
 	var model string
 	if json.Unmarshal(body, &req) != nil || json.Unmarshal(req["model"], &model) != nil || model == "" {
-		fail(w, http.StatusBadRequest, "invalid_request", `body must be a chat request with a "model"`)
+		refuse(http.StatusBadRequest, "invalid_request", `body must be a chat request with a "model"`)
 		return
 	}
+	meter.stream = bodyStreams(req)
 	base, adapter, _ := strings.Cut(model, ":")
 	if strings.Contains(model, ":") && jobs.ValidateName(adapter) != nil {
-		fail(w, http.StatusBadRequest, "invalid_name", "not a valid adapter id")
+		refuse(http.StatusBadRequest, "invalid_name", "not a valid adapter id")
 		return
+	}
+	if adapter != "" {
+		meter.kind = "adapter"
 	}
 
 	s.mu.Lock()
@@ -173,38 +189,32 @@ func (s *Server) chat(w http.ResponseWriter, r *http.Request) {
 		if !found || rec.Base != base {
 			defer s.mu.Unlock()
 			if j := s.find(adapter); j != nil && visible(j, caller(r)) && (j.State == jobs.Queued || j.State == jobs.Training) {
-				fail(w, http.StatusConflict, "adapter_training", "the adapter's job has not succeeded")
+				refuse(http.StatusConflict, "adapter_training", "the adapter's job has not succeeded")
 				return
 			}
-			fail(w, http.StatusNotFound, "adapter_not_found", "no such adapter for this base")
+			refuse(http.StatusNotFound, "adapter_not_found", "no such adapter for this base")
 			return
 		}
 		system, adapterJob = rec.System, rec.Job
 	}
+	meter.job = adapterJob
 	node, cached, err := routing.Route(s.sortedNodes(), base, adapter, s.now())
 	s.mu.Unlock()
-	meter := &chatMeter{s: s, tester: caller(r), kind: "base", job: adapterJob, stream: bodyStreams(req), start: time.Now()}
-	if adapter != "" {
-		meter.kind = "adapter"
-	}
 	if err != nil {
-		meter.status = http.StatusServiceUnavailable
-		meter.finish()
-		fail(w, http.StatusServiceUnavailable, "no_node_for_model", "no live node holds "+base)
+		refuse(http.StatusServiceUnavailable, "no_node_for_model", "no live node holds "+base)
 		return
 	}
 	meter.node, meter.nodeKind = node.Beat.Node, nodeKind(node.Beat)
 	target, err := url.Parse(node.Beat.URL)
 	if err != nil || target.Host == "" {
-		meter.status = http.StatusBadGateway
-		meter.finish()
-		fail(w, http.StatusBadGateway, "node_unreachable", "the node's URL is not usable")
+		refuse(http.StatusBadGateway, "node_unreachable", "the node's URL is not usable")
 		return
 	}
 
 	if system != "" {
 		if body, err = withSystem(req, system); err != nil {
-			fail(w, http.StatusBadRequest, "invalid_request", err.Error())
+			meter.node, meter.nodeKind = "", ""
+			refuse(http.StatusBadRequest, "invalid_request", err.Error())
 			return
 		}
 	}

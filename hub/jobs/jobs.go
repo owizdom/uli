@@ -118,6 +118,7 @@ type Job struct {
 	Dataset     Dataset        `json:"dataset"`
 	Totals      Work           `json:"totals"`
 	Node        string         `json:"node"`
+	NodeKind    string         `json:"nodeKind,omitempty"`
 	Instance    string         `json:"instance"`
 	Anchor      *Anchor        `json:"anchor"`
 	Progress    Progress       `json:"progress"`

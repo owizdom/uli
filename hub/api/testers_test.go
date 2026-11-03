@@ -263,7 +263,6 @@ func TestTK5(t *testing.T) {
 		{"checkpoint get", "GET", "/v1/jobs/" + j.ID + "/checkpoint", nil},
 		{"checkpoint put", "PUT", "/v1/jobs/" + j.ID + "/checkpoint", []byte("x")},
 		{"adapter upload", "PUT", "/v1/jobs/" + j.ID + "/adapter", []byte("x")},
-		{"adapter download", "GET", "/v1/adapters/" + j.ID, nil},
 	}
 	for _, r := range routes {
 		t.Run(r.name, func(t *testing.T) {
@@ -275,6 +274,66 @@ func TestTK5(t *testing.T) {
 	status, body := h.do(apiKey, "GET", "/v1/nodes", nil, nil)
 	if status != 200 || string(bytes.TrimSpace(body)) != "[]" {
 		t.Fatalf("nodes after a refused tester heartbeat: %d %s", status, body)
+	}
+}
+
+// TK5: the adapter download is the operator's. A succeeded job's adapter is stored under the job name, so the tester asks by name.
+func TestTK5AdapterByName(t *testing.T) {
+	h := newTKHub(t)
+	ka := h.tester("alice")
+	j := h.create(ka, "a-job")
+	if r := h.beat(beat("n1", "qwen", "http://127.0.0.1:1", 0)); r.Assign == nil || r.Assign.ID != j.ID {
+		t.Fatalf("assign = %+v, want %s", r.Assign, j.ID)
+	}
+	h.upload(j.ID, "a-job")
+	if got := h.jobView("a-job"); got["state"] != "succeeded" {
+		t.Fatalf("job state %v, want succeeded", got["state"])
+	}
+	if status, body := h.do(apiKey, "GET", "/v1/adapters/a-job", nil, nil); status != 200 {
+		t.Fatalf("operator download by name: %d %s, the adapter must exist for this test to mean anything", status, body)
+	}
+	status, body := h.do(ka, "GET", "/v1/adapters/a-job", nil, nil)
+	tkCode(t, status, body, 404, "not_found")
+	kb := h.tester("bob")
+	status, body = h.do(kb, "GET", "/v1/adapters/a-job", nil, nil)
+	tkCode(t, status, body, 404, "not_found")
+}
+
+// TK12: a tester cannot tell another owner's adapter from a missing one, whatever its job's state, and cannot use the operator's.
+func TestTK12(t *testing.T) {
+	h := newTKHub(t)
+	ka, kb := h.tester("alice"), h.tester("bob")
+	node := newUsageNode(t, "the answer")
+	hdr := map[string]string{"Content-Type": "application/json"}
+
+	// (a) an operator-owned succeeded adapter
+	op := h.create(apiKey, "op-ad")
+	if r := h.beat(beat("n1", "qwen", node.srv.URL, 0)); r.Assign == nil || r.Assign.ID != op.ID {
+		t.Fatalf("assign = %+v, want %s", r.Assign, op.ID)
+	}
+	h.upload(op.ID, "op-ad")
+	if status, body := h.do(apiKey, "POST", "/v1/chat/completions", chatBody("qwen:op-ad"), hdr); status != 200 {
+		t.Fatalf("operator chat with its adapter: %d %s", status, body)
+	}
+	status, body := h.do(ka, "POST", "/v1/chat/completions", chatBody("qwen:op-ad"), hdr)
+	tkCode(t, status, body, 404, "adapter_not_found")
+
+	// (b) another tester's adapter whose job is training, then one whose job is queued
+	h.clk.Advance(time.Second)
+	training := h.create(kb, "b-training")
+	if r := h.beat(beat("n1", "qwen", node.srv.URL, 0)); r.Assign == nil || r.Assign.ID != training.ID {
+		t.Fatalf("assign = %+v, want %s", r.Assign, training.ID)
+	}
+	h.clk.Advance(time.Second)
+	h.create(kb, "b-queued")
+	for _, name := range []string{"b-training", "b-queued"} {
+		if got := h.jobView(name)["state"]; got != "training" && got != "queued" {
+			t.Fatalf("job %s state %v, want training or queued", name, got)
+		}
+		status, body = h.do(kb, "POST", "/v1/chat/completions", chatBody("qwen:"+name), hdr)
+		tkCode(t, status, body, 409, "adapter_training") // the owner is told the truth
+		status, body = h.do(ka, "POST", "/v1/chat/completions", chatBody("qwen:"+name), hdr)
+		tkCode(t, status, body, 404, "adapter_not_found")
 	}
 }
 
