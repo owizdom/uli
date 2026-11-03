@@ -79,8 +79,8 @@ The audit of waves 23 and 24 found that `uli stats` loses a job's training hours
 
 | # | Decision |
 |---|---|
-| D9 | Every chat request writes one `chat` event, including a request refused before routing (400, 404, 409, 413). A refused request names no node |
-| D10 | `uli stats` finds each job's `job_started` in any day file. A job's training hours, tokens trained, examples and node kind count on the UTC day of its `job_ended`, so a range or a `--daily` row holds the job when its `job_ended` falls inside it. A job's kind is its `job_started`'s `node_kind`, else its `job_ended`'s |
+| D9 | Every chat request that passes the key check writes one `chat` event, including a request the chat route refuses before routing (400, 404, 409, 413). A request refused before routing names no node. A 401 or 405 is answered before the chat route and writes none, since a 401 has no tester |
+| D10 | `uli stats` finds each job's `job_started` in any day file. A line outside the range that cannot be read is skipped with a warning on stderr; a line inside the range that cannot be read fails the report, as before. A job's training hours, tokens trained, examples and node kind count on the UTC day of its `job_ended`, so a range or a `--daily` row holds the job when its `job_ended` falls inside it. A job's kind is its `job_started`'s `node_kind`, else its `job_ended`'s |
 | D11 | A chat that names no node counts in the totals and in failed requests, and in no per-kind figure |
 | D12 | The job record keeps the node kind from the first assignment, so `job_ended` carries `node_kind` after a hub restart, before the node's next heartbeat |
 
@@ -90,6 +90,7 @@ The audit of waves 23 and 24 found that `uli stats` loses a job's training hours
 | MX16 | A job started on one UTC day and ended on the next counts its hours, tokens and kind on the end day, in `--daily` rows and in a `--from` range that starts on the end day |
 | MX17 | A 503 no-node chat counts in `chats_base` and `chats_failed` and in no per-kind column, in JSON, table and CSV |
 | MX18 | After a hub restart with no heartbeat since, a cancel and an adapter upload each write `job_ended` with the `node_kind` of the job's start |
+| MX20 | A truncated line in a day file outside the range leaves `uli stats` exit 0 with the report and a warning on stderr naming the file; the same line inside the range exits 1 |
 | MX19 | `job_ended` carries `examples` and `epochs`; a cancel through the API writes `job_ended` with outcome `cancelled`; a 503 chat writes its event; an event just before 00:00 UTC lands in that UTC day's file whatever the local zone; a stream whose final `usage` line has no trailing newline still records its tokens; `uli stats` takes the mean of the middle two for an even count of queue waits, and counts a 404 chat as failed |
 
 ## 8. Rollout, rollback, removal
