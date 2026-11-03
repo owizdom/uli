@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/logo.svg" width="96" alt="uli logo"></p>
+
 # uli
 
 uli trains a customer's LoRA adapter inside a running inference engine, on the base model that engine already holds in memory, in the gaps between requests. Any Mac serving the same base model can then serve the finished adapter.
@@ -6,7 +8,14 @@ The name comes from uli, the Igbo art of drawing designs on skin and walls with 
 
 ## Status
 
-Milestones M0 to M2 of [spec 0001](docs/specs/0001-uli-v1.md) pass every acceptance test on Qwen3.5-9B (4-bit) on a 16 GB M1 Pro. M1 moved the node onto EngineV2, the continuous-batching engine, with several adapters served side by side in one batch while a job trains in the gaps. M2 added the hub and the `uli` CLI: a customer submits a dataset, watches the job, and chats with the finished adapter, and a job survives the node being killed. M3, the Darkbloom patch, is next; see the [roadmap](docs/roadmap.md).
+Milestones M0 to M3 of [spec 0001](docs/specs/0001-uli-v1.md) are closed on Qwen3.5-9B (4-bit).
+
+- M0 and M1: training runs in the engine's idle gaps on a 16 GB M1 Pro, on EngineV2 with several adapters batched side by side.
+- M2: the hub and the `uli` CLI. Submit a dataset, watch the job, chat with the adapter; a job survives the node being killed.
+- M3: uli runs inside the patched Darkbloom provider on a rented 24 GB M6. A 5-hour job trained an adapter that scored 91 of 100, and serving latency stayed within its limit throughout ([M3 close report](docs/reports/2026-10-31-m3-close.md)).
+- Phase 0, toward a free private alpha: `uli mcp` and a skill so an agent can run the whole loop, tester keys with per-tester isolation, release and install scripts, usage metrics with `uli stats`, and a full audit of the alpha work.
+
+Next is renting the alpha host and inviting the first testers; see the [roadmap](docs/roadmap.md).
 
 | Acceptance test | State on EngineV2 | Evidence |
 |---|---|---|
@@ -21,19 +30,20 @@ Milestones M0 to M2 of [spec 0001](docs/specs/0001-uli-v1.md) pass every accepta
 | A9, routing and assignment follow the spec | Pass: every rule has a passing and a refusing case | `scripts/test-hub.sh` |
 | A10, training data does not outlive the job | Pass after success, failure and cancel; no training text left on the node | [M2 close report](docs/reports/2026-10-30-m2-close.md) |
 
-The current assessment is the [M2 close report](docs/reports/2026-10-30-m2-close.md); earlier ones are the [M1 close report](docs/reports/2026-10-29-m1-close.md) and the [M0 close report](docs/reports/2026-10-28-m0-close.md). The research behind the project is in [the 2026-10-27 gap and prior-art report](docs/reports/2026-10-27-darkbloom-gap-and-prior-art.md); the current step is in [the journal](docs/JOURNAL.md).
+The table covers M0 to M2. Close reports: [M3](docs/reports/2026-10-31-m3-close.md), [M2](docs/reports/2026-10-30-m2-close.md), [M1](docs/reports/2026-10-29-m1-close.md), [M0](docs/reports/2026-10-28-m0-close.md). The research behind the project is in [the 2026-10-27 gap and prior-art report](docs/reports/2026-10-27-darkbloom-gap-and-prior-art.md); the current step is in [the journal](docs/JOURNAL.md).
 
 ## Layout
 
 | Path | Contents |
 |---|---|
 | `node/` | Swift: base model, adapter layer, bank and store, trainer, the M0 scheduler and the EngineV2 scheduler (`ULINode`); the HTTP node (`uli-node`); measurement runs (`ULIMeasure`, `uli-bench`) |
-| `hub/` | Go: job API, dataset and adapter store, routing, the `uli` CLI |
+| `hub/` | Go: job API, dataset and adapter store, routing, tester keys, usage metrics, the `uli` CLI and `uli mcp` |
+| `skills/` | The uli skill for agents |
 | `demo/` | Banking77 data preparation for test A1, and `e2e.sh`, the whole hub loop in one command |
 | `patches/` | Changes to upstream engines, kept apart from uli's own code |
 | `papers/` | The research paper |
 | `docs/` | Documentation; start at [docs/README.md](docs/README.md), or the [node overview](docs/architecture/overview.md) |
-| `scripts/` | Bootstrap, test runner and docs check |
+| `scripts/` | Bootstrap, test runners, docs check, release and alpha health scripts |
 
 ## Boundaries
 
