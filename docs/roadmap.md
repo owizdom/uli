@@ -1,6 +1,6 @@
 # uli roadmap
 
-> Last updated: 2026-11-02
+> Last updated: 2026-11-03
 
 Status: Revised 2026-11-02, awaiting Wisdom Okechukwu. We build as we go: items move from Later to Next to Now as they become real, and an empty row is fine.
 
@@ -23,14 +23,14 @@ Everything needed before the first outside tester. Items marked "no" in the mone
 
 | # | Task | Money | Status |
 |---|---|---|---|
-| 1 | One key per tester: a tester sees and cancels only their own jobs, adapters and chats; a command to issue and revoke keys | no | Not started |
-| 2 | Release builds of `uli` for macOS and a one-line install script | no ($99 a year if signed) | Not started |
-| 3 | Quickstart page: install, the dataset format, the first job, the eval, and the MCP setup for Claude Code and Hermes Agent | no | Not started |
-| 4 | The skill grades the base with the label list, so the comparison is fair | no | Not started |
-| 5 | Tester terms, one page: what is stored, who can read it, when it is deleted | no | Not started |
-| 6 | Sign-up form | no | Not started |
-| 7 | The update post and a "join the private alpha" link on the site | no | Not started |
-| 8 | Health check: hub and node answer, alert when they do not | no | Not started |
+| 1 | One key per tester: a tester sees and cancels only their own jobs, adapters and chats; a command to issue and revoke keys | no | Done: `uli tester add, list, revoke` (wave 23) |
+| 2 | Release builds of `uli` for macOS and a one-line install script | no ($99 a year if signed) | Done: `scripts/release/build.sh` and `install.sh`, unsigned; not yet published on the site |
+| 3 | Quickstart page: install, the dataset format, the first job, the eval, and the MCP setup for Claude Code and Hermes Agent | no | Done: `docs/tester/quickstart.md` and the site's getting-started page |
+| 4 | The skill grades the base with the label list, so the comparison is fair | no | Done: the skill gives the base the label list (wave 23) |
+| 5 | Tester terms, one page: what is stored, who can read it, when it is deleted | no | Done: `docs/tester/terms.md` and the site's data page |
+| 6 | Sign-up form | no | Done: live, linked from the site; closes 20 November |
+| 7 | The update post and a "join the private alpha" link on the site | no | Partly: the join link is live on the site; the update post is not yet out |
+| 8 | Health check: hub and node answer, alert when they do not | no | Done: `scripts/alpha/health.sh` with a webhook alert; runs on the host once item 9 exists |
 | 9 | A host: rented Mac mini M6, 24 GB, hub and node as services that restart themselves | yes, $219 a month | Not started |
 | 10 | HTTPS for the hub: a domain and Cloudflare Tunnel | yes, about $12 a year | Not started |
 | 11 | The overnight run under live traffic on the host: a full Banking77 job within 3 points of 90 of 100, added wait p99 under 0.25 s | needs 9 | Not started |
