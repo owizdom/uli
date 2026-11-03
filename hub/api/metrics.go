@@ -91,7 +91,9 @@ func (s *Server) recordEnded(j *jobs.Job) {
 		"job": j.ID, "outcome": string(j.State), "updates": j.Progress.Updates, "examples": j.Progress.MicroSteps,
 		"tokens": j.Progress.Tokens, "epochs": epochs, "error_code": code,
 	}
-	if n, ok := s.nodes[j.Node]; ok && j.Node != "" { // the caller holds s.mu
+	if j.NodeKind != "" {
+		f["node_kind"] = j.NodeKind
+	} else if n, ok := s.nodes[j.Node]; ok && j.Node != "" { // the caller holds s.mu
 		f["node_kind"] = nodeKind(n.Beat)
 	}
 	s.met.emit(s.now(), "job_ended", j.Owner, f)
