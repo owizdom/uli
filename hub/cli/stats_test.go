@@ -734,3 +734,29 @@ func TestMX19Edge(t *testing.T) {
 	p, _ := statsDirJSON(t, "metrics-edge")
 	wantTotals(t, "total", p.total, totals{"median_queue_wait_seconds": 90, "chats_adapter": 1, "chats_failed": 1, "jobs_succeeded": 2})
 }
+
+// MX20 (D10): an unreadable line in a day file outside the range is skipped with a warning naming the file; inside the range it fails.
+// Fixture metrics-badline: 2026-11-02 is good, 2026-11-01 holds one good job_started and one truncated line.
+func TestMX20(t *testing.T) {
+	t.Run("outside the range", func(t *testing.T) {
+		r := statsDir(t, "metrics-badline", "--from", "2026-11-02", "--format", "json")
+		if r.code != 0 {
+			t.Fatalf("exit %d, stderr %q, want 0 with a warning", r.code, r.errOut)
+		}
+		if !strings.Contains(r.out, "total") {
+			t.Errorf("stdout %q lacks the report", r.out)
+		}
+		if !strings.Contains(r.errOut, "2026-11-01.jsonl") {
+			t.Errorf("stderr %q does not name 2026-11-01.jsonl", r.errOut)
+		}
+	})
+	t.Run("inside the range", func(t *testing.T) {
+		r := statsDir(t, "metrics-badline", "--from", "2026-11-01", "--format", "json")
+		if r.code != 1 {
+			t.Fatalf("exit %d, want 1, stdout %q", r.code, r.out)
+		}
+		if !strings.Contains(r.errOut, "2026-11-01.jsonl") || !strings.Contains(r.errOut, "2") {
+			t.Errorf("stderr %q does not name the file and line 2", r.errOut)
+		}
+	})
+}

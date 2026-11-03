@@ -1,0 +1,2 @@
+{"event":"job_started","time":"2026-11-01T23:00:00Z","tester":"alice","job":"j9","node":"n1","node_kind":"darkbloom-provider"}
+{"event":"job_ended","time":"2026-11-01T23:30:00Z","tester":"ali
