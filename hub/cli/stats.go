@@ -260,25 +260,56 @@ func readMetricsFile(path, day string, lenient bool) ([]metricEvent, int, error)
 	defer f.Close()
 	var out []metricEvent
 	skipped := 0
-	sc := bufio.NewScanner(f)
-	sc.Buffer(make([]byte, 1<<16), 1<<22)
-	for n := 1; sc.Scan(); n++ {
-		line := strings.TrimSpace(sc.Text())
-		if line == "" {
-			continue
-		}
-		var e metricEvent
-		if err := json.Unmarshal([]byte(line), &e); err != nil {
-			if lenient {
-				skipped++
+	const maxLine = 1 << 22
+	rd := bufio.NewReaderSize(f, 1<<16)
+	for n := 1; ; n++ {
+		var buf []byte
+		tooLong := false
+		var rerr error
+		for {
+			chunk, err := rd.ReadSlice('\n')
+			if !tooLong {
+				buf = append(buf, chunk...)
+				if len(buf) > maxLine {
+					tooLong = true
+					buf = nil
+				}
+			}
+			if err == bufio.ErrBufferFull {
 				continue
 			}
-			return nil, 0, fmt.Errorf("%s line %d: %v", filepath.Base(path), n, err)
+			rerr = err
+			break
 		}
-		e.day = day
-		out = append(out, e)
+		if rerr != nil && rerr != io.EOF {
+			return nil, 0, fmt.Errorf("%s: %v", filepath.Base(path), rerr)
+		}
+		if rerr == io.EOF && len(buf) == 0 && !tooLong {
+			return out, skipped, nil
+		}
+		if tooLong {
+			if lenient {
+				skipped++
+			} else {
+				return nil, 0, fmt.Errorf("%s line %d: line longer than 4 MiB", filepath.Base(path), n)
+			}
+		} else if line := strings.TrimSpace(string(buf)); line != "" {
+			var e metricEvent
+			if err := json.Unmarshal([]byte(line), &e); err != nil {
+				if lenient {
+					skipped++
+				} else {
+					return nil, 0, fmt.Errorf("%s line %d: %v", filepath.Base(path), n, err)
+				}
+			} else {
+				e.day = day
+				out = append(out, e)
+			}
+		}
+		if rerr == io.EOF {
+			return out, skipped, nil
+		}
 	}
-	return out, skipped, sc.Err()
 }
 
 // jobStart is a job's first job_started event, found in any day file.
