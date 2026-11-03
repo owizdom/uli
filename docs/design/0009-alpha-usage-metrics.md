@@ -1,6 +1,6 @@
 # Design 0009: alpha usage metrics
 
-> Last updated: 2026-11-02
+> Last updated: 2026-11-03
 
 Status: Approved by Wisdom Okechukwu on 2026-11-02. At approval he named tokens trained as a number the pitch needs, so training tokens moved from the non-goals into D7 and MX10 to MX12. On the same day he chose to run the alpha host as the patched Darkbloom provider, which added D8, MX13 and MX14.
 
@@ -73,6 +73,25 @@ It is the week of the Darkbloom call and the numbers cannot be used. Why:
 
 Order: T27 and T28, then F41, F42 and F43 in one context, then T29 and F44, then K5, then one review.
 
-## 7. Rollout, rollback, removal
+## 7. Amendment of 2026-11-03 (audit R12)
+
+The audit of waves 23 and 24 found that `uli stats` loses a job's training hours when its start and end fall on different UTC days, and that chats refused before routing write no event. Wisdom Okechukwu chose D10 and D11 on 2026-11-03; D9 and D12 follow from section 1 and MX13.
+
+| # | Decision |
+|---|---|
+| D9 | Every chat request writes one `chat` event, including a request refused before routing (400, 404, 409, 413). A refused request names no node |
+| D10 | `uli stats` finds each job's `job_started` in any day file. A job's training hours, tokens trained, examples and node kind count on the UTC day of its `job_ended`, so a range or a `--daily` row holds the job when its `job_ended` falls inside it. A job's kind is its `job_started`'s `node_kind`, else its `job_ended`'s |
+| D11 | A chat that names no node counts in the totals and in failed requests, and in no per-kind figure |
+| D12 | The job record keeps the node kind from the first assignment, so `job_ended` carries `node_kind` after a hub restart, before the node's next heartbeat |
+
+| Test | Pass when |
+|---|---|
+| MX15 | Chats refused with 400 (bad body, bad name, bad messages), 404, 409 and 413 each write one `chat` event with that status and no `node_kind` |
+| MX16 | A job started on one UTC day and ended on the next counts its hours, tokens and kind on the end day, in `--daily` rows and in a `--from` range that starts on the end day |
+| MX17 | A 503 no-node chat counts in `chats_base` and `chats_failed` and in no per-kind column, in JSON, table and CSV |
+| MX18 | After a hub restart with no heartbeat since, a cancel and an adapter upload each write `job_ended` with the `node_kind` of the job's start |
+| MX19 | `job_ended` carries `examples` and `epochs`; a cancel through the API writes `job_ended` with outcome `cancelled`; a 503 chat writes its event; an event just before 00:00 UTC lands in that UTC day's file whatever the local zone; a stream whose final `usage` line has no trailing newline still records its tokens; `uli stats` takes the mean of the middle two for an even count of queue waits, and counts a 404 chat as failed |
+
+## 8. Rollout, rollback, removal
 
 Metrics start when the new hub starts; older days have none. Removing them is deleting `metrics/` and the recording calls; the API and the job records do not depend on them.

@@ -1,6 +1,6 @@
 # Tasks
 
-> Last updated: 2026-10-31
+> Last updated: 2026-11-03
 
 Tracks for the current wave, each with the files it alone may write.
 [Spec 0001](specs/0001-uli-v1.md) was approved on 2026-10-27. Wave 0 (scouts) is done;
@@ -347,3 +347,17 @@ Out of scope, follow-ups from R10. TK5's adapter download case asks for an adapt
 | Review R11 | Round 1: F1 and F2 fixed in `ba614ca`, `bd80416`. Round 2: none; loop closed |
 
 Out of scope, follow-ups from R11. A chat refused for want of a node (503) carries no `node_kind` and is counted as `uli-node`; it never counts toward `darkbloom-provider`. Chats refused before routing (400, 404) write no event, so they are missing from failed requests. Job events are written while the hub's lock is held, so a slow disk would delay other routes.
+
+### Wave 25: audit R12 of waves 23 and 24
+
+A full audit of `44fa488..d0868ad` and uli-web `2d001f1`: four fresh Opus reviewers by area, an Opus verifier or an orchestrator mutation rerun per finding, and mutation passes on the tester checks and the metrics. [Design 0009](design/0009-alpha-usage-metrics.md) section 7 holds the amendment.
+
+| Track | Scope | Owned files |
+|---|---|---|
+| T30 | Failing tests: TK5's adapter download by a succeeded job's name, TK12 (a tester chatting with an operator adapter and with another owner's training adapter), MX15 to MX19 | `hub/api/testers_test.go`, `hub/api/metrics_test.go`, `hub/cli/stats_test.go`, `hub/cli/testdata/metrics/` |
+| T31 | Failing script tests: install's default `~/.local/bin`, the arm64 build, no temporary file left on a mismatch, the webhook text holds the reason, a 401 is reported as a rejected key, a missing `go` fails the build check | `scripts/release/test_release.sh`, `scripts/alpha/test_health.sh` |
+| F45 | D9 to D12 in the hub and `uli stats` | `hub/api/nodes.go`, `hub/api/metrics.go`, `hub/api/jobs.go`, `hub/jobs/jobs.go`, `hub/cli/stats.go` |
+| F46 | `health.sh` names a rejected key | `scripts/alpha/health.sh` |
+| K6 | Docs: the terms and the site say the dataset's system message stays with the adapter; quickstart troubleshooting by the CLI's messages; `uli stats` takes no `--hub` or key; the `chat` event's trigger | `docs/tester/terms.md`, `docs/tester/quickstart.md`, `docs/developer/hub-and-cli.md`, `docs/reference/hub-api.md`, uli-web `data/index.html` |
+
+Order: T30 and T31, then F45 and F46, then K6, then review R12 round 2.
