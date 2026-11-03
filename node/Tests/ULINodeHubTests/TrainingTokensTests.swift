@@ -108,6 +108,54 @@ extension HubSuite {
             }
         }
 
+        @Test("C1_checkpointWrittenAfterAResumeHoldsTheCarriedTotalPlusTheStepsSinceTheResume")
+        func c1() async throws {
+            let marker = HubData.newMarker()
+            try await HubRig.with { rig in
+                let id = AdapterID(HubData.jobName)
+                let examples = try HubData.examples(marker: marker, tokenizer: rig.base.tokenizer)
+                let counts = try stepTokens(rig, marker: marker, steps: 8)
+                let carried = 100_000
+
+                try rig.bank.create(id, config: HubData.config.adapterConfig, seed: HubData.config.seed)
+                let earlier = try Trainer(
+                    base: rig.base, bank: rig.bank, adapter: id, examples: examples,
+                    config: HubData.config.trainingConfig)
+                for _ in 0 ..< 4 { _ = try earlier.microStep() }
+                var checkpoint = try earlier.checkpoint(job: HubData.jobID)
+                checkpoint.tokens = carried
+                let file = rig.root.appendingPathComponent("c1-earlier.safetensors")
+                try checkpoint.write(to: file)
+                try rig.bank.remove(id)
+                let checkpointBytes = try Data(contentsOf: file)
+                try FileManager.default.removeItem(at: file)
+
+                let dataset = HubData.rows(marker: marker)
+                rig.hub.datasetBytes = dataset
+                rig.hub.checkpointBytes = checkpointBytes
+                var assignment = HubData.assignment(
+                    dataset: dataset, checkpoint: (checkpointBytes, updates: 2, microSteps: 4))
+                assignment.config.checkpointEvery = 1
+                rig.hub.assignment = assignment
+
+                await rig.drive(fastTicks: 6, until: { rig.hub.acked })
+
+                #expect(rig.hub.acked)
+                let later = rig.hub.checkpointUploads.filter { $0.microSteps > 4 }
+                #expect(!later.isEmpty, "no checkpoint was uploaded after the resume")
+                for upload in later {
+                    let out = rig.root.appendingPathComponent("c1-\(upload.microSteps).safetensors")
+                    try upload.bytes.write(to: out)
+                    let read = try TrainerCheckpoint.read(from: out)
+                    try FileManager.default.removeItem(at: out)
+                    let expected = carried + counts[4 ..< upload.microSteps].reduce(0, +)
+                    #expect(
+                        read.tokens == expected,
+                        "checkpoint at \(upload.microSteps) micro-steps holds \(read.tokens), expected \(expected)")
+                }
+            }
+        }
+
         @Test("MX14_standaloneNodeHeartbeatSaysUliNode")
         func mx14Standalone() async throws {
             let marker = HubData.newMarker()
