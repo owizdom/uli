@@ -1,6 +1,6 @@
 # Hub HTTP API
 
-> Last updated: 2026-11-02
+> Last updated: 2026-11-03
 
 The routes, parameters, headers and status codes of the uli hub, for anyone writing a client or a node. Every route needs the key. Routes are dispatched in `hub/api/api.go` (`Server.ServeHTTP`).
 
@@ -129,7 +129,7 @@ The hub appends one JSON line per event to `metrics/YYYY-MM-DD.jsonl` in its dir
 | `job_started` | The job is first assigned to a node | `job`, `node`, `node_kind` |
 | `job_ended` | The job succeeds, fails or is cancelled | `job`, `outcome`, `updates`, `examples`, `tokens`, `epochs`, `error_code`, `node_kind` |
 | `eval_recorded` | `POST /v1/jobs/{ref}/eval` succeeds | `job`, `side` (`adapter` or `base`), `correct`, `total` |
-| `chat` | A proxied chat response closes | `model_kind` (`base` or `adapter`), `job`, `node`, `node_kind`, `status`, `stream`, `prompt_tokens`, `completion_tokens`, `ttfb_ms`, `total_ms` |
+| `chat` | Every chat request: a proxied response closes, or the hub refuses it (400, 404, 409, 413, 502, 503); a refused request names no node | `model_kind` (`base` or `adapter`), `job`, `node`, `node_kind`, `status`, `stream`, `prompt_tokens`, `completion_tokens`, `ttfb_ms`, `total_ms` |
 
 `node_kind` is `darkbloom-provider` for the node hosted inside the patched Darkbloom provider and `uli-node` for the standalone node; a heartbeat without `kind` counts as `uli-node`. Chat tokens come from the node's `usage`: the JSON body, or the final usage chunk of a stream that asked for it; otherwise both are `null`. `tokens` on a job is the node's running total of training tokens, summed from each micro-step and kept through checkpoints. `uli stats` reads these files ([CLI guide](../developer/hub-and-cli.md)).
 

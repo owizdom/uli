@@ -358,6 +358,7 @@ A full audit of `44fa488..d0868ad` and uli-web `2d001f1`: four fresh Opus review
 | T31 | Failing script tests: install's default `~/.local/bin`, the arm64 build, no temporary file left on a mismatch, the webhook text holds the reason, a 401 is reported as a rejected key, a missing `go` fails the build check | `scripts/release/test_release.sh`, `scripts/alpha/test_health.sh` |
 | F45 | D9 to D12 in the hub and `uli stats` | `hub/api/nodes.go`, `hub/api/metrics.go`, `hub/api/jobs.go`, `hub/jobs/jobs.go`, `hub/cli/stats.go` |
 | F46 | `health.sh` names a rejected key | `scripts/alpha/health.sh` |
+| T32 | Failing node tests: a checkpoint written after a resume holds the carried total (C1), a checkpoint without `tokens` reads as 0 (C2), the adapter upload sends `Uli-Tokens` (C3) | `node/Tests/ULINodeHubTests/TrainingTokensTests.swift`, `node/Tests/ULINodeHubTests/HubClientTests.swift`, `node/Tests/ULINodeTests/CheckpointTests.swift` (additions only) |
 | K6 | Docs: the terms and the site say the dataset's system message stays with the adapter; quickstart troubleshooting by the CLI's messages; `uli stats` takes no `--hub` or key; the `chat` event's trigger | `docs/tester/terms.md`, `docs/tester/quickstart.md`, `docs/developer/hub-and-cli.md`, `docs/reference/hub-api.md`, uli-web `data/index.html` |
 
 Order: T30 and T31, then F45 and F46, then K6, then review R12 round 2.

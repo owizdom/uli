@@ -1,6 +1,6 @@
 # Quickstart for alpha testers
 
-> Last updated: 2026-11-02
+> Last updated: 2026-11-03
 
 How to train a small model on your own labelled data with uli, check that it beats the base model, and chat with it. Written for testers in the private alpha; the whole first run takes about ten minutes of your time plus the training.
 
@@ -74,10 +74,10 @@ Other agents that start a local MCP server from a command, such as Hermes Agent,
 
 | You see | Do this |
 |---|---|
-| `unauthorized` | Check `ULI_API_KEY`. If it still fails, your key may have been revoked; ask for a new one |
-| `job_not_found` | Check the name with `uli status`. You only see your own jobs |
-| `no_node_for_model` | The Mac that trains is offline. Wait a few minutes and try again, then tell us |
-| `name_taken` | Pick another name. Names are unique across the hub |
+| `401 missing or wrong API key` | Check `ULI_API_KEY`. If it still fails, your key may have been revoked; ask for a new one |
+| `404 no such job` | Check the name with `uli status`. You only see your own jobs |
+| `503 no live node holds ...` | The Mac that trains is offline. Wait a few minutes and try again, then tell us |
+| `409 a job with this name exists` | Pick another name. Names are unique across the hub |
 
 ## Related
 

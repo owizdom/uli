@@ -1,6 +1,6 @@
 # Run the hub and the uli CLI
 
-> Last updated: 2026-11-02
+> Last updated: 2026-11-03
 
 How to start the hub and drive a training job with `uli`. For developers with a built node; the command table and exit codes are here, the HTTP routes are in the [design](../design/0005-m2-hub-jobs-and-resume.md).
 
@@ -54,7 +54,7 @@ How to start the hub and drive a training job with `uli`. For developers with a 
 
 ## Commands
 
-Every command except `hub`, `mcp` and `tester` takes `--hub URL`, default `ULI_HUB` or `http://127.0.0.1:8080`. The key comes from `ULI_API_KEY`, else `~/.uli/hub/api-key`. A missing key exits 2 before any request. `mcp` takes no flags, and a missing key there is a tool error instead; see the [MCP server](../reference/mcp.md) page. `tester` works on the hub directory, takes `--dir` instead and needs no key.
+Every command except `hub`, `mcp`, `tester` and `stats` takes `--hub URL`, default `ULI_HUB` or `http://127.0.0.1:8080`. The key comes from `ULI_API_KEY`, else `~/.uli/hub/api-key`. A missing key exits 2 before any request. `mcp` takes no flags, and a missing key there is a tool error instead; see the [MCP server](../reference/mcp.md) page. `tester` and `stats` work on the hub directory, take `--dir` instead and need no key.
 
 | Command | Does |
 |---|---|
@@ -69,7 +69,7 @@ Every command except `hub`, `mcp` and `tester` takes `--hub URL`, default `ULI_H
 | `uli tester add NAME [--dir D]` | Adds a tester key and prints it once. `NAME` follows the job name rule; the default `--dir` is `~/.uli/hub` |
 | `uli tester list [--dir D]` | Prints each tester's name and creation time, with `revoked` where it applies. It never prints a key |
 | `uli tester revoke NAME [--dir D]` | Marks the tester revoked; the key fails on the hub's next request |
-| `uli stats [--dir D] [--from DAY] [--to DAY] [--format table\|json\|csv] [--daily]` | Reports usage from the hub's metrics files, per tester and in total: jobs by outcome, examples and tokens trained, training hours, queue wait, adapter and base accuracy, chats, prompt and completion tokens and time to first byte, split by node kind with `darkbloom-provider` first. Days are UTC; the default range is every day with a file |
+| `uli stats [--dir D] [--from DAY] [--to DAY] [--format table\|json\|csv] [--daily]` | Reports usage from the hub's metrics files, per tester and in total: jobs by outcome, examples and tokens trained, training hours, queue wait, adapter and base accuracy, chats, prompt and completion tokens and time to first byte, split by node kind with `darkbloom-provider` first. Days are UTC; the default range is every day with a file. A job's hours, tokens and kind count on the day it ended, wherever it started; a chat that reached no node counts in the totals and failed requests and in no per-kind figure |
 
 The tester key rules and the routes a tester may call are in the [Hub API](../reference/hub-api.md) page, under Keys.
 
