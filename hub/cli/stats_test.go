@@ -800,3 +800,44 @@ func TestMX20LongLine(t *testing.T) {
 		}
 	})
 }
+
+// TestMX20LongLineNeighbours: the lines on both sides of an unreadable line in
+// an out-of-range day file are still read (design 0009 D10), so a job started
+// before or after the long line is still found when its end is in range.
+func TestMX20LongLineNeighbours(t *testing.T) {
+	dir := t.TempDir()
+	startA := `{"event":"job_started","time":"2026-11-01T23:00:00Z","tester":"alice","job":"ja","node":"n1","node_kind":"darkbloom-provider"}` + "\n"
+	startB := `{"event":"job_started","time":"2026-11-01T23:30:00Z","tester":"bob","job":"jb","node":"n1","node_kind":"darkbloom-provider"}` + "\n"
+	long := strings.Repeat("x", 5_000_000) + "\n"
+	if err := os.WriteFile(dir+"/2026-11-01.jsonl", []byte(startA+long+startB), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	endA := `{"event":"job_ended","time":"2026-11-02T01:00:00Z","tester":"alice","job":"ja","outcome":"succeeded","updates":4,"examples":10,"tokens":1000,"epochs":1,"error_code":""}` + "\n"
+	endB := `{"event":"job_ended","time":"2026-11-02T02:30:00Z","tester":"bob","job":"jb","outcome":"succeeded","updates":6,"examples":20,"tokens":2000,"epochs":1,"error_code":""}` + "\n"
+	if err := os.WriteFile(dir+"/2026-11-02.jsonl", []byte(endA+endB), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r := runCLI(t, nil, "", "stats", "--dir", dir, "--from", "2026-11-02", "--format", "json")
+	if r.code != 0 {
+		t.Fatalf("exit %d, stderr %q, want 0 with a warning", r.code, r.errOut)
+	}
+	if !strings.Contains(r.errOut, "2026-11-01.jsonl") {
+		t.Errorf("stderr %q does not name 2026-11-01.jsonl", r.errOut)
+	}
+	var raw struct {
+		Total struct {
+			TrainingHours float64   `json:"training_hours"`
+			ByNodeKind    kindSplit `json:"by_node_kind"`
+		} `json:"total"`
+	}
+	if err := json.Unmarshal([]byte(r.out), &raw); err != nil {
+		t.Fatalf("stdout is not the JSON report: %v\n%s", err, r.out)
+	}
+	// ja ran 2h (23:00 to 01:00), jb ran 3h (23:30 to 02:30).
+	if raw.Total.TrainingHours != 5 {
+		t.Errorf("total training_hours = %v, want 5", raw.Total.TrainingHours)
+	}
+	checkKinds(t, "total", raw.Total.ByNodeKind, kindSplit{
+		"darkbloom-provider": {"tokens_trained": 3000, "training_hours": 5, "chats_base": 0, "chats_adapter": 0},
+	})
+}
