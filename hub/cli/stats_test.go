@@ -428,16 +428,17 @@ func TestMX6Accuracy(t *testing.T) {
 // MX13: the per-node-kind split of tokens_trained, training_hours, chats_base and chats_adapter.
 // Fixture: jobs j1 and j4 and the chats on n1 for alice at 11-02 16:00 and 11-03 09:00 and for bob's adapter chat
 // carry node_kind darkbloom-provider; every other event that names a node says uli-node, and events without a node say nothing.
+// Alice's 503 chat at 11-03 09:02 names no node, so under D11 it counts in no per-kind figure.
 type kindSplit map[string]map[string]float64
 
 var (
 	darkAlice = map[string]float64{"tokens_trained": 5000, "training_hours": 1, "chats_base": 1, "chats_adapter": 1}
-	liteAlice = map[string]float64{"tokens_trained": 2500, "training_hours": 0.75, "chats_base": 1, "chats_adapter": 1}
+	liteAlice = map[string]float64{"tokens_trained": 2500, "training_hours": 0.75, "chats_base": 0, "chats_adapter": 1}
 	darkBob   = map[string]float64{"tokens_trained": 10000, "training_hours": 1.5, "chats_base": 0, "chats_adapter": 1}
 	liteBob   = map[string]float64{"tokens_trained": 0, "training_hours": 0, "chats_base": 1, "chats_adapter": 0}
 	liteOp    = map[string]float64{"tokens_trained": 1000, "training_hours": 0.5, "chats_base": 0, "chats_adapter": 0}
 	darkTotal = map[string]float64{"tokens_trained": 15000, "training_hours": 2.5, "chats_base": 1, "chats_adapter": 2}
-	liteTotal = map[string]float64{"tokens_trained": 3500, "training_hours": 1.25, "chats_base": 2, "chats_adapter": 1}
+	liteTotal = map[string]float64{"tokens_trained": 3500, "training_hours": 1.25, "chats_base": 1, "chats_adapter": 1}
 )
 
 func checkKinds(t *testing.T, label string, got kindSplit, want kindSplit) {
@@ -574,4 +575,162 @@ func TestMX13CSV(t *testing.T) {
 			}
 		}
 	}
+}
+
+// fullReport decodes the per-kind split that the totals-only parse skips.
+type fullReport struct {
+	Total struct {
+		ByNodeKind kindSplit `json:"by_node_kind"`
+	} `json:"total"`
+	Daily []struct {
+		Date  string `json:"date"`
+		Total struct {
+			ByNodeKind kindSplit `json:"by_node_kind"`
+		} `json:"total"`
+	} `json:"daily"`
+}
+
+func statsDir(t *testing.T, dir string, args ...string) result {
+	t.Helper()
+	return runCLI(t, nil, "", append([]string{"stats", "--dir", "testdata/" + dir}, args...)...)
+}
+
+func statsDirJSON(t *testing.T, dir string, args ...string) (parsedStats, fullReport) {
+	t.Helper()
+	r := statsDir(t, dir, append(args, "--format", "json")...)
+	if r.code != 0 {
+		t.Fatalf("uli stats %s %v: exit %d, stderr %q", dir, args, r.code, r.errOut)
+	}
+	var raw struct {
+		From    string                       `json:"from"`
+		To      string                       `json:"to"`
+		Testers []map[string]json.RawMessage `json:"testers"`
+		Total   totals                       `json:"total"`
+		Daily   []struct {
+			Date  string `json:"date"`
+			Total totals `json:"total"`
+		} `json:"daily"`
+	}
+	var full fullReport
+	if err := json.Unmarshal([]byte(r.out), &raw); err != nil {
+		t.Fatalf("stdout is not the JSON report: %v\n%s", err, r.out)
+	}
+	if err := json.Unmarshal([]byte(r.out), &full); err != nil {
+		t.Fatalf("stdout is not the JSON report: %v\n%s", err, r.out)
+	}
+	p := parsedStats{from: raw.From, to: raw.To, total: raw.Total, daily: map[string]totals{}}
+	for _, d := range raw.Daily {
+		p.daily[d.Date] = d.Total
+	}
+	return p, full
+}
+
+func kindVal(s kindSplit, kind, key string) float64 { return s[kind][key] } // absent means 0
+
+// MX16: a job started on one UTC day and ended on the next counts its hours, tokens and kind on the end day.
+// Fixture metrics-cross: job j1 started 2026-11-01 23:00 and ended 2026-11-02 01:30 on a darkbloom-provider node, 40 examples, 2000 tokens.
+func TestMX16Daily(t *testing.T) {
+	p, full := statsDirJSON(t, "metrics-cross", "--daily")
+	wantTotals(t, "total", p.total, totals{"training_hours": 2.5, "tokens_trained": 2000, "examples_trained": 40, "jobs_succeeded": 1})
+	wantTotals(t, "start day", p.daily["2026-11-01"], totals{"training_hours": 0, "tokens_trained": 0, "examples_trained": 0})
+	wantTotals(t, "end day", p.daily["2026-11-02"], totals{"training_hours": 2.5, "tokens_trained": 2000, "examples_trained": 40, "jobs_succeeded": 1})
+	for _, d := range full.Daily {
+		switch d.Date {
+		case "2026-11-01":
+			if h, tk := kindVal(d.Total.ByNodeKind, "darkbloom-provider", "training_hours"), kindVal(d.Total.ByNodeKind, "darkbloom-provider", "tokens_trained"); h != 0 || tk != 0 {
+				t.Errorf("start day darkbloom-provider hours %v tokens %v, want 0 and 0", h, tk)
+			}
+		case "2026-11-02":
+			if h, tk := kindVal(d.Total.ByNodeKind, "darkbloom-provider", "training_hours"), kindVal(d.Total.ByNodeKind, "darkbloom-provider", "tokens_trained"); h != 2.5 || tk != 2000 {
+				t.Errorf("end day darkbloom-provider hours %v tokens %v, want 2.5 and 2000", h, tk)
+			}
+			if _, bad := d.Total.ByNodeKind["uli-node"]; bad {
+				t.Errorf("end day by_node_kind has uli-node: %v", d.Total.ByNodeKind)
+			}
+		}
+	}
+	if len(full.Daily) != 2 {
+		t.Errorf("daily rows = %d, want 2", len(full.Daily))
+	}
+}
+
+func TestMX16From(t *testing.T) {
+	p, full := statsDirJSON(t, "metrics-cross", "--from", "2026-11-02")
+	wantTotals(t, "from the end day", p.total, totals{"training_hours": 2.5, "tokens_trained": 2000, "examples_trained": 40, "jobs_succeeded": 1})
+	if h := kindVal(full.Total.ByNodeKind, "darkbloom-provider", "training_hours"); h != 2.5 {
+		t.Errorf("from the end day darkbloom-provider hours = %v, want 2.5 (%v)", h, full.Total.ByNodeKind)
+	}
+	if tk := kindVal(full.Total.ByNodeKind, "darkbloom-provider", "tokens_trained"); tk != 2000 {
+		t.Errorf("from the end day darkbloom-provider tokens = %v, want 2000", tk)
+	}
+	q, _ := statsDirJSON(t, "metrics-cross", "--to", "2026-11-01")
+	wantTotals(t, "to the start day", q.total, totals{"training_hours": 0, "tokens_trained": 0, "examples_trained": 0})
+}
+
+// MX17: a chat that names no node counts in chats_base and chats_failed and in no per-kind figure.
+// Fixture metrics-nonode: two 200 chats on a darkbloom-provider node and one 503 base chat with no node.
+func TestMX17JSON(t *testing.T) {
+	p, full := statsDirJSON(t, "metrics-nonode")
+	wantTotals(t, "total", p.total, totals{"chats_base": 2, "chats_adapter": 1, "chats_failed": 1})
+	want := kindSplit{"darkbloom-provider": {"chats_base": 1, "chats_adapter": 1, "tokens_trained": 0, "training_hours": 0}}
+	checkKinds(t, "total", full.Total.ByNodeKind, want)
+}
+
+func TestMX17Table(t *testing.T) {
+	r := statsDir(t, "metrics-nonode", "--format", "table")
+	if r.code != 0 {
+		t.Fatalf("exit %d, stderr %q", r.code, r.errOut)
+	}
+	var kindLines [][]string
+	for _, line := range strings.Split(r.out, "\n") {
+		f := strings.Fields(line)
+		if len(f) > 0 && (f[0] == "darkbloom-provider" || f[0] == "uli-node") {
+			kindLines = append(kindLines, f)
+		}
+	}
+	if len(kindLines) != 1 || kindLines[0][0] != "darkbloom-provider" {
+		t.Fatalf("table kind lines = %v, want only darkbloom-provider:\n%s", kindLines, r.out)
+	}
+	// columns after the kind: tokens_trained, training_hours, chats_base, chats_adapter
+	if f := kindLines[0]; len(f) != 5 || f[3] != "1" || f[4] != "1" {
+		t.Errorf("darkbloom-provider line = %v, want chats_base 1 and chats_adapter 1", f)
+	}
+}
+
+func TestMX17CSV(t *testing.T) {
+	r := statsDir(t, "metrics-nonode", "--format", "csv")
+	if r.code != 0 {
+		t.Fatalf("exit %d, stderr %q", r.code, r.errOut)
+	}
+	recs, err := csv.NewReader(strings.NewReader(r.out)).ReadAll()
+	if err != nil || len(recs) != 3 {
+		t.Fatalf("csv = %q, %v, want a header, alice and total", r.out, err)
+	}
+	col := map[string]int{}
+	for i, h := range recs[0] {
+		col[h] = i
+	}
+	for _, rec := range recs[1:] {
+		for c, want := range map[string]float64{
+			"chats_base": 2, "chats_adapter": 1, "chats_failed": 1,
+			"darkbloom_provider_chats_base": 1, "darkbloom_provider_chats_adapter": 1,
+			"uli_node_chats_base": 0, "uli_node_chats_adapter": 0,
+		} {
+			i, ok := col[c]
+			if !ok {
+				t.Fatalf("csv header %v lacks %s", recs[0], c)
+			}
+			g, err := strconv.ParseFloat(rec[i], 64)
+			if err != nil || g != want {
+				t.Errorf("csv row %q %s = %q, want %v", rec[0], c, rec[i], want)
+			}
+		}
+	}
+}
+
+// MX19: the median of an even count of queue waits is the mean of the middle two, and a 404 chat counts as failed.
+// Fixture metrics-edge: waits of 60 and 120 seconds, one 404 adapter chat.
+func TestMX19Edge(t *testing.T) {
+	p, _ := statsDirJSON(t, "metrics-edge")
+	wantTotals(t, "total", p.total, totals{"median_queue_wait_seconds": 90, "chats_adapter": 1, "chats_failed": 1, "jobs_succeeded": 2})
 }

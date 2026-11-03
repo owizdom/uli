@@ -561,3 +561,204 @@ func TestMX13(t *testing.T) {
 		t.Fatalf("chat on %s has node_kind %q, want %q", c.str("node"), c.str("node_kind"), want)
 	}
 }
+
+// Tests MX15 to MX19 of design 0009, section 7 (audit R12).
+
+func mxChats(t *testing.T, dir string) []mxEvent {
+	t.Helper()
+	var out []mxEvent
+	for _, ev := range mxRead(t, dir) {
+		if ev.str("event") == "chat" {
+			out = append(out, ev)
+		}
+	}
+	return out
+}
+
+// createSystem creates a job whose rows carry a system message, so its adapter has one.
+func (h *tkHub) createSystem(key, name, system string) jobsID {
+	h.t.Helper()
+	status, body := h.do(key, "POST", "/v1/jobs?name="+name+"&base=qwen", a9Dataset(8, system), nil)
+	var j jobsID
+	if status != 201 || json.Unmarshal(body, &j) != nil {
+		h.t.Fatalf("create %s: %d %s", name, status, body)
+	}
+	return j
+}
+
+type jobsID struct {
+	ID string `json:"id"`
+}
+
+// MX15: a chat refused before routing still writes one chat event with its status and names no node.
+func TestMX15(t *testing.T) {
+	h := newTKHub(t)
+	alice := h.tester("alice")
+	node := newUsageNode(t, "the answer")
+	sys := h.createSystem(alice, "sysjob", "SYS")
+	if r := h.beat(beat("n1", "qwen", node.srv.URL, 0)); r.Assign == nil || r.Assign.ID != sys.ID {
+		t.Fatalf("assign = %+v, want %s", r.Assign, sys.ID)
+	}
+	h.upload(sys.ID, "sysjob")
+	h.clk.Advance(time.Second)
+	h.create(alice, "queued") // the node is free but the job is queued until a heartbeat: the adapter is not ready
+	hdr := map[string]string{"Content-Type": "application/json"}
+	big := append([]byte(`{"model":"qwen","pad":"`), bytes.Repeat([]byte("x"), 1<<20)...)
+	big = append(big, []byte(`"}`)...)
+
+	cases := []struct {
+		name   string
+		body   []byte
+		status int
+		code   string
+	}{
+		{"not json", []byte("this is not json"), 400, "invalid_request"},
+		{"bad name", mxChatBody("qwen:Bad Name", "hi", false, false), 400, "invalid_name"},
+		{"bad messages", []byte(`{"model":"qwen:sysjob","messages":"oops"}`), 400, "invalid_request"},
+		{"unknown adapter", mxChatBody("qwen:nope", "hi", false, false), 404, "adapter_not_found"},
+		{"adapter still training", mxChatBody("qwen:queued", "hi", false, false), 409, "adapter_training"},
+		{"too large", big, 413, "too_large"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			before := len(mxChats(t, h.dir))
+			status, body := h.do(alice, "POST", "/v1/chat/completions", c.body, hdr)
+			tkCode(t, status, body, c.status, c.code)
+			var got []mxEvent
+			for deadline := time.Now().Add(time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+				if got = mxChats(t, h.dir); len(got) > before {
+					break
+				}
+			}
+			if len(got) != before+1 {
+				t.Fatalf("chat events %d, want %d: the refused request wrote %d", len(got), before+1, len(got)-before)
+			}
+			ev := got[len(got)-1]
+			if ev.num(t, "status") != float64(c.status) || ev.str("tester") != "alice" {
+				t.Fatalf("event = %v, want status %d for alice", ev, c.status)
+			}
+			if _, has := ev["node_kind"]; has || ev.str("node") != "" {
+				t.Fatalf("event = %v, a refused request names no node and no node_kind", ev)
+			}
+		})
+	}
+}
+
+// MX18: the job record keeps the node kind from the first assignment, so a restart before any heartbeat loses nothing.
+func TestMX18(t *testing.T) {
+	h := newTKHub(t)
+	alice := h.tester("alice")
+	cancelled := h.create(alice, "to-cancel")
+	h.clk.Advance(time.Second)
+	uploaded := h.create(alice, "to-upload")
+	for i, id := range []string{cancelled.ID, uploaded.ID} {
+		hb := beat(fmt.Sprintf("d%d", i+1), "qwen", "http://127.0.0.1:1", 0)
+		hb.Kind = "darkbloom-provider"
+		if r := h.beat(hb); r.Assign == nil || r.Assign.ID != id {
+			t.Fatalf("assign %d = %+v, want %s", i, r.Assign, id)
+		}
+	}
+	h.open() // a restart: no node has sent a heartbeat since
+	if status, body := h.do(alice, "POST", "/v1/jobs/to-cancel/cancel", nil, nil); status != 200 {
+		t.Fatalf("cancel: %d %s", status, body)
+	}
+	h.upload(uploaded.ID, "to-upload")
+	ended := mxWait(t, h.dir, "job_ended", 2)
+	for _, e := range ended {
+		if e.str("node_kind") != "darkbloom-provider" {
+			t.Errorf("job_ended %v, want node_kind darkbloom-provider from the job's start", e)
+		}
+	}
+	if ended[0].str("outcome") != "cancelled" || ended[1].str("outcome") != "succeeded" {
+		t.Fatalf("job_ended outcomes = %v, %v, want cancelled then succeeded", ended[0], ended[1])
+	}
+}
+
+// MX19: examples and epochs in job_ended.
+func TestMX19ExamplesEpochs(t *testing.T) {
+	h := newTKHub(t)
+	alice := h.tester("alice")
+	bad := h.create(alice, "broken") // 8 rows
+	hb := beat("n1", "qwen", "http://n1", 0)
+	if r := h.beat(hb); r.Assign == nil || r.Assign.ID != bad.ID {
+		t.Fatalf("assign = %+v, want %s", r.Assign, bad.ID)
+	}
+	hb.Job = &wire.NodeJob{ID: bad.ID, Phase: "ended", Outcome: "failed", Error: "boom", MicroSteps: 16, Updates: 4,
+		Losses: wire.Losses{From: 1, Values: []float64{}}}
+	h.beat(hb)
+	e := mxWait(t, h.dir, "job_ended", 1)[0]
+	if e.num(t, "examples") != 16 || e.num(t, "epochs") != 2 {
+		t.Fatalf("failed job_ended = %v, want examples 16 and epochs 2 (16 micro-steps over 8 rows)", e)
+	}
+
+	h.clk.Advance(time.Second)
+	ok := h.create(alice, "fine")
+	if r := h.beat(beat("n1", "qwen", "http://n1", 0)); r.Assign == nil || r.Assign.ID != ok.ID {
+		t.Fatalf("assign = %+v, want %s", r.Assign, ok.ID)
+	}
+	h.upload(ok.ID, "fine") // an upload counts the whole run: 8 rows over 3 epochs
+	e = mxWait(t, h.dir, "job_ended", 2)[1]
+	if e.num(t, "examples") != 24 || e.num(t, "epochs") != 3 {
+		t.Fatalf("succeeded job_ended = %v, want examples 24 and epochs 3", e)
+	}
+}
+
+// MX19: a cancel through the API writes job_ended with outcome cancelled.
+func TestMX19Cancel(t *testing.T) {
+	h := newTKHub(t)
+	alice := h.tester("alice")
+	h.create(alice, "doomed")
+	if status, body := h.do(alice, "POST", "/v1/jobs/doomed/cancel", nil, nil); status != 200 {
+		t.Fatalf("cancel: %d %s", status, body)
+	}
+	e := mxWait(t, h.dir, "job_ended", 1)[0]
+	if e.str("outcome") != "cancelled" || e.str("tester") != "alice" || e.str("job") == "" {
+		t.Fatalf("job_ended = %v, want cancelled for alice", e)
+	}
+}
+
+// MX19: a chat with no node to serve it, answered 503, still writes its event.
+func TestMX19NoNodeChat(t *testing.T) {
+	h := newTKHub(t)
+	alice := h.tester("alice")
+	status, body := h.do(alice, "POST", "/v1/chat/completions", mxChatBody("qwen", "hi", false, false), map[string]string{"Content-Type": "application/json"})
+	tkCode(t, status, body, 503, "no_node_for_model")
+	c := mxWait(t, h.dir, "chat", 1)[0]
+	if c.num(t, "status") != 503 || c.str("tester") != "alice" || c.str("model_kind") != "base" {
+		t.Fatalf("chat event = %v, want status 503 for alice on the base", c)
+	}
+}
+
+// MX19: an event just before 00:00 UTC lands in that UTC day's file whatever the clock's zone.
+func TestMX19UTC(t *testing.T) {
+	h := newTKHub(t)
+	zone := time.FixedZone("UTC+2", 2*3600)
+	h.clk.t = time.Date(2026, 11, 2, 23, 30, 0, 0, time.UTC).In(zone) // 01:30 on 11-03 locally
+	h.create(apiKey, "late")
+	mxWait(t, h.dir, "job_created", 1)
+	b, err := os.ReadFile(filepath.Join(h.dir, "metrics", "2026-11-02.jsonl"))
+	if err != nil || !bytes.Contains(b, []byte("2026-11-02T23:30:00Z")) {
+		t.Fatalf("2026-11-02.jsonl = %q, %v, want the event at 2026-11-02T23:30:00Z", b, err)
+	}
+	if files, _ := filepath.Glob(filepath.Join(h.dir, "metrics", "*")); len(files) != 1 {
+		t.Fatalf("metrics files = %v, want only 2026-11-02.jsonl", files)
+	}
+}
+
+// MX19: a stream whose final usage line has no trailing newline still records its tokens, and the client gets the node's bytes.
+func TestMX19StreamNoTrailingNewline(t *testing.T) {
+	h := newTKHub(t)
+	alice := h.tester("alice")
+	node := newUsageNode(t, "x")
+	h.beat(beat("n1", "qwen", node.srv.URL, 0))
+	node.stream = []byte("data: {\"choices\":[{\"delta\":{\"content\":\"hi\"}}]}\n\n" +
+		"data: {\"choices\":[],\"usage\":{\"prompt_tokens\":21,\"completion_tokens\":5,\"total_tokens\":26}}")
+	status, got := h.do(alice, "POST", "/v1/chat/completions", mxChatBody("qwen", "hi", true, true), map[string]string{"Content-Type": "application/json"})
+	if status != 200 || !bytes.Equal(got, node.stream) {
+		t.Fatalf("stream: status %d body %q, want the node's bytes %q", status, got, node.stream)
+	}
+	c := mxWait(t, h.dir, "chat", 1)[0]
+	if c.num(t, "prompt_tokens") != 21 || c.num(t, "completion_tokens") != 5 {
+		t.Fatalf("chat event = %v, want tokens 21 and 5 from the unterminated last line", c)
+	}
+}

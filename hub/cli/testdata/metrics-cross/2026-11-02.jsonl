@@ -1,0 +1,1 @@
+{"event":"job_ended","time":"2026-11-02T01:30:00Z","tester":"alice","job":"j1","outcome":"succeeded","updates":12,"examples":40,"tokens":2000,"epochs":4,"error_code":"","node_kind":"darkbloom-provider"}
