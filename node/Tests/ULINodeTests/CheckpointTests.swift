@@ -169,6 +169,41 @@ extension NodeSuite {
             #expect(arrays.keys.contains { $0.hasPrefix("step/") })
         }
 
+        @Test("C2_aCheckpointWithoutTokensReadsAsZeroWithTheRestIntact")
+        func c2NoTokensKeyReadsAsZero() throws {
+            let base = try Tiny.makeBase()
+            let (_, trainer) = try Self.makeTrainer(base)
+            _ = try Self.run(trainer, 4)
+            var checkpoint = try trainer.checkpoint(job: Self.job)
+            checkpoint.tokens = 777
+            let written = Self.tempURL()
+            let legacy = Self.tempURL()
+            defer {
+                try? FileManager.default.removeItem(at: written)
+                try? FileManager.default.removeItem(at: legacy)
+            }
+            try checkpoint.write(to: written)
+            let withKey = try TrainerCheckpoint.read(from: written)
+            #expect(withKey.tokens == 777)
+
+            let (arrays, metadata) = try loadArraysAndMetadata(url: written)
+            #expect(metadata["tokens"] == "777")
+            var stripped = metadata
+            stripped["tokens"] = nil
+            try save(arrays: arrays, metadata: stripped, url: legacy)
+            #expect(try loadArraysAndMetadata(url: legacy).1["tokens"] == nil)
+
+            let read = try TrainerCheckpoint.read(from: legacy)
+            #expect(read.tokens == 0)
+            #expect(read.microSteps == 4)
+            #expect(read.updates == 2)
+            #expect(read.examples == 8)
+            #expect(read.config == Self.config)
+            #expect(read.job == Self.job)
+            #expect(Self.bitwiseEqual(read.adapter, checkpoint.adapter))
+            #expect(Self.bitwiseEqual(read.moments, checkpoint.moments))
+        }
+
         // MARK: NC3
 
         @Test("NC3_resumedTrainingIsBitIdenticalToUninterruptedTraining")

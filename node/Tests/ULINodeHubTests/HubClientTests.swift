@@ -112,6 +112,27 @@ extension HubSuite {
             }
         }
 
+        @Test("C3_uploadAdapterSendsTheTokenTotalInUliTokens")
+        func c3() async throws {
+            let file = FileManager.default.temporaryDirectory
+                .appendingPathComponent("uli-c3-\(UUID().uuidString)")
+            defer { try? FileManager.default.removeItem(at: file) }
+            let bytes = Data((0 ..< 300).map { UInt8(truncatingIfNeeded: $0 &* 13) })
+            try bytes.write(to: file)
+            let sha = HubData.sha256(bytes)
+            StubURLProtocol.state.reset([.init(status: 200)])
+
+            try await client().uploadAdapter(job: "j-1", from: file, sha256: sha, tokens: 123_456)
+
+            let seen = try #require(StubURLProtocol.state.seen.first)
+            #expect(seen.method == "PUT")
+            #expect(seen.path == "/v1/jobs/j-1/adapter")
+            #expect(seen.headers["authorization"] == "Bearer secret-key")
+            #expect(seen.headers["uli-tokens"] == "123456")
+            #expect(seen.headers["uli-sha256"] == sha)
+            #expect(seen.body == bytes)
+        }
+
         @Test("NH4_fetchAdapterWritesFileAndReturnsInfoThenNilOn404")
         func nh4() async throws {
             let file = FileManager.default.temporaryDirectory
