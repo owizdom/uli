@@ -60,6 +60,10 @@ make docs-check             # documentation lint
 
 Measurement runs are described in [docs/developer/measure.md](docs/developer/measure.md).
 
+## Infrastructure
+
+uli's Macs come from [MyRemoteMac](https://myremotemac.com), dedicated Mac mini servers for open-source projects. The 24 GB measurements in M3 ran on one of their Mac minis, and the private alpha's host will too.
+
 ## Contributing and licence
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). uli's own code is under the [MIT License](LICENSE). The patch files in `patches/mlx-swift-lm/` modify MIT-licensed upstream code and keep its copyright headers. Anything under `patches/d-inference/` stays under the Darkbloom License Agreement.
