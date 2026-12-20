@@ -1,8 +1,8 @@
 # uli roadmap
 
-> Last updated: 2026-11-03
+> Last updated: 2026-12-20
 
-Status: Revised 2026-11-02, awaiting Wisdom Okechukwu. We build as we go: items move from Later to Next to Now as they become real, and an empty row is fine.
+Status: Parked 2026-12-20 by Wisdom Okechukwu. Nothing below is in progress; the Now, Next and Later sections record the plan as it stood on 2026-11-03. We build as we go: items move from Later to Next to Now as they become real, and an empty row is fine.
 
 uli trains a team's small model in the idle time of Macs that already serve AI, and serves it on the same Macs. The goal now is a free private alpha: outside teams train and use their own models on a Mac uli rents, open before OpenAI stops taking new fine-tuning jobs on 2027-01-06 ([OpenAI deprecations](https://developers.openai.com/api/docs/deprecations)).
 

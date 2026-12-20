@@ -1,6 +1,6 @@
 # Journal
 
-> Last updated: 2026-11-03
+> Last updated: 2026-12-20
 
 Snapshot first, then an append-only log. The snapshot is rewritten at every
 milestone; log entries are never edited.
@@ -11,7 +11,7 @@ milestone; log entries are never edited.
 |---|---|
 | Phase | Phase 0 wave 25 closed 2026-11-03: audit R12 of waves 23 and 24 (four Opus area reviewers, verifiers, mutation passes, four rounds), 23 in-scope findings and 5 later ones fixed test first; design 0009 amended with D9 to D12 and MX15 to MX20. Waves 22 to 24 closed 2026-11-02; M3 closed 2026-10-31; M4 paper drafted; M0 to M2 closed; F11 parked |
 | Built | M0 core; M1 on EngineV2; M2 hub, CLI, checkpoint and resume; M3 provider patches `0000` to `0003`, hosted scheduler and node; Phase 0 wave 22: `uli mcp`, `skills/uli/SKILL.md`, the job id rule on hub and node. At `e2ca987`: 310 node tests and all 7 hub packages pass, 0 skipped; wave 23 (private alpha readiness): tester keys and owners, `uli tester`, `uli_eval` system, release, install and health scripts, tester quickstart and terms; wave 24 (usage metrics): counts and timings per tester, exact chat tokens, tokens trained through checkpoints, node kind, `uli stats`. Wave 25 at `bb04299`: every chat that passes the key check writes an event, the job keeps its node kind, `uli stats` counts a job on its end day and skips unreadable lines outside the range; 241 hub tests, node hub and checkpoint tests 38, health 6, release 6, all passing, 0 skipped |
-| Next action | The roadmap's Now items 9 to 13, which need money: rent the host, domain and HTTPS, the loaded run on the host, the serving-rate measurement. Then publish the `uli` build and install script on the site (item 7) and invite the first cohort after sign-ups close on 2026-11-20 |
+| Next action | None. Parked 2026-12-20 by the approver: training works and there is no demand for training jobs yet. Reopen only on the approver's word. The roadmap's Now items 9 to 13 were not started. |
 | Blockers | None |
 | Pins | Node: `mlx-swift-lm` `aee6ebb6` plus patches `0001` to `0003`, `mlx-swift` `eedca444`. Provider: d-inference `6ffeaf06c` plus patches `0000` to `0003`, its `mlx-swift-lm` `7933a0fa` plus the rebased set |
 
@@ -633,3 +633,7 @@ milestone; log entries are never edited.
 - At `bb04299`: `go test -count=1 ./...` 241 passed, 0 failed, 0 skipped, all seven packages; `scripts/test-node.sh --filter 'ULINodeHubTests|CheckpointTests'` 38 tests, 0 skipped, with the C1 and C3 mutants each failing their test; HC1 6 of 6; IN1 6 of 6; `docs-check` 66 pages, 0 failures. A full node suite run by reviewer C during the audit reported 4 issues in the real-model suites while several agents were building; the audit changed no node source, and those suites were not rerun.
 - Commit trailers name Opus 5.5 as the session's attribution; the test-writers and implementers ran as `claude-sonnet-5-5`, every reviewer and verifier as `claude-opus-5-5`.
 
+### 2026-12-20
+
+- Approver's decision: uli is parked. Milestones M0 to M3 and Phase 0 waves 22 to 25 stand as built and measured. The private alpha did not open and no outside user has run a job. No new work is planned until there is demand for training jobs.
+- The README status, the roadmap status line and this snapshot say so. No code changed.

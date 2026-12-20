@@ -15,7 +15,7 @@ Milestones M0 to M3 of [spec 0001](docs/specs/0001-uli-v1.md) are closed on Qwen
 - M3: uli runs inside the patched Darkbloom provider on a rented 24 GB M6. A 5-hour job trained an adapter that scored 91 of 100, and serving latency stayed within its limit throughout ([M3 close report](docs/reports/2026-10-31-m3-close.md)).
 - Phase 0, toward a free private alpha: `uli mcp` and a skill so an agent can run the whole loop, tester keys with per-tester isolation, release and install scripts, usage metrics with `uli stats`, and a full audit of the alpha work.
 
-Next is renting the alpha host and inviting the first testers; see the [roadmap](docs/roadmap.md).
+Parked on 20 December 2026. Everything above is built and measured, and the private alpha has not opened. Training works; what is missing is demand for training jobs, so no new work is planned until that exists. The code, the paper and the reports stay public under MIT. The [roadmap](docs/roadmap.md) lists what was next.
 
 | Acceptance test | State on EngineV2 | Evidence |
 |---|---|---|
